@@ -92,7 +92,22 @@ export function ContributionGrid({
   const totals = data?.totals;
   const totalInOut = totals ? totals.input_tokens + totals.output_tokens : 0;
 
+  // 月份标签：每个月取其覆盖的第一个周列（同月只标一次）
+  const monthLabels = useMemo(() => {
+    const seen = new Map<string, number>(); // "YYYY-MM" -> week index
+    cells.forEach((week, wi) => {
+      const first = week.find((c) => !c.future);
+      if (!first) return;
+      const key = first.date.slice(0, 7);
+      if (!seen.has(key)) seen.set(key, wi);
+    });
+    return [...seen.entries()].map(([key, wi]) => ({ label: `${Number(key.slice(5, 7))}月`, wi }));
+  }, [cells]);
+
   if (!data || !totals) return null; // 取数失败/旧后端：热力图整体隐藏，不阻塞下方内容
+
+  // GitHub 风格：左侧周几列只标偶数行（二/四/六），一/三/五/日留白
+  const DOW_LABELS = ["", "二", "", "四", "", "六", ""];
 
   return (
     <div className="mb-6">
@@ -100,25 +115,49 @@ export function ContributionGrid({
         近 26 周 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
       </div>
       <div className="overflow-x-auto pb-1">
-        {/* grid-rows-7 固定 7 行：列=周、行=周一~周日（缺了会退化成一排） */}
-        <div className="inline-grid grid-cols-none grid-rows-7 grid-flow-col gap-[3px]">
-          {cells.map((week) =>
-            week.map((c) => {
-              if (c.future) return null; // 今天之后不渲染
-              const lv = levelOf(c.inOut);
-              const sel = c.date === selected;
-              return (
-                <button
-                  key={c.date}
-                  onClick={() => onSelect(c.date)}
-                  title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)} · ${fmtCost(c.cost)}`}
-                  className={`w-[11px] h-[11px] rounded-[2px] ${LEVEL_CLASS[lv]} cursor-pointer ${
-                    sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
-                  }`}
-                />
-              );
-            }),
-          )}
+        <div className="inline-flex flex-col">
+          {/* 月份行：与周列对齐（每列 14px = 11px 格 + 3px 间距） */}
+          <div className="relative h-4 mb-[2px]" style={{ marginLeft: 34 }}>
+            {monthLabels.map(({ label, wi }) => (
+              <span
+                key={`${label}-${wi}`}
+                className="absolute text-[10px] text-gray-400"
+                style={{ left: wi * 14 }}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+          <div className="flex">
+            {/* 左侧周几列 */}
+            <div className="grid grid-rows-7 gap-[3px] mr-1 shrink-0" style={{ width: 30 }}>
+              {DOW_LABELS.map((d, i) => (
+                <span key={i} className="h-[11px] text-[10px] leading-[11px] text-gray-400">
+                  {d}
+                </span>
+              ))}
+            </div>
+            {/* 格子区：grid-rows-7 固定 7 行，列=周、行=周一~周日（缺了会退化成一排） */}
+            <div className="inline-grid grid-cols-none grid-rows-7 grid-flow-col gap-[3px]">
+              {cells.map((week) =>
+                week.map((c) => {
+                  if (c.future) return null; // 今天之后不渲染
+                  const lv = levelOf(c.inOut);
+                  const sel = c.date === selected;
+                  return (
+                    <button
+                      key={c.date}
+                      onClick={() => onSelect(c.date)}
+                      title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)} · ${fmtCost(c.cost)}`}
+                      className={`w-[11px] h-[11px] rounded-[2px] ${LEVEL_CLASS[lv]} cursor-pointer ${
+                        sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
+                      }`}
+                    />
+                  );
+                }),
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
