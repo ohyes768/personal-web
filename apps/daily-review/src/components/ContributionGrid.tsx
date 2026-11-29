@@ -100,7 +100,8 @@ export function ContributionGrid({
         近 26 周 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
       </div>
       <div className="overflow-x-auto pb-1">
-        <div className="inline-grid grid-flow-col gap-[3px]">
+        {/* grid-rows-7 固定 7 行：列=周、行=周一~周日（缺了会退化成一排） */}
+        <div className="inline-grid grid-cols-none grid-rows-7 grid-flow-col gap-[3px]">
           {cells.map((week) =>
             week.map((c) => {
               if (c.future) return null; // 今天之后不渲染
