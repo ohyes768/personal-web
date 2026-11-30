@@ -1,0 +1,6 @@
+1:"$Sreact.fragment"
+2:I[83775,["/map/_next/static/chunks/0.ash4e7s.y_n.js"],"ViewportBoundary"]
+3:I[83775,["/map/_next/static/chunks/0.ash4e7s.y_n.js"],"MetadataBoundary"]
+4:"$Sreact.suspense"
+5:I[31415,["/map/_next/static/chunks/0.ash4e7s.y_n.js"],"IconMark"]
+0:{"rsc":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L2",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","div",null,{"hidden":true,"children":["$","$L3",null,{"children":["$","$4",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"滨房地图 - 杭州滨江·萧山接壤板块房价地图"}],["$","meta","1",{"name":"description","content":"杭州滨江区与萧山接壤板块（钱江世纪城/开发区/宁围/闻堰）房价地图，实时更新小区价格，标注周边配套设施，综合打分帮你选房"}],["$","link","2",{"rel":"icon","href":"/map/favicon.ico?favicon.0x3dzn~oxb6tn.ico","sizes":"256x256","type":"image/x-icon"}],["$","$L5","3",{}]]}]}]}],null]}],"isPartial":false,"staleTime":300,"varyParams":null,"buildId":"JzGkUdY-gECNUxXgr2-VY"}

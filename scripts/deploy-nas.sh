@@ -343,6 +343,19 @@ ensure_buildx_builder() {
     echo "    已创建 '$builder_name'（pnpm cache 持久 + Docker Hub 走国内 mirror）"
 }
 
+# ---- 部署收尾：停掉 buildx builder，不让它常驻吃内存（~340M） ----
+# docker-container 构建器只在构建期间干活，构建完 stop 掉；
+# pnpm cache 在 state volume 里不受影响，下次部署 ensure_buildx_builder/--bootstrap 会自动拉起。
+cleanup_buildx_builder() {
+    local cname="buildx_buildkit_${BUILDX_BUILDER}0"
+    if docker inspect -f '{{.State.Status}}' "$cname" 2>/dev/null | grep -q running; then
+        echo ""
+        echo "==> 停止 buildx builder '$BUILDX_BUILDER'（释放内存，下次部署自动拉起）"
+        docker stop "$cname" >/dev/null
+    fi
+}
+trap cleanup_buildx_builder EXIT
+
 # ---- 重建前清掉占着 container_name 的容器 ----
 # compose 固定 container_name 时，旧容器还占着这个名字，新容器只能拿临时名
 # （<hash>_<service>），随后改名就报

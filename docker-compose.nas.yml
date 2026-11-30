@@ -106,6 +106,8 @@ services:
   # dividend 前端（Next.js，basePath 已改为空）
   # ---------------------------------------------------------------------------
   dividend-frontend:
+    profiles:
+      - legacy-frontend
     # 固定镜像名，与 deploy-nas.sh buildx --tag 一致（否则 compose 用项目前缀名，buildx 白打）
     image: dividend-frontend:latest
     build:
@@ -158,6 +160,8 @@ services:
   # douyin 前端（Next.js，basePath 已改为空）
   # ---------------------------------------------------------------------------
   douyin-frontend:
+    profiles:
+      - legacy-frontend
     image: douyin-frontend:latest
     build:
       context: ./apps/douyin
@@ -209,6 +213,8 @@ services:
   # rss-relay 前端（Next.js，列表页浏览推送的 markdown）
   # ---------------------------------------------------------------------------
   rss-relay-frontend:
+    profiles:
+      - legacy-frontend
     image: rss-relay-frontend:latest
     build:
       context: ./apps/rss-relay
@@ -278,6 +284,8 @@ services:
   # 前端代码无 BFF 路由，也不读 BACKEND_URL
   # ---------------------------------------------------------------------------
   macro-frontend:
+    profiles:
+      - legacy-frontend
     image: macro-frontend:latest
     build:
       context: ./apps/macro
@@ -329,6 +337,8 @@ services:
   # BFF 用 BACKEND_URL 找到后端 service name
   # ---------------------------------------------------------------------------
   fund-select-frontend:
+    profiles:
+      - legacy-frontend
     image: fund-select-frontend:latest
     build:
       context: ./apps/fund-select
@@ -402,6 +412,8 @@ services:
   # 高德 key 是 build-time inline，必须在 build 阶段经 args 传入（根 .env 提供）
   # ---------------------------------------------------------------------------
   housing-map-frontend:
+    profiles:
+      - legacy-frontend
     image: housing-map-frontend:latest
     build:
       context: ./apps/housing-map
@@ -480,6 +492,8 @@ services:
   # skill-manager 前端（Next.js 15，basePath='/skills'，apps/skill-manager/）
   # ---------------------------------------------------------------------------
   skill-manager-frontend:
+    profiles:
+      - legacy-frontend
     image: skill-manager-frontend:latest
     build:
       context: ./apps/skill-manager
@@ -519,6 +533,8 @@ services:
       retries: 3
 
   kids-catalog-frontend:
+    profiles:
+      - legacy-frontend
     image: kids-catalog-frontend:latest
     container_name: kids-catalog-frontend
     restart: unless-stopped
@@ -557,6 +573,8 @@ services:
       retries: 3
 
   index-trends-frontend:
+    profiles:
+      - legacy-frontend
     image: index-trends-frontend:latest
     container_name: index-trends-frontend
     restart: unless-stopped
@@ -634,6 +652,8 @@ services:
       retries: 3
 
   task-web-frontend:
+    profiles:
+      - legacy-frontend
     image: task-web-frontend:latest
     container_name: task-web-frontend
     restart: unless-stopped
@@ -719,6 +739,8 @@ services:
       retries: 3
 
   service-manager-frontend:
+    profiles:
+      - legacy-frontend
     image: service-manager-frontend:latest
     container_name: service-manager-frontend
     restart: unless-stopped
@@ -760,6 +782,8 @@ services:
       retries: 3
 
   daily-review-frontend:
+    profiles:
+      - legacy-frontend
     image: daily-review-frontend:latest
     container_name: daily-review-frontend
     restart: unless-stopped

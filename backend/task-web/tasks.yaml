@@ -30,6 +30,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "10 9 * * mon-fri"
@@ -49,6 +50,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "15 9 * * mon-fri"
@@ -69,6 +71,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "30 11,14 * * mon-fri"
@@ -106,6 +109,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "40 14 * * mon-fri"
@@ -126,6 +130,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "35 14,16 * * mon-fri"
@@ -145,6 +150,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: "0 17 * * mon-fri"
@@ -214,6 +220,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/data:/app/data"
       - "/home/ohyes768/stock-info-dingding/rss_sources.yaml:/app/rss_sources.yaml:ro"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
@@ -235,6 +242,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/data:/app/data"
       - "/home/ohyes768/stock-info-dingding/rss_sources.yaml:/app/rss_sources.yaml:ro"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
@@ -256,6 +264,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/data:/app/data"
       - "/home/ohyes768/stock-info-dingding/rss_sources.yaml:/app/rss_sources.yaml:ro"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
@@ -272,8 +281,8 @@ tasks:
   # /opt/dingtalk-push 并设 DINGTALK_PUSH_SKILL_DIR，否则推送直接 ValueError
   # （2026-11-09 盘后失败即此因；3838c73b 批量补挂载时漏了本条）
   - id: csi300-brief
-    name: CSI300盘后简报（钉钉）
-    description: csi300 盘后简报推送钉钉；原宿主机 crontab 迁移。启用前先禁用旧 crontab 条目
+    name: 宽基ETF盘后简报（钉钉）
+    description: 沪深300+创业板50 盘后简报推送钉钉；原宿主机 crontab 迁移。启用前先禁用旧 crontab 条目
     targets: [dingtalk]
     engine: docker
     image: stock-info:latest
@@ -286,6 +295,7 @@ tasks:
     env:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/csi300_brief/.env:/app/csi300_brief/.env:ro"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
     cron: "35 16 * * mon-fri"
@@ -647,6 +657,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: 0 11 * * mon,wed,fri
@@ -665,6 +676,7 @@ tasks:
       DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
     env_file: /workspace/stock-info-dingding/.env
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
 
     cron: 0 11 * * mon,wed,fri
@@ -707,6 +719,7 @@ tasks:
     command: bash run_git_pull.sh
     cwd: /app
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/var/run/docker.sock:/var/run/docker.sock"
     cron: "10 8 * * *"
     timeout: 300
@@ -732,6 +745,7 @@ tasks:
     network: nginx_nginx-bridge
     user: "1000:1000"
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/xin-wen-lian-bo/news:/home/ohyes768/xin-wen-lian-bo/news:ro"
       - "/home/ohyes768/skills/knowledge/rss-relay-publish:/opt/rss-relay-publish:ro"
     cron: "15 8 * * *"
@@ -756,6 +770,7 @@ tasks:
     network: nginx_nginx-bridge
     user: "1000:1000"
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/xiaoyuzhou_state.json:/app/xiaoyuzhou_state.json"
       - "/home/ohyes768/stock-info-dingding/data:/app/data"
       - "/home/ohyes768/skills/knowledge/rss-relay-publish:/opt/rss-relay-publish:ro"
@@ -783,6 +798,7 @@ tasks:
     network: nginx_nginx-bridge
     user: "1000:1000"
     volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/knowledge/rss-relay-publish:/opt/rss-relay-publish:ro"
     cron: "45 11 * * *"
     timeout: 300
@@ -861,16 +877,20 @@ tasks:
   # 2026-11-30：个人理财持仓速览（周一/周四 23:00）→ RSS channel=licai-portfolio。
   # skill 已软链 ~/.hermes/skills/portfolio-tracker；深夜不拉净值（--no-refresh 用 CSV 缓存），
   # AI 只负责跑脚本 → 落盘 → 经 rss-relay-publish 公共 CLI 推送，不做任何研判改写。
+  # 2026-11-30 晚：追加 Ghostfolio 同步（净值增量 + SELL 销账，均幂等）。
+  # Ghostfolio 容器与任务容器同在 nginx_nginx-bridge 网络，容器内走
+  # http://ghostfolio:3333（覆盖 data/.env 里的 127.0.0.1，仅本次进程级覆盖，
+  # 不改 .env 文件——宿主侧跑脚本仍走本地端口）。
   - id: hermes-portfolio-tracker
     name: 个人理财持仓速览（RSS）
-    description: portfolio-tracker skill 持仓收益速览推 RSS（channel=licai-portfolio），每周一/周四 23:00
+    description: portfolio-tracker skill 持仓收益速览推 RSS（channel=licai-portfolio），每周一/周四 23:00；附带 Ghostfolio 净值/SELL 同步
     targets: [rss]
     group: ai
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      只做一件事：把个人理财持仓速览推到 RSS。步骤：
+      只做两件事：把个人理财持仓速览推到 RSS；顺带把 Ghostfolio 同步做掉。步骤：
 
       1. 运行 `python3 ~/.hermes/skills/portfolio-tracker/scripts/portfolio.py --no-refresh`（深夜用本地净值缓存，不要刷新），stdout 即 Markdown 报告。
       2. 把 stdout 原样写入 `~/.hermes/cron/output/portfolio-{YYYY-MM-DD}.md`（Asia/Shanghai 日期），不要增删改任何内容。
@@ -886,9 +906,18 @@ tasks:
         --insecure --timeout 30
       ```
 
-      频道 licai-portfolio 未登记时先 GET {base}/channels 预检、404 则 POST 创建（参考 xianyu-monitor 的 _ensure_channel 做法）。
+      4. Ghostfolio 同步（幂等，重复执行安全；容器内必须用 http://ghostfolio:3333）：
+
+      ```bash
+      GHOSTFOLIO_URL=http://ghostfolio:3333 \
+        python3 ~/.hermes/skills/portfolio-tracker/scripts/sync_ghostfolio.py --navs-only
+      GHOSTFOLIO_URL=http://ghostfolio:3333 \
+        python3 ~/.hermes/skills/portfolio-tracker/scripts/sync_ghostfolio.py --sell
+      ```
+
       判定：status=published 或 duplicate 均为成功，转述 detail_url；duplicate 说明本期已推过，不必再做任何事。conflict 时 dedupe-key 加 :vN 后缀重试一次。
-      严格边界：禁止 git commit/push、禁止改动 holdings.json/redeemed.json、禁止清理旧稿或回执、禁止额外重试 POST、禁止把本金/市值金额写进标题。完成后只报告 status 与 detail_url。
+      Ghostfolio 同步失败不阻塞 RSS 推送，也不需要重试——如实报告两步各自的结果即可（哪步成功/哪步失败/失败原因）。
+      严格边界：禁止 git commit/push、禁止改动 holdings.json/redeemed.json/ghostfolio_state.json、禁止清理旧稿或回执、禁止额外重试 POST、禁止把本金/市值金额写进标题。完成后只报告 status、detail_url 与 Ghostfolio 同步结果。
     skills: [portfolio-tracker]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
