@@ -379,10 +379,18 @@ h1 {
 }
 
 .valuation-combined .close-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 24px;
+  /* 摘要行 grid：左列固定宽度（收盘 / PE 组上下对齐），
+     中列 PB 组，右列 ROE——换行不再各自漂移 */
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  column-gap: 48px;
+  row-gap: 14px;
+  align-items: start;
+}
+
+/* 收盘块与 ROE 块顶部对齐 PB 组的第一行读数 */
+.valuation-combined .close-line > .valuation-metric {
+  align-self: start;
 }
 
 .valuation-metric {
