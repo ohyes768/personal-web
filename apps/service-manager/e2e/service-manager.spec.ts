@@ -176,9 +176,9 @@ test("分类字段已退役：界面上没有分类入口", async ({ page }) => 
   await expect(page.locator("#import-category")).toHaveCount(0);
 });
 
-test("端口总览只剩端口视图（域名与证书已下线）", async ({ page }) => {
+test("端口页只剩端口视图（域名与证书已下线）", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("link", { name: "端口总览" }).click();
+  await page.getByRole("link", { name: "端口", exact: true }).click();
   await expect(page.getByText(/不能据此证明端口空闲/)).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "端口" })).toBeVisible();
@@ -257,10 +257,10 @@ test("证书列存在且存量 https 入口显示有效", async ({ page }) => {
   await expect(page.getByText("有效").first()).toBeVisible();
 });
 
-test("容器管理页展示候选表格（或明确的不可用提示）", async ({ page }) => {
+test("容器页展示候选表格（或明确的不可用提示）", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("link", { name: "容器管理" }).click();
-  await expect(page.getByRole("heading", { name: "容器管理" })).toBeVisible();
+  await page.getByRole("link", { name: "容器", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "容器", exact: true })).toBeVisible();
   // 三种正常终态：有候选表格 / 无匹配候选 / Docker 不可用（后端未配 DOCKER_HOST 时）
   const table = page.locator("table").first();
   const empty = page.getByText(/没有匹配的候选容器|Docker 不可用时没有候选/);

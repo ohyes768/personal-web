@@ -172,7 +172,7 @@ function DiscoveryView() {
 
   return (
     <>
-      <h1>容器管理</h1>
+      <h1>容器</h1>
       <p className="lead">全部容器，与台账的对应关系。</p>
 
       {data && !data.docker_available ? <DockerNotice error={data.docker_error} /> : null}

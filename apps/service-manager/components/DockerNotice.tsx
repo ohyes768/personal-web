@@ -1,6 +1,6 @@
 "use client";
 
-/** Docker 数据源不可用时的提示条。服务页与容器管理页共用同一句文案。 */
+/** Docker 数据源不可用时的提示条。服务页与容器页共用同一句文案。 */
 export function DockerNotice({ error }: { error: string | null }) {
   return (
     <div className="notice">

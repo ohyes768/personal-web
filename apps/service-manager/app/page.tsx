@@ -365,7 +365,7 @@ function ServiceList() {
         <div className="card">
           <p>
             {items.length === 0
-              ? "台账还是空的。到「容器管理」从运行中的容器建立台账条目。"
+              ? "台账还是空的。到「容器」从运行中的容器建立台账条目。"
               : tagFilter.length > 0
                 ? `没有同时具备这些标签的服务（${tagFilter.join("、")}）。`
                 : "没有匹配的服务。"}
@@ -377,7 +377,7 @@ function ServiceList() {
               </button>
             ) : null}
             <Link className="btn" href="/discovery">
-              去容器管理
+              去容器页
             </Link>
           </div>
         </div>
