@@ -389,7 +389,7 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 8px;
+  gap: 4px 10px;
   font-family: system-ui, sans-serif;
   font-size: 14px;
   color: #6b614f;
@@ -399,6 +399,45 @@ h1 {
 .valuation-metric b {
   font-size: 26px;
   color: #263329;
+}
+
+/* 指标名（PB / PE / ROE）：小号灰字，与数值形成主次层级 */
+.valuation-metric-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #8c6847;
+  white-space: nowrap;
+}
+
+/* 一个指标内 10年/5年 两个分位格：并列对照，格内上下堆叠（标签在上、数值在下） */
+.valuation-window-pair {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.valuation-window-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.valuation-window-cell small {
+  font-size: 12px;
+  color: #a08c6f;
+  white-space: nowrap;
+}
+
+.valuation-window-cell b {
+  font-size: 22px;
+}
+
+/* 指标副标题（指标值 · 数据日期 · 来源）：整组只出现一次 */
+.valuation-metric-sub {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #a08c6f;
+  white-space: nowrap;
 }
 
 .valuation-combined .valuation-canvas {

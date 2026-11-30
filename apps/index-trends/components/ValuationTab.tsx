@@ -4,7 +4,7 @@
  *
  * 纯估值指数（创业板50）与通道指数共用这个视图；通道指数另有通道图，
  * 这里不画通道位置——价格是行情，分位是估值，通道是另一层拟合。
- * PB / PE × 10年/5年 四个读数并列展示，不做切换；分位只在悬浮时按日期就近查表。
+ * PB / PE 各成一组读数，10年/5年两个分位并列对照；悬浮时按日期就近查表。
  */
 import { useEffect, useState } from "react";
 import ValuationChart from "./ValuationChart";
@@ -15,7 +15,6 @@ import {
   type ValuationMetric,
   type ValuationMetricSnapshot,
   type ValuationWindow,
-  VALUATION_WINDOW_LABELS,
 } from "../lib/types";
 import type { PriceSeries, ValuationHistory } from "../lib/types";
 
@@ -25,8 +24,6 @@ interface Props {
   /** 该指数也有周线通道：文案区分两套口径并列。 */
   hasChannel?: boolean;
 }
-
-const WINDOWS: ValuationWindow[] = ["y10", "y5"];
 
 /** 旧后端只给顶层 PE 平铺字段时按 PE 降级（与退役的 ValuationBlock 同规则）。 */
 function metricSnapshot(
@@ -55,27 +52,35 @@ function metricSnapshot(
   };
 }
 
-/** 摘要行里一行指标的读数：标签 + 当前分位 + 指标值与数据日期。 */
+/** 摘要行里一个指标的读数组：指标值/数据日期只出现一次，两个窗口的分位并列对照。 */
 function MetricReadout({
-  snapshot,
   label,
-  windowLabel,
+  y10,
+  y5,
 }: {
-  snapshot: ValuationMetricSnapshot | null;
   label: string;
-  windowLabel: string;
+  y10: ValuationMetricSnapshot | null;
+  y5: ValuationMetricSnapshot | null;
 }) {
-  const pct = snapshot?.percentile_pct;
-  const value = snapshot?.value;
+  const pct = (s: ValuationMetricSnapshot | null) =>
+    typeof s?.percentile_pct === "number" ? `${s.percentile_pct.toFixed(1)}%` : "—";
+  const value = y10?.value;
   return (
     <span className="valuation-metric">
-      <small>
-        {label}分位 · {windowLabel}
-      </small>
-      <b>{typeof pct === "number" ? `${pct.toFixed(1)}%` : "—"}</b>
-      <small>
+      <small className="valuation-metric-name">{label}</small>
+      <span className="valuation-window-pair">
+        <span className="valuation-window-cell">
+          <small>10年</small>
+          <b>{pct(y10)}</b>
+        </span>
+        <span className="valuation-window-cell">
+          <small>5年</small>
+          <b>{pct(y5)}</b>
+        </span>
+      </span>
+      <small className="valuation-metric-sub">
         {label} {typeof value === "number" ? value.toFixed(2) : "—"} ·{" "}
-        {snapshot?.as_of ?? "无数据"} · 理杏仁
+        {y10?.as_of ?? y5?.as_of ?? "无数据"} · 理杏仁
       </small>
     </span>
   );
@@ -172,10 +177,8 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
               <b>{prices.close?.toFixed(2) ?? "—"}</b>
               <small>收盘日 {prices.price_as_of ?? "—"}</small>
             </span>
-            <MetricReadout snapshot={pbSnapshot} label="PB" windowLabel={VALUATION_WINDOW_LABELS.y10} />
-            <MetricReadout snapshot={pbSnapshot5y} label="PB" windowLabel={VALUATION_WINDOW_LABELS.y5} />
-            <MetricReadout snapshot={peSnapshot} label="PE" windowLabel={VALUATION_WINDOW_LABELS.y10} />
-            <MetricReadout snapshot={peSnapshot5y} label="PE" windowLabel={VALUATION_WINDOW_LABELS.y5} />
+            <MetricReadout label="PB" y10={pbSnapshot} y5={pbSnapshot5y} />
+            <MetricReadout label="PE" y10={peSnapshot} y5={peSnapshot5y} />
             <RoeReadout pbSnapshot={pbSnapshot} peSnapshot={peSnapshot} />
           </div>
 
