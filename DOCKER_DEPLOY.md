@@ -30,13 +30,17 @@ docker compose up -d --build
 
 # NAS 部署
 docker compose -f docker-compose.nas.yml up -d --build
+
+# NAS 部署（推荐走脚本：后端容器 + 前端静态导出一次搞定）
+./scripts/deploy-nas.sh all
 ```
 
 ### 4. 验证
 ```bash
 docker compose ps
-curl http://localhost:3003/dividend   # dividend 前端
 curl http://localhost:8092/api/dividend/health  # dividend 后端健康检查
+# 前端静态产物（nginx 直接 serve，无前端容器）
+ls nginx/html/pw/dividend/index.html
 ```
 
 ## NAS 部署说明
@@ -44,19 +48,32 @@ curl http://localhost:8092/api/dividend/health  # dividend 后端健康检查
 `docker-compose.nas.yml` 用于 Ubuntu Server NAS，包含 dividend + douyin 两个完整场景。
 
 **网络路由**（由 NAS 上外部 Nginx 统一对外）：
-- `/dividend/*` → dividend-frontend:3003
+
+前端已于 2026-11-30 全部静态化——不再有独立前端容器，nginx 直接 serve 仓库
+`nginx/html/pw/<app>/` 下的 Next 静态导出产物（产物由部署脚本生成，不入库）：
+
+- `/dividend/*` → nginx/html/pw/dividend/
+- `/douyin/*` → nginx/html/pw/douyin/
+- `/rss/*` → nginx/html/pw/rss-relay/
+- `/macro/*` → nginx/html/pw/macro/
+- `/funds/*` → nginx/html/pw/fund-select/
+- `/map/*` → nginx/html/pw/housing-map/
+- `/skills/*` → nginx/html/pw/skill-manager/
+- `/kids/*` → nginx/html/pw/kids-catalog/
+- `/index-trends/*` → nginx/html/pw/index-trends/
+- `/tasks/*` → nginx/html/pw/task-web/
+- `/services/*` → nginx/html/pw/service-manager/
+- `/review/*` → nginx/html/pw/daily-review/
+
+后端一律由 nginx 直转，不进前端 BFF：
+
 - `/api/dividend/*` → dividend-backend:8092
-- `/douyin/*` → douyin-frontend:3004
 - `/api/douyin/*` → douyin-backend:8093
-- `/map/*` → housing-map-frontend:3007（basePath = /map）
+- `/api/funds/*` → fund-select-backend:8095
 - `/api/map/*` → housing-map-backend:8096
-- `/skills/*` → skill-manager-frontend:3008（basePath = /skills）
 - `/api/skills/*` → skill-manager-backend:8097
-- `/index-trends/*` → index-trends-frontend:3010（basePath = /index-trends）
 - `/api/index-trends/*` → index-trends-backend:8100
-- `/tasks/*` → task-web-frontend:3011（basePath = /tasks）
 - `/api/task-web/*` → task-web-backend:8101
-- `/services/*` → service-manager-frontend:3012（basePath = /services）
 - `/api/services/*` → service-manager-backend:8102（nginx 剥前缀到后端 `/api/*`）
 
 **数据持久化**（使用 named volume）：

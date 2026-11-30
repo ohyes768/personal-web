@@ -28,6 +28,8 @@ COMPOSE_ARGS=(-f "$COMPOSE_FILE")
 # 带国内 registry mirror 的 builder（旧名 nas-builder 不继承 daemon.json 加速，会直连 Docker Hub 超时）
 BUILDX_BUILDER="nas-builder-cn"
 BUILDKITD_CONFIG="scripts/buildkitd-nas.toml"
+# 前端静态导出用的共享 Dockerfile（12 个前端共用；与各 app 自带的 standalone Dockerfile 并存，供回滚）
+EXPORT_DOCKERFILE="scripts/export/Dockerfile.export"
 # nginx target 配置（容器名可被环境变量覆盖）
 # 注：nginx 容器已 bind mount 仓库 nginx/web.conf → /etc/nginx/conf.d/web.conf，
 # 所以脚本只负责 reload，不再 cp/mv；NGINX_CONF_DEST 已废弃。
@@ -56,19 +58,34 @@ target:
 
 side:（默认 both）
   backend | frontend | both
+  backend  = 只部后端容器
+  frontend = 只产出前端静态导出（不跑任何前端容器）
+  both     = 两者都做
 
 options:
   --no-pull     跳过 git pull（personal-web 与 task-web 业务仓库都跳过）
   --cold        强制冷构建：清 Docker 层缓存 + 换新的空 pnpm store（真正重下依赖）
-  --no-buildx   前端也退回 docker compose build（默认 frontend 走 buildx）
+  --no-buildx   前端静态导出改走宿主机构建（node + pnpm），不起 buildx builder
+  --legacy-frontend
+                回滚模式：前端改回独立容器（standalone 镜像 + legacy-frontend
+                profile），不再产出静态导出。注意 compose 的 build 段缺
+                NEXT_PUBLIC_* 参数，回滚镜像仍走 buildx 构建。
   --tail        部署完后 tail 日志（默认关）
   -h, --help    显示本帮助
 
+前端已全部静态化（2026-11-30）：
+  12 个 Next 前端不再跑独立容器。部署 frontend 时用 BUILD_EXPORT=1 构建纯静态
+  产物，落到仓库 nginx/html/pw/<app>/；nginx（bind mount 仓库 nginx/html →
+  /var/www/personal）按 location alias 直接 serve，零常驻内存。
+  产物由部署时生成，不再提交进 git（.gitignore 忽略 nginx/html/pw/）。
+  回滚：docker-compose.nas.yml 的 legacy-frontend profile 与各 app 自带的
+  standalone Dockerfile 都还在，随时可切回容器模式。
+
 构建行为（两个正交开关）:
-  (默认)              frontend → buildx 热构建；backend → compose 热构建
+  (默认)              frontend → buildx 静态导出；backend → compose 热构建
   --cold              同上路径，但 --no-cache + 新 pnpm store（不复用已下包）
-  --no-buildx         frontend/backend 都走 compose 热构建
-  --cold --no-buildx  全部 compose 真冷构建
+  --no-buildx         frontend 走宿主机构建；backend 仍走 compose 热构建
+  --cold --no-buildx  全部真冷构建
 
 说明:
   git pull 前若工作区有未提交改动，脚本会自动 stash → pull → stash pop，
@@ -141,12 +158,14 @@ DO_PULL=true
 COLD=false        # --cold：强制冷构建
 USE_BUILDX=true   # 默认 frontend 走 buildx；--no-buildx 关闭
 DO_TAIL=false
+LEGACY_FRONTEND=false  # --legacy-frontend：回滚到独立前端容器模式
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-pull)    DO_PULL=false;    shift ;;
         --cold)       COLD=true;        shift ;;
         --no-buildx)  USE_BUILDX=false; shift ;;
+        --legacy-frontend) LEGACY_FRONTEND=true; shift ;;
         --tail)       DO_TAIL=true;     shift ;;
         -h|--help)
             show_help
@@ -260,15 +279,16 @@ git_pull_tolerant() {
     return 0
 }
 
-# ---- 服务映射 ----
-get_services() {
+# ---- 服务映射：后端容器服务（compose 管理）----
+# 2026-11-30 起 12 个前端全部静态化，不再有前端容器：side=frontend 只产出静态
+# 导出产物（见 get_frontend_apps），side=both = 后端容器 + 前端导出。
+get_backend_services() {
     local target="$1" side="$2"
     case "$target" in
         dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review)
             case "$side" in
-                backend)  echo "${target}-backend" ;;
-                frontend) echo "${target}-frontend" ;;
-                both)     echo "${target}-backend ${target}-frontend" ;;
+                backend|both) echo "${target}-backend" ;;
+                frontend)    echo "" ;;
                 *)
                     echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
                     exit 1
@@ -279,8 +299,32 @@ get_services() {
             if [[ "$side" != "both" ]]; then
                 echo "提示: target=all 时 side 强制 both（忽略 '$side'）" >&2
             fi
-            echo "dividend-backend dividend-frontend douyin-backend douyin-frontend rss-relay-backend rss-relay-frontend macro-backend macro-frontend fund-select-backend fund-select-frontend housing-map-backend housing-map-frontend skill-manager-backend skill-manager-frontend index-trends-backend index-trends-frontend task-web-backend task-web-frontend service-manager-backend service-manager-frontend daily-review-backend daily-review-frontend"
+            # kids-catalog 此前漏列（与 21aa0d24 补 daily-review 同类漏项），此处补齐
+            echo "dividend-backend douyin-backend rss-relay-backend macro-backend fund-select-backend housing-map-backend skill-manager-backend kids-catalog-backend index-trends-backend task-web-backend service-manager-backend daily-review-backend"
             ;;
+        *)
+            echo "错误: target 必须是 dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | all，实际 '$target'" >&2
+            exit 1
+            ;;
+    esac
+}
+
+# ---- 前端 app 列表（静态导出，不起容器）----
+# app 名同时是 apps/<app> 源码目录名与 nginx/html/pw/<app> 产物目录名。
+get_frontend_apps() {
+    local target="$1" side="$2"
+    case "$target" in
+        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review)
+            case "$side" in
+                frontend|both) echo "$target" ;;
+                backend)      echo "" ;;
+                *)
+                    echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
+        all) echo "dividend douyin rss-relay macro fund-select housing-map skill-manager kids-catalog index-trends task-web service-manager daily-review" ;;
         *)
             echo "错误: target 必须是 dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | all，实际 '$target'" >&2
             exit 1
@@ -411,6 +455,75 @@ buildx_build_frontend() {
     docker buildx build "${args[@]}" "$ctx"
 }
 
+# ---- 前端静态导出（BUILD_EXPORT=1 → next output:"export" → out/）----
+# 产物落到仓库 nginx/html/pw/<app>/，nginx bind mount 仓库 nginx/html → /var/www/personal，
+# location /<basePath>/ 直接 alias 该目录 serve，前端不再起独立 Next 容器。
+# buildx --output type=local 把容器内 out/ 直接落到宿主机目录：不产生镜像、不留容器。
+build_static_export() {
+    local app="$1"
+    local cfg ctx build_args dest
+    cfg=$(get_buildx_config "${app}-frontend")
+    ctx=$(echo "$cfg" | cut -d: -f1)
+    build_args=$(echo "$cfg" | cut -d: -f4)
+    dest="nginx/html/pw/${app}"
+
+    echo "  --- 静态导出 $app → $dest ---"
+    rm -rf "$dest"
+    mkdir -p "$dest"
+
+    if $USE_BUILDX; then
+        local args=(
+            --builder "$BUILDX_BUILDER"
+            --output "type=local,dest=${dest}"
+            -f "$EXPORT_DOCKERFILE"
+        )
+        # build args 段（| 分隔）：NEXT_PUBLIC_* 需要 build-time inline
+        if [[ -n "$build_args" ]]; then
+            local pair
+            for pair in ${build_args//|/ }; do
+                args+=(--build-arg "$pair")
+            done
+        fi
+        if $COLD; then
+            args+=(--no-cache --build-arg "PNPM_CACHE_BUST=cold-$(date +%s)")
+        fi
+        docker buildx build "${args[@]}" "$ctx"
+    else
+        # 宿主机构建回退（--no-buildx）：NAS 上有 node + pnpm，直接 next build 出 out/
+        echo "    （--no-buildx：宿主机构建 node $(node -v) / pnpm $(pnpm -v)）"
+        if [[ -n "$build_args" ]]; then
+            local pair
+            for pair in ${build_args//|/ }; do
+                export "${pair?}"
+            done
+        fi
+        if [[ ! -d "$ctx/node_modules" ]]; then
+            echo "    安装依赖（$ctx/node_modules 缺失）"
+            ( cd "$ctx" && pnpm install --no-frozen-lockfile )
+        fi
+        ( cd "$ctx" && BUILD_EXPORT=1 pnpm build )
+        cp -a "$ctx/out/." "$dest/"
+    fi
+
+    # 权限归一：Next 导出的 out/ 目录是 700，nginx 以 uid 101 读会 403；
+    # 统一成目录 755 / 文件 644（与仓库里原有产物一致）。
+    find "$dest" -type d -exec chmod 755 {} +
+    find "$dest" -type f -exec chmod 644 {} +
+    echo "    产物就位: $(find "$dest" -type f | wc -l) 个文件"
+}
+
+# ---- 下线 legacy 前端容器（静态化后由 nginx 直接 serve）----
+# compose 里这些服务挂在 legacy-frontend profile 下，普通 up 不会拉起；
+# 但显式点名会重新启用该 profile，所以部署时顺手清掉残留容器。
+stop_legacy_frontend() {
+    local app="$1" svc="${app}-frontend" ids
+    ids=$(docker compose "${COMPOSE_ARGS[@]}" ps -aq "$svc" 2>/dev/null || true)
+    if [[ -n "$ids" ]]; then
+        echo "  --- 下线 legacy 前端容器 $svc（静态化后由 nginx 直接 serve）---"
+        docker rm -f $ids >/dev/null 2>&1 || true
+    fi
+}
+
 # ---- task-web 业务仓库（stock-info-dingding）更新与就位校验 ----
 # 方案 B 下业务代码不进本仓，但仍要「一条命令打包到位」：
 # 镜像源码来自 STOCK_INFO_HOST_PATH 的 checkout，运行时 env_file 来自
@@ -468,10 +581,13 @@ if [[ "$TARGET" == "nginx" ]]; then
     exit 0
 fi
 
-SERVICES=$(get_services "$TARGET" "$SIDE")
+BACKEND_SERVICES=$(get_backend_services "$TARGET" "$SIDE")
+FRONTEND_APPS=$(get_frontend_apps "$TARGET" "$SIDE")
 
 echo "============================================================"
-echo "部署目标: $SERVICES"
+echo "部署目标:"
+echo "  后端容器:   ${BACKEND_SERVICES:-（无）}"
+echo "  前端静态导出: ${FRONTEND_APPS:-（无）}"
 echo "  pull:      $DO_PULL"
 echo "  cold:      $COLD"
 echo "  buildx:    $USE_BUILDX"
@@ -511,52 +627,99 @@ elif [[ "$TARGET" == "task-web" ]]; then
     echo "==> [2/3] side=frontend：跳过业务仓库更新与 stock-info / hermes-trigger 镜像构建"
 fi
 echo ""
-if $USE_BUILDX; then
+if $USE_BUILDX && [[ -n "$FRONTEND_APPS" ]]; then
     ensure_buildx_builder "$BUILDX_BUILDER"
+fi
+if [[ -n "$BACKEND_SERVICES" ]]; then
     if $COLD; then
-        echo "==> [2/3] build（buildx frontend + compose backend，--cold）"
+        echo "==> [2/3] compose build backend（--cold）"
     else
-        echo "==> [2/3] build（buildx frontend + compose backend，热构建）"
+        echo "==> [2/3] compose build backend（热构建）"
     fi
-    for svc in $SERVICES; do
-        if get_buildx_config "$svc" >/dev/null; then
-            echo "  --- buildx build $svc ---"
-            buildx_build_frontend "$svc"
-        else
-            echo "  --- compose build $svc ---"
-            compose_build "$svc"
-        fi
-    done
-else
-    if $COLD; then
-        echo "==> [2/3] docker compose build（--cold）"
-    else
-        echo "==> [2/3] docker compose build（热构建）"
-    fi
-    for svc in $SERVICES; do
+    for svc in $BACKEND_SERVICES; do
         echo "  --- compose build $svc ---"
         compose_build "$svc"
     done
 fi
+if [[ -n "$FRONTEND_APPS" ]]; then
+    if $LEGACY_FRONTEND; then
+        echo "==> [2/3] 前端 legacy 容器镜像（--legacy-frontend，回滚模式）"
+        for app in $FRONTEND_APPS; do
+            echo "  --- buildx build ${app}-frontend ---"
+            buildx_build_frontend "${app}-frontend"
+        done
+    else
+        if $COLD; then
+            echo "==> [2/3] 前端静态导出（--cold）"
+        else
+            echo "==> [2/3] 前端静态导出"
+        fi
+        for app in $FRONTEND_APPS; do
+            build_static_export "$app"
+        done
+    fi
+fi
 
 # ---- Step 3: restart（--no-build：镜像已由上一步 buildx/compose 打好，禁止 compose 再用旧名偷偷重建） ----
+# 回滚模式下前端重新算容器服务，跟着一起 up
+UP_SERVICES="$BACKEND_SERVICES"
+if $LEGACY_FRONTEND && [[ -n "$FRONTEND_APPS" ]]; then
+    for app in $FRONTEND_APPS; do
+        UP_SERVICES="$UP_SERVICES ${app}-frontend"
+    done
+fi
+
 echo ""
-echo "==> [3/3] docker compose up -d --force-recreate --no-build"
-cleanup_conflicting_containers "$SERVICES"
-docker compose "${COMPOSE_ARGS[@]}" up -d --force-recreate --no-build $SERVICES
+if [[ -n "$UP_SERVICES" ]]; then
+    echo "==> [3/3] docker compose up -d --force-recreate --no-build"
+    cleanup_conflicting_containers "$UP_SERVICES"
+    docker compose "${COMPOSE_ARGS[@]}" up -d --force-recreate --no-build $UP_SERVICES
+else
+    echo "==> [3/3] 无后端容器变更（本次只做前端静态导出）"
+fi
+
+# ---- legacy 前端容器下线 ----
+# 静态化后前端容器已无用途（nginx 不再 proxy 到它们），留着只是空跑吃内存；
+# 而且显式点名会重新启用 legacy-frontend profile，所以部署该 app 时一并清掉。
+# side=backend 也会清：该 app 的前端同样已是静态产物。
+# 回滚模式（--legacy-frontend）不清，前端容器要留着跑。
+CLEANUP_APPS="$FRONTEND_APPS"
+if $LEGACY_FRONTEND; then
+    CLEANUP_APPS=""
+elif [[ -z "$CLEANUP_APPS" && "$TARGET" != "all" ]]; then
+    CLEANUP_APPS="$TARGET"
+fi
+if [[ -n "$CLEANUP_APPS" ]]; then
+    echo ""
+    echo "==> 清理 legacy 前端容器（静态化后由 nginx 直接 serve）"
+    for app in $CLEANUP_APPS; do
+        stop_legacy_frontend "$app"
+    done
+fi
 
 # ---- 验证状态 ----
 echo ""
 echo "============================================================"
 echo "部署完成。当前容器状态："
 echo "============================================================"
-docker compose "${COMPOSE_ARGS[@]}" ps $SERVICES
+if [[ -n "$BACKEND_SERVICES" ]]; then
+    docker compose "${COMPOSE_ARGS[@]}" ps $BACKEND_SERVICES
+else
+    echo "（本次无后端容器变更）"
+fi
+if [[ -n "$FRONTEND_APPS" ]]; then
+    echo ""
+    echo "前端静态产物（nginx 直接 serve，无需容器）："
+    for app in $FRONTEND_APPS; do
+        echo "  $app → nginx/html/pw/$app（$(find "nginx/html/pw/$app" -type f 2>/dev/null | wc -l) 个文件）"
+    done
+fi
 
 # ---- tail logs ----
-if $DO_TAIL; then
+if $DO_TAIL && [[ -n "$BACKEND_SERVICES" ]]; then
     echo ""
     echo "============================================================"
     echo "tail logs（Ctrl+C 退出，不会停止容器）："
     echo "============================================================"
-    docker compose "${COMPOSE_ARGS[@]}" logs -f --tail 50 $SERVICES
+    docker compose "${COMPOSE_ARGS[@]}" logs -f --tail 50 $BACKEND_SERVICES
 fi

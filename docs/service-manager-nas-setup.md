@@ -49,8 +49,12 @@ SERVICE_MANAGER_GITHUB_TOKEN=
 # 只改前端：./scripts/deploy-nas.sh service-manager frontend
 ```
 
-脚本会：buildx 构建前端 → compose 构建后端 → `up -d --force-recreate --no-build` 三个容器
-（frontend / backend / socket-proxy）。**不会**重启任何被管理的容器。
+脚本会：构建后端镜像 → `up -d --force-recreate --no-build` 两个容器
+（backend / socket-proxy）。**不会**重启任何被管理的容器。
+
+前端已于 2026-11-30 静态化：`side=frontend` 走 `BUILD_EXPORT=1` 静态导出，
+产物发布到 `nginx/html/pw/service-manager/`，由 nginx 直接 serve，不再有前端容器
+（脚本会顺带下线遗留的 `service-manager-frontend` 容器）。
 
 nginx 侧（`nginx/web.conf` 已含 upstream 与 location）：
 
@@ -151,9 +155,10 @@ docker inspect service-manager-backend --format '{{json .HostConfig.Binds}}'    
 
 1. 先备份：设置页「下载 JSON」，或 `docker exec service-manager-backend sh -c 'cp /app/data/service-manager.sqlite3 /app/data/manual-backup.sqlite3'`
 2. `./scripts/deploy-nas.sh nginx` 前先删掉 `nginx/web.conf` 里 `service_manager_*` 的 upstream 与 location 三处，再 reload
-3. `docker compose -f docker-compose.nas.yml stop service-manager-frontend service-manager-backend service-manager-socket-proxy`
+3. `docker compose -f docker-compose.nas.yml stop service-manager-backend service-manager-socket-proxy`
 4. 移除容器与专用网络，**保留** `service-manager-data` 卷（台账在其中）：
-   `docker compose -f docker-compose.nas.yml rm -f service-manager-frontend service-manager-backend service-manager-socket-proxy`
+   `docker compose -f docker-compose.nas.yml rm -f service-manager-backend service-manager-socket-proxy`
+   （前端已静态化，无前端容器需要处理；nginx 侧的静态产物在 `nginx/html/pw/service-manager/`）
 5. 验证首页 `/` 与至少一个既有应用仍可访问
 
 ## 8. 已知边界（V1 明确不做）

@@ -145,3 +145,10 @@ apps/service-manager/test-results/
 .pnpm-store/
 # 本地工具运行时目录（docker buildx / xdg）
 .tooling/
+
+# 前端静态导出产物（2026-11-30 起前端全部静态化）
+# 由 ./scripts/deploy-nas.sh <app> frontend 用 BUILD_EXPORT=1 构建后发布到
+# nginx/html/pw/<app>/，nginx（bind mount 仓库 nginx/html）直接 alias serve。
+# 产物是构建输出，不再入库：入库会让每次部署都脏工作区（pull.rebase 冲突），
+# 且仓库里留一份容易与线上不一致的过期产物。
+nginx/html/pw/

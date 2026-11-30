@@ -150,6 +150,19 @@ docker compose logs -f [service-name]
 docker compose down
 ```
 
+### NAS 部署（scripts/deploy-nas.sh）
+```bash
+./scripts/deploy-nas.sh <app> backend   # 只部后端容器
+./scripts/deploy-nas.sh <app> frontend  # 只产出前端静态导出
+./scripts/deploy-nas.sh <app> both      # 两者都做
+./scripts/deploy-nas.sh nginx           # 同步 nginx/web.conf + reload
+```
+前端已于 2026-11-30 全部静态化：12 个 Next 前端**不再跑独立容器**。`side=frontend`
+用 `BUILD_EXPORT=1` 构建静态导出产物，发布到 `nginx/html/pw/<app>/`（不入库），
+nginx 按 `location /<basePath>/` alias 直接 serve。compose 里保留的 `*-frontend`
+服务挂在 `legacy-frontend` profile 下仅作回滚用——**显式点名会重新启用该 profile**，
+所以部署脚本不再 up 它们，并会顺手下线残留容器。
+
 ## 架构说明
 
 ### 股息率数据流（dividend-select）

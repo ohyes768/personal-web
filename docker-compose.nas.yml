@@ -1,7 +1,7 @@
 # =============================================================================
 # 个人财富网站 - NAS 部署统一编排
 # =============================================================================
-# 用途：Ubuntu Server NAS 部署（10 个后端 + 10 个前端，共 20 个服务）
+# 用途：Ubuntu Server NAS 部署（13 个后端 + 2 个辅助容器；前端已全部静态化，无前端容器）
 # 用法：
 #   1. 准备 .env：在仓库根目录创建 .env，填入各服务 key（已被 .gitignore 忽略）
 #        cat > .env << 'EOF'
@@ -24,29 +24,38 @@
 #   4. 停止：  docker compose -f docker-compose.nas.yml down
 #
 # 网络路由（路径式反代，由 NAS 上外部 Nginx 统一对外）：
-#   /dividend/*     → dividend-frontend:3003
+#   前端（2026-11-30 起全部静态化，零前端容器）：
+#     nginx 直接 serve 仓库 nginx/html/pw/<app>/ 下的 Next 静态导出产物。
+#     产物由 ./scripts/deploy-nas.sh <app> frontend 用 BUILD_EXPORT=1 构建发布，
+#     不入库（.gitignore 忽略 nginx/html/pw/）。
+#     本文件里 12 个 frontend 服务挂在 legacy-frontend profile 下，只作回滚用，
+#     默认不拉起——注意显式点名会重新启用该 profile，部署脚本已避免这一点。
+#     /dividend/*      → nginx/html/pw/dividend/        (basePath = /dividend)
+#     /douyin/*        → nginx/html/pw/douyin/          (basePath = /douyin)
+#     /rss/*           → nginx/html/pw/rss-relay/       (basePath = /rss)
+#     /macro/*         → nginx/html/pw/macro/           (basePath = /macro)
+#     /funds/*         → nginx/html/pw/fund-select/     (basePath = /funds)
+#     /map/*           → nginx/html/pw/housing-map/     (basePath = /map)
+#     /skills/*        → nginx/html/pw/skill-manager/   (basePath = /skills)
+#     /kids/*          → nginx/html/pw/kids-catalog/    (basePath = /kids)
+#     /index-trends/*  → nginx/html/pw/index-trends/    (basePath = /index-trends)
+#     /tasks/*         → nginx/html/pw/task-web/        (basePath = /tasks)
+#     /services/*      → nginx/html/pw/service-manager/ (basePath = /services)
+#     /review/*        → nginx/html/pw/daily-review/   (basePath = /review)
+#   后端（nginx 直转，一律不进前端 BFF）：
 #   /api/dividend/* → dividend-backend:8092
-#   /douyin/*       → douyin-frontend:3004
 #   /api/douyin/*   → douyin-backend:8093
-#   /rss/*                    → rss-relay-frontend:3006  (列表页)
 #   /rss/api/rss-relay/*      → rss-relay-backend:8099/api/*  (freshrss 订阅 + agent 推送)
-#   前端 BFF /rss/api/rss-relay/<slug> 已废弃，nginx 直转后端
-#   /macro/*     → macro-frontend:3001   (basePath = /macro)
 #   /api/macro/*    → macro-backend:8094/api/*  (nginx 直转后端；macro 前端 BFF 已删除)
-#   /funds/*         → fund-select-frontend:3005  (basePath = /funds，apps/fund-select/)
 #   /api/funds/*   → fund-select-backend:8095/api/funds/*  (nginx 原样直转后端)
-#   /map/*         → housing-map-frontend:3007  (basePath = /map，apps/housing-map/)
 #   /api/map/*     → housing-map-backend:8096/api/*  (nginx 直转后端)
-#   /skills/*      → skill-manager-frontend:3008  (basePath = /skills，apps/skill-manager/)
 #   /api/skills/*  → skill-manager-backend:8097/api/skills/*  (nginx 原样直转后端)
 #   /api/export-targets/* → skill-manager-backend:8097/api/export-targets/*
-#   /index-trends/*      → index-trends-frontend:3010  (basePath = /index-trends，apps/index-trends/)
 #   /api/index-trends/*  → index-trends-backend:8100/api/*  (nginx 直转后端)
-#   /tasks/*             → task-web-frontend:3011  (basePath = /tasks，apps/task-web/)
 #   /api/task-web/*      → task-web-backend:8101/api/*  (nginx 直转后端)
-#   /services/*          → service-manager-frontend:3012  (basePath = /services，apps/service-manager/)
 #   /api/services/*      → service-manager-backend:8102/api/*  (nginx 直转后端，剥前缀)
 #                          容器元数据经 socket-proxy（只读 GET）读取 Docker Engine
+#   /api/review/*        → daily-review-backend:8103/api/*  (nginx 直转后端)
 #
 # 数据卷（用 named volume，docker 自动管理在 /var/lib/docker/volumes/）：
 #   dividend-data / dividend-logs / dividend-config

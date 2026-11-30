@@ -1,0 +1,26 @@
+# 通用 Next.js 静态导出镜像（12 个前端共用）
+#
+# 用途：buildx --output type=local,dest=nginx/html/pw/<app>/ 把纯静态产物
+# 直接落到宿主机仓库目录，由 nginx（bind mount 仓库 nginx/html → /var/www/personal）
+# 直接 serve，不再为每个前端起一个独立 Next 容器。
+#
+# 与各 app 自带 Dockerfile 的区别：
+#   1) 固定 BUILD_EXPORT=1 → next.config 的 output:"export" 分支（纯静态，无 Next server）
+#   2) 收尾是 scratch + out/，配合 --output type=local 导出目录而不是镜像
+#
+# 回滚：各 app 自带的 Dockerfile（standalone 镜像）与 docker-compose.nas.yml 里的
+# legacy-frontend profile 都还在，需要回滚容器模式时改回用它们即可。
+FROM node:20-alpine AS build
+WORKDIR /app
+RUN npm install -g pnpm
+COPY package.json pnpm-lock.yaml ./
+ARG PNPM_CACHE_BUST=shared
+RUN --mount=type=cache,id=pnpm-${PNPM_CACHE_BUST},target=/root/.local/share/pnpm/store \
+    pnpm install --no-frozen-lockfile
+COPY . .
+# BUILD_EXPORT=1 → next.config 的 output:"export" 分支（纯静态，无 Next server）
+ENV BUILD_EXPORT=1
+RUN pnpm build
+
+FROM scratch
+COPY --from=build /app/out/ /

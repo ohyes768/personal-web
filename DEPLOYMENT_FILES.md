@@ -10,9 +10,10 @@ NAS 生产环境 Docker Compose 配置文件。
 
 **服务定义**:
 - `dividend-backend`: 股息率后端（FastAPI，端口 8092）
-- `dividend-frontend`: 股息率前端（Next.js standalone，端口 3003）
 - `douyin-backend`: 抖音后端（端口 8093）
-- `douyin-frontend`: 抖音前端（Next.js standalone，端口 3004）
+- …其余 11 个后端服务见 `docker-compose.nas.yml`
+- 前端：12 个 app **不再有容器**（2026-11-30 起全部静态化）。compose 里保留的
+  `*-frontend` 服务挂在 `legacy-frontend` profile 下，只作回滚用，默认不拉起。
 
 **数据卷**: dividend-data, dividend-logs, dividend-config, douyin-data, douyin-logs
 
@@ -40,8 +41,21 @@ web.conf 另有 5 条 health 精确匹配 location（`/api/{funds,skills,douyin,
 
 ## Dockerfiles
 
-### 前端（apps/*/Dockerfile）
-每个前端 app 独立 Dockerfile，基于 `node:20-alpine`，三阶段构建：
+### 前端静态导出（scripts/export/Dockerfile.export）
+12 个前端共用一个 Dockerfile：`BUILD_EXPORT=1` → `next.config` 的 `output:"export"`
+→ 产物在 `out/`，由 `docker buildx build --output type=local,dest=nginx/html/pw/<app>/`
+直接落到宿主机仓库目录（不产生镜像、不留容器）。
+
+```bash
+# 构建并发布单个前端静态产物，同时下线它的 legacy 容器
+./scripts/deploy-nas.sh task-web frontend
+```
+
+nginx（bind mount 仓库 `nginx/html` → `/var/www/personal`）按 `location /<basePath>/`
+alias 直接 serve 该目录。产物是构建输出，**不入库**（.gitignore 忽略 `nginx/html/pw/`）。
+
+### 前端 legacy Dockerfile（apps/*/Dockerfile，仅回滚用）
+每个前端 app 保留独立 Dockerfile（`node:20-alpine`，standalone 镜像）：
 
 | App | Dockerfile | 端口 | basePath |
 |----|-----------|------|----------|
@@ -49,7 +63,7 @@ web.conf 另有 5 条 health 精确匹配 location（`/api/{funds,skills,douyin,
 | douyin | `apps/douyin/Dockerfile` | 3004 | /douyin |
 | macro | `apps/macro/Dockerfile` | 3001 | /macro |
 
-构建方式: standalone，三阶段（deps → builder → runner）
+默认路径不再走它们；回滚用 `./scripts/deploy-nas.sh <app> frontend --legacy-frontend`。
 
 ### 后端（backend/*/Dockerfile）
 
