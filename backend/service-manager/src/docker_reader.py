@@ -466,7 +466,9 @@ class DockerClient:
         """运行中容器 id 列表（stats 只采 running，stopped 容器无意义）。"""
         client = self._client()
         try:
-            return [c.id for c in client.containers.list(silent=True)]
+            # SDK 7.x 没有 silent 参数；默认 all=False 只列运行中，
+            # ignore_removed 容忍列表与获取之间容器退出的竞态
+            return [c.id for c in client.containers.list(ignore_removed=True)]
         except DockerUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001
