@@ -805,6 +805,7 @@ tasks:
 
   # ---- daily-review（每日工作回顾，2026-11-27 上线）----
   # 后端容器只读挂载 ~/.dsh，本机采集由 /ingest/sync-nas 完成（无需宿主脚本）；
+  # 2026-11-27 周报取消（用户要求），仅保留日报；后端 /reports/generate weekly 端点保留未启用。
   # 报告默认回顾昨天/上周（_period_range），09:00 生成时上一周期已结束。
   # 导入默认禁用（enabled=0），验证后页面手动启用。
   - id: daily-review-sync
@@ -827,12 +828,24 @@ tasks:
     cron: "0 9 * * *"
     timeout: 600
 
-  - id: daily-review-weekly-report
-    name: daily-review 周报生成
-    description: DeepSeek 生成上周周报（上周一~周日）
+
+  # 2026-11-27：闲鱼许愿池现状日报（AI 判定汇总 + App 深链）→ RSS channel=xianyu。
+  # 前置：监控服务 192.168.31.73:8010 每晚 21:00 抓取；skill 已软链 ~/.hermes/skills/xianyu-monitor。
+  # Hermes AI 通过 skill 的 digest 子命令推送；水位线/查重由 rss-relay-publish 公共 CLI 负责。
+  - id: xianyu-digest
+    name: 闲鱼许愿池现状日报
+    description: 汇总许愿池心愿与各 Top7 推荐（AI 判定+捡漏分+App深链）推送 RSS（channel=xianyu）
+    targets: [rss]
+    group: ai
     engine: docker
-    image: curlimages/curl:latest
-    command: '-s -X POST http://daily-review-backend:8103/api/review/reports/generate -H "Content-Type: application/json" -d "{\"report_type\":\"weekly\"}"'
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    prompt: |-
+      只做一件事：运行 personal-tools/xianyu-monitor/scripts/xianyu_monitor.py 的 digest 子命令，把许愿池现状（每个心愿的要求与 Top7 推荐、App 深链）推到 RSS，标题用「许愿池现状 <当日日期>」。
+      判定：status=published 或 duplicate 均为成功，转述 detail_url 即可；duplicate 说明今天已推过，不必再做任何事。conflict 时改用 --dedupe-key 加 :vN 后缀重试一次。
+      严格边界：禁止 git commit/push、禁止改动任何文件、禁止清理旧稿或回执、禁止额外重试 POST。完成后只报告 status 与 detail_url。
+    skills: [xianyu-monitor]
+    env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
-    cron: "0 9 * * 1"
-    timeout: 900
+    cron: "40 21 * * *"
+    timeout: 1800
