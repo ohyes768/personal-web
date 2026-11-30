@@ -1,7 +1,7 @@
 """理杏仁（lixinger）指数基本面适配层。
 
-只取沪深300 的 PE-TTM（总市值加权）与近 10 年分位，直接使用供应商统计值，
-不在本地重新计算分位。
+只取指数的 PE-TTM / PB（总市值加权）与近 10 年、近 5 年分位，直接使用
+供应商统计值，不在本地重新计算分位。
 
 供应商契约（官方文档 2026-11-02 核实）：
 - POST https://open.lixinger.com/api/cn/index/fundamental
@@ -26,26 +26,74 @@ LIXINGER_FUNDAMENTAL_URL = "https://open.lixinger.com/api/cn/index/fundamental"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) index-trends/0.1"
 REQUEST_TIMEOUT = 10.0
 
-# 指标注册：metric key -> (供应商值字段, 分位字段)。
-# 一次请求把这 4 个字段一起取回，解析出两条独立指标（PE-TTM 与 PB），
-# 每条都有自己的值与近 10 年分位——不共用一列。
+# 指标注册：window -> (供应商值字段, 分位字段)。
+# 分位窗口是维度而非常量：一个指标每个窗口各有一条独立分位序列。
+# 一次请求把 value + 全部窗口的 cvpos 一起取回；window 是 y10 / y5。
 METRIC_SPECS: dict[str, tuple[str, str]] = {
-    "pe_ttm_mcw": ("pe_ttm.mcw", "pe_ttm.y10.mcw.cvpos"),
-    "pb_mcw": ("pb.mcw", "pb.y10.mcw.cvpos"),
+    "pe_ttm_mcw": ("pe_ttm.mcw", "pe_ttm.{window}.mcw.cvpos"),
+    "pb_mcw": ("pb.mcw", "pb.{window}.mcw.cvpos"),
 }
 VALUATION_METRIC_KEYS: tuple[str, ...] = tuple(METRIC_SPECS)
 # 兼容别名：PE-TTM 的供应商字段名（旧测试与旧文档按这两个名字引用）
 METRIC_PE_TTM = METRIC_SPECS["pe_ttm_mcw"][0]
-METRIC_CVPOS = METRIC_SPECS["pe_ttm_mcw"][1]
-# 默认请求的供应商字段（两条指标的 value + cvpos 一起取）
-METRICS: tuple[str, ...] = tuple(field for spec in METRIC_SPECS.values() for field in spec)
 
-# 分位窗口口径：近 10 年。理杏仁只提供 1/3/5/10/20 年与上市以来的现成分位，
-# 没有 6 年；10 年与沪深300 的既有口径一致，且基本覆盖创业板50 全部历史。
-VALUATION_WINDOW = "y10"
+# 分位窗口口径：近 10 年 + 近 5 年。理杏仁只提供 1/3/5/10/20 年与上市以来
+# 的现成分位，没有 6 年；10 年是既有主口径，5 年为对照口径（两者都直接
+# 取供应商统计值，不在本地重算）。
+VALUATION_WINDOWS: tuple[str, ...] = ("y10", "y5")
+# 主口径（既有页面与简报读这一档）；其余为对照窗口。
+VALUATION_WINDOW = VALUATION_WINDOWS[0]
 VALUATION_SOURCE = "lixinger"
 # 兼容别名：旧接口的单指标口径（PE-TTM）
 VALUATION_METRIC = "pe_ttm_mcw"
+
+# 一次请求取回的供应商字段：每条指标的 value + 每个窗口的 cvpos。
+# （在 _fields_for_windows 定义后构建；见下方初始化。）
+
+
+def _fields_for_windows(spec: tuple[str, str], windows: Sequence[str]) -> tuple[str, ...]:
+    """把指标注册里的 {window} 模板展开成具体供应商字段（value 不带模板）。"""
+    value_field, ratio_template = spec
+    fields = [value_field]
+    fields.extend(ratio_template.format(window=w) for w in windows)
+    return tuple(fields)
+
+
+METRICS: tuple[str, ...] = tuple(
+    field
+    for spec in METRIC_SPECS.values()
+    for field in _fields_for_windows(spec, VALUATION_WINDOWS)
+)
+
+
+def metric_fields(metrics: Sequence[str] = tuple(METRIC_SPECS)) -> tuple[str, ...]:
+    """给定 metric keys 的全部供应商字段（value + 全窗口 cvpos）。"""
+    fields: list[str] = []
+    for metric in metrics:
+        spec = METRIC_SPECS.get(metric)
+        if spec:
+            fields.extend(_fields_for_windows(spec, VALUATION_WINDOWS))
+    return tuple(fields)
+
+
+def ratio_field(metric: str, window: str) -> str | None:
+    """某指标某窗口的分位字段名；未知指标返回 None。"""
+    spec = METRIC_SPECS.get(metric)
+    if spec is None:
+        return None
+    return spec[1].format(window=window)
+
+
+def window_of_ratio_field(field: str) -> str | None:
+    """从分位字段名反解窗口（y10/y5）；value 字段返回 None。"""
+    for metric, spec in METRIC_SPECS.items():
+        if field == spec[0]:
+            return None
+        if field.startswith(spec[1].split("{window}")[0]) and field.endswith(
+            spec[1].split("{window}")[1]
+        ):
+            return field[len(spec[1].split("{window}")[0]): -len(spec[1].split("{window}")[1])]
+    return None
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
@@ -67,13 +115,15 @@ class LixingerError(RuntimeError):
 
 @dataclass(frozen=True)
 class ValuationPoint:
-    """一条合格估值记录（按指标）。
+    """一条合格估值记录（按指标 × 窗口）。
 
     date 为北京时间自然日；percentile_ratio 为供应商原始比例（0–1）；
-    metric 是 METRIC_SPECS 的键（pe_ttm_mcw / pb_mcw），value 是该指标的当前值。
+    metric 是 METRIC_SPECS 的键（pe_ttm_mcw / pb_mcw），window 是
+    VALUATION_WINDOWS 的键（y10 / y5），value 是该指标的当前值。
     """
 
     metric: str
+    window: str
     date: str
     value: float
     percentile_ratio: float
@@ -166,14 +216,23 @@ def parse_fundamental(
         day = _beijing_date(row.get("date"))
         if day is None or day > end_date:
             continue  # 未来或不可解析的记录直接丢弃
-        for metric, (value_field, ratio_field) in METRIC_SPECS.items():
+        for metric, (value_field, ratio_template) in METRIC_SPECS.items():
             value = _positive_number(row.get(value_field))
-            ratio = _ratio(row.get(ratio_field))
-            if value is None or ratio is None:
-                continue  # 单个指标缺失不拖垮另一个指标
-            points.append(
-                ValuationPoint(metric=metric, date=day, value=value, percentile_ratio=ratio)
-            )
+            if value is None:
+                continue  # 指标值缺失：该指标所有窗口都不产出
+            for window in VALUATION_WINDOWS:
+                ratio = _ratio(row.get(ratio_template.format(window=window)))
+                if ratio is None:
+                    continue  # 单个窗口缺失不拖垮别的窗口
+                points.append(
+                    ValuationPoint(
+                        metric=metric,
+                        window=window,
+                        date=day,
+                        value=value,
+                        percentile_ratio=ratio,
+                    )
+                )
 
     if not points:
         raise LixingerError("invalid_data", "理杏仁响应没有合格记录")
@@ -186,7 +245,7 @@ def fetch_fundamental(
     stock_code: str,
     end_date: str,
     start_date: str | None = None,
-    metrics: Sequence[str] = METRICS,
+    metrics: Sequence[str] = VALUATION_METRIC_KEYS,
 ) -> list[ValuationPoint]:
     """请求指数基本面并返回合格记录。
 
@@ -201,7 +260,7 @@ def fetch_fundamental(
         raise LixingerError("invalid_request", "理杏仁请求区间非法")
     payload = {
         "stockCodes": [stock_code],
-        "metricsList": list(metrics),
+        "metricsList": list(metric_fields(metrics)),
         "startDate": start.isoformat(),
         "endDate": end.isoformat(),
         "token": token,
@@ -223,15 +282,19 @@ def latest_qualified(
     points: Sequence[ValuationPoint],
     end_date: str,
     metric: str | None = None,
+    window: str | None = None,
 ) -> ValuationPoint | None:
     """挑选日期最新且不晚于 end_date 的合格记录（不假设供应商已排序）。
 
-    metric 给定时只看该指标——两条指标可能不是同一天有值。
+    metric / window 给定时只看该指标该窗口——两条指标、两个窗口可能
+    不是同一天有值。
     """
     candidates = [
         p
         for p in points
-        if p.date <= end_date and (metric is None or p.metric == metric)
+        if p.date <= end_date
+        and (metric is None or p.metric == metric)
+        and (window is None or p.window == window)
     ]
     if not candidates:
         return None

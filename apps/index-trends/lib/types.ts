@@ -230,7 +230,17 @@ export interface ValuationMetricSnapshot {
   value: number | null;
   percentile_pct: number | null;
   captured_at: string | null;
+  /** 该指标各分位窗口的快照；旧后端不提供时缺省。 */
+  windows?: Partial<Record<ValuationWindow, ValuationMetricSnapshot>>;
 }
+
+/** 分位窗口：近10年为主口径，近5年为对照口径。 */
+export type ValuationWindow = "y10" | "y5";
+
+export const VALUATION_WINDOW_LABELS: Record<ValuationWindow, string> = {
+  y10: "10年",
+  y5: "5年",
+};
 
 /** 分位历史序列（分位走势图数据源）。 */
 export interface ValuationHistory {
@@ -263,6 +273,10 @@ export interface Valuation {
   captured_at: string | null;
   /** 全部指标的完整状态；旧后端不提供时只有顶层 PE 字段。 */
   metrics?: Partial<Record<ValuationMetric, ValuationMetricSnapshot>>;
+  /** 全部指标 × 窗口的完整快照（y10/y5）；旧后端不提供时缺省。 */
+  windows_by_metric?: Partial<
+    Record<ValuationMetric, Partial<Record<ValuationWindow, ValuationMetricSnapshot>>>
+  >;
 }
 
 /** 退役周报的历史存档；新简报由 Hermes 生成和投递。 */

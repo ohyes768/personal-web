@@ -1,17 +1,17 @@
-"""估值服务：理杏仁指数估值（PB 主、PE-TTM 辅）的近 10 年分位。
+"""估值服务：理杏仁指数估值（PB 主、PE-TTM 辅）的近 10 年 / 近 5 年分位。
 
 职责边界：
 - 本服务决定**目标日**（页面与每日采集：最近一个已收盘交易日）、采集状态与缓存；
   不把估值混进趋势模型算法。
 - 分位直接采用供应商统计值（0–1 的比例 → 0–100%），不在本地重新计算。
-- 一个指数一次请求取回 PE-TTM 与 PB 两条指标；两条指标各自记账、各自判状态，
-  一条失败不把另一条抹成失败。
+- 一个指数一次请求取回 PE-TTM 与 PB 两条指标 × 全部窗口（y10/y5）；
+  每个 (指标, 窗口) 组合各自记账、各自判状态，一条失败不把另一条抹成失败。
 - 没有 Token 时正常启动并返回 disabled 状态；估值问题不阻断行情、图表与查询。
 
-对外统一对象（按指标）：
+对外统一对象（按指标 × 窗口）：
     state: ok / stale / empty / error / disabled
     reason: 固定错误码（不含供应商正文与 Token）
-    metric / source / window: 口径标识
+    metric / window / source: 口径标识
     target_date: 期望的数据日期
     as_of: 实际数据日期
     value / percentile_pct: 数值（缺失用 null，不用 0）
@@ -157,12 +157,14 @@ class ValuationService:
         return sessions[-1].isoformat() if sessions else None
 
     # ---- 状态快照 ----
-    def _latest_row(self, index_code: str, metric: str, target_date: str | None) -> dict[str, Any] | None:
+    def _latest_row(
+        self, index_code: str, metric: str, window: str, target_date: str | None
+    ) -> dict[str, Any] | None:
         return self.store.latest_valuation(
             index_code,
             lx.VALUATION_SOURCE,
             metric,
-            lx.VALUATION_WINDOW,
+            window,
             on_or_before=target_date,
         )
 
@@ -171,6 +173,7 @@ class ValuationService:
         state: str,
         reason: str | None,
         metric: str,
+        window: str,
         target_date: str | None,
         row: dict[str, Any] | None,
     ) -> dict[str, Any]:
@@ -180,8 +183,8 @@ class ValuationService:
             "state": state,
             "reason": reason,
             "metric": metric,
+            "window": window,
             "source": lx.VALUATION_SOURCE,
-            "window": lx.VALUATION_WINDOW,
             "target_date": target_date,
             "as_of": row.get("date") if row else None,
             "value": round(float(value), 2) if isinstance(value, (int, float)) else None,
@@ -195,15 +198,16 @@ class ValuationService:
         self,
         index_code: str,
         metric: str,
+        window: str,
         target_date: str | None,
     ) -> tuple[str, str | None, dict[str, Any] | None]:
-        """单个指标的状态判定。"""
-        row = self._latest_row(index_code, metric, target_date)
+        """单个 (指标, 窗口) 组合的状态判定。"""
+        row = self._latest_row(index_code, metric, window, target_date)
         if not self.enabled:
             return STATE_DISABLED, "token_not_configured", row
         if target_date is None:
             return STATE_ERROR, "calendar_unavailable", row
-        error = self._failed_for_target(index_code, metric, target_date)
+        error = self._failed_for_target(index_code, metric, window, target_date)
         if error == NO_DATA_REASON:
             # 空数据不是错误：供应商照常应答，只是这条指标还没有值。
             # 若报成 error，页面会把"没有数据"误读成"采集坏了"。
@@ -224,14 +228,26 @@ class ValuationService:
     ) -> dict[str, Any]:
         """只读本地缓存的状态（不请求供应商）。
 
-        顶层保留 PE-TTM 的平铺字段（兼容既有页面），`metrics` 给出全部指标的完整状态。
+        顶层保留 PE-TTM 主窗口（y10）的平铺字段（兼容既有页面）；
+        `metrics` 按 metric key 聚合，每个指标内含 `windows`（各窗口快照）
+        与主窗口的平铺字段（兼容旧读取方）。
         """
         if target_date is None:
             target_date = self.resolve_daily_target_date()
+        main_window = lx.VALUATION_WINDOW
         metrics: dict[str, Any] = {}
         for metric in lx.VALUATION_METRIC_KEYS:
-            state, reason, row = self._metric_state(index_code, metric, target_date)
-            metrics[metric] = self._metric_snapshot(state, reason, metric, target_date, row)
+            windows: dict[str, Any] = {}
+            for window in lx.VALUATION_WINDOWS:
+                state, reason, row = self._metric_state(index_code, metric, window, target_date)
+                windows[window] = self._metric_snapshot(
+                    state, reason, metric, window, target_date, row
+                )
+            legacy = windows[main_window]
+            metrics[metric] = {
+                **legacy,  # 主窗口平铺（兼容旧读取方：state/percentile_pct/...）
+                "windows": windows,
+            }
         legacy = metrics[lx.VALUATION_METRIC]
         return {
             "index_code": index_code,
@@ -252,7 +268,7 @@ class ValuationService:
         }
 
     # ---- 采集 ----
-    def _fetch_start(self, index_code: str, metric: str, end_date: str) -> str:
+    def _fetch_start(self, index_code: str, metric: str, window: str, end_date: str) -> str:
         """本次请求的起点。
 
         已有数据时只补最近一段（30 天）并顺带补齐空档；一条都没有时回填
@@ -261,7 +277,7 @@ class ValuationService:
         end = date.fromisoformat(end_date)
         lookback_start = (end - timedelta(days=lx.LOOKBACK_DAYS)).isoformat()
         row = self.store.latest_valuation(
-            index_code, lx.VALUATION_SOURCE, metric, lx.VALUATION_WINDOW
+            index_code, lx.VALUATION_SOURCE, metric, window
         )
         if row is None:
             return (end - timedelta(days=INITIAL_BACKFILL_DAYS)).isoformat()
@@ -276,7 +292,7 @@ class ValuationService:
         """尝试采集该指数的估值并返回状态快照。
 
         - 无 Token：不发请求，返回 disabled。
-        - 所有指标同一目标日已有成功记录且无失败标记：跳过网络请求。
+        - 所有 (指标, 窗口) 组合同一目标日已有成功记录且无失败标记：跳过网络请求。
         - 失败后同一目标日进入冷却期（默认 15 分钟）；目标日变化不受旧冷却影响。
         - 失败保留既有合格数据，但状态不冒充 ok。
         - 采集全程串行：锁内重新查缓存，避免重叠执行重复请求或重复发布。
@@ -293,26 +309,30 @@ class ValuationService:
 
     def _refresh_locked(self, index_code: str, target_date: str) -> dict[str, Any]:
         """锁内采集：查缓存 → 请求 → 发布（重入时缓存可能已被别的入口写好）。"""
-        pending: list[str] = []
+        pending: list[tuple[str, str]] = []  # (metric, window)
         for metric in lx.VALUATION_METRIC_KEYS:
-            row = self._latest_row(index_code, metric, target_date)
-            failed = self._failed_for_target(index_code, metric, target_date)
-            if row and row["date"] == target_date and not failed:
-                continue
-            if failed and self._in_cooldown(index_code, metric):
-                continue
-            pending.append(metric)
+            for window in lx.VALUATION_WINDOWS:
+                row = self._latest_row(index_code, metric, window, target_date)
+                failed = self._failed_for_target(index_code, metric, window, target_date)
+                if row and row["date"] == target_date and not failed:
+                    continue
+                if failed and self._in_cooldown(index_code, metric):
+                    continue
+                pending.append((metric, window))
         if not pending:
             return self.status(target_date, index_code=index_code)
 
-        start_date = min(self._fetch_start(index_code, metric, target_date) for metric in pending)
+        start_date = min(
+            self._fetch_start(index_code, metric, window, target_date)
+            for metric, window in pending
+        )
         client = self._client_factory()
         try:
             points = lx.fetch_fundamental(
                 client, self._token, index_code, target_date, start_date=start_date
             )
         except lx.LixingerError as exc:
-            for metric in pending:
+            for metric, window in pending:
                 self.store.record_valuation_failure(
                     index_code, metric, target_date, exc.reason, at=self._stamp()
                 )
@@ -322,8 +342,8 @@ class ValuationService:
             if callable(close):
                 close()
 
-        for metric in pending:
-            series = [p for p in points if p.metric == metric]
+        for metric, window in pending:
+            series = [p for p in points if p.metric == metric and p.window == window]
             if not series:
                 self.store.record_valuation_failure(
                     index_code, metric, target_date, "no_data", at=self._stamp()
@@ -333,7 +353,7 @@ class ValuationService:
                 index_code,
                 lx.VALUATION_SOURCE,
                 metric,
-                lx.VALUATION_WINDOW,
+                window,
                 [(p.date, p.value, p.percentile_ratio) for p in series],
                 target_date,
                 at=self._stamp(),
@@ -378,15 +398,24 @@ class ValuationService:
         index_code: str,
         metric: str,
         start_date: str | None = None,
+        window: str | None = None,
     ) -> dict[str, Any]:
-        """一条指标的分位历史（日期升序），供分位走势图使用。"""
+        """一条指标的分位历史（日期升序），供分位走势图使用。
+
+        window 缺省为主窗口（y10）；显式传 y5 取对照窗口序列。
+        """
+        if window is None:
+            window = lx.VALUATION_WINDOW
+        if window not in lx.VALUATION_WINDOWS:
+            supported = "、".join(lx.VALUATION_WINDOWS)
+            raise ValueError(f"不支持的窗口: {window}（支持 {supported}）")
         rows = self.store.list_valuation_history(
-            index_code, lx.VALUATION_SOURCE, metric, lx.VALUATION_WINDOW, start_date
+            index_code, lx.VALUATION_SOURCE, metric, window, start_date
         )
         return {
             "index_code": index_code,
             "metric": metric,
-            "window": lx.VALUATION_WINDOW,
+            "window": window,
             "dates": [r["date"] for r in rows],
             "values": [r["value"] for r in rows],
             "percentiles": [
@@ -396,13 +425,13 @@ class ValuationService:
         }
 
     def _failed_for_target(
-        self, index_code: str, metric: str, target_date: str | None
+        self, index_code: str, metric: str, window: str, target_date: str | None
     ) -> str | None:
         """最近一次采集失败的原因——只属于它自己的目标日与指标。
 
         失败只影响它被记录的那个目标日：别的目标日（更早的历史周报、
         更晚的页面目标日）按自己的数据判定状态，不拿旧失败说失败，
-        也不拿新失败抹掉历史数据。
+        也不拿新失败抹掉历史数据。窗口共用 (index_code, metric) 元数据行。
         """
         meta = self.store.get_valuation_meta(index_code, metric)
         error = meta.get("last_error") or None

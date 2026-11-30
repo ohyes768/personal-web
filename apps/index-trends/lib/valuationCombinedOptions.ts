@@ -31,10 +31,44 @@ export function normalizeTooltipDate(value: string | number): string {
     : String(value).slice(0, 10);
 }
 
+/** ROE-TTM（总市值加权）推导：ROE = PB / PE × 100。
+ *
+ * PE = Σ市值/Σ净利TTM，PB = Σ市值/Σ净资产，同口径（.mcw）相除即
+ * Σ净利TTM/Σ净资产 = ROE-TTM——与理杏仁网页版给指数显示的 ROE 同口径。
+ * PE ≤ 0（成分股整体亏损或数据异常）时 ROE 无意义，返回 null。
+ * 返回百分数（11.4 表示 11.4%），与页面读数口径一致。
+ */
+export function deriveRoe(pb: number, pe: number): number | null {
+  if (!Number.isFinite(pb) || !Number.isFinite(pe) || pe <= 0) return null;
+  return (pb / pe) * 100;
+}
+
+/** 按日期对齐 PB 与 PE 的数值序列，推导逐日 ROE 序列（只保留两边都有值的日子）。 */
+function deriveRoeSeries(
+  pb: ValuationHistory,
+  pe: ValuationHistory,
+): { dates: string[]; values: Array<number | null> } {
+  const peByDate = new Map(
+    pe.dates.map((date, i) => [date, pe.values[i]] as const),
+  );
+  const rows = pb.dates
+    .map((date, i) => {
+      const peValue = peByDate.get(date);
+      const pbValue = pb.values[i];
+      if (peValue === undefined || typeof pbValue !== "number") return null;
+      return [date, deriveRoe(pbValue, peValue)] as const;
+    })
+    .filter((row): row is readonly [string, number | null] => row !== null)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return { dates: rows.map(([d]) => d), values: rows.map(([, v]) => v) };
+}
+
 /** PB/PE 分位查表：支持「不晚于悬浮日的最近一条」查询。 */
 export interface PercentileLookup {
-  /** 每条指标各自取不晚于 iso 的最近一条；没有任何更早数据时两侧为 null。 */
-  find(iso: string): { pb: number | null; pe: number | null };
+  /** 每条指标各自取不晚于 iso 的最近一条；没有任何更早数据时两侧为 null。
+   * roe 是按 PB/PE 数值逐日推导的 ROE-TTM（百分数），单边缺数据时为 null。
+   */
+  find(iso: string): { pb: number | null; pe: number | null; roe: number | null };
   /** 数据覆盖区间（最早 / 最晚日期），空表返回 null。 */
   range(): [string, string] | null;
 }
@@ -58,6 +92,7 @@ export function buildPercentileLookup(
   });
   const pbSeries = makeSeries(pb);
   const peSeries = makeSeries(pe);
+  const roeSeries = deriveRoeSeries(pb, pe);
 
   const nearest = (
     dates: string[],
@@ -79,9 +114,10 @@ export function buildPercentileLookup(
     return hit >= 0 ? (values[hit] ?? null) : null;
   };
 
-  const find = (iso: string): { pb: number | null; pe: number | null } => ({
+  const find = (iso: string): { pb: number | null; pe: number | null; roe: number | null } => ({
     pb: nearest(pbSeries.dates, pbSeries.values, iso),
     pe: nearest(peSeries.dates, peSeries.values, iso),
+    roe: nearest(roeSeries.dates, roeSeries.values, iso),
   });
 
   const range = (): [string, string] | null => {
@@ -94,7 +130,10 @@ export function buildPercentileLookup(
 const fmtPct = (v: number | null | undefined): string =>
   typeof v === "number" ? `${v.toFixed(1)}%` : "—";
 
-/** 估值页 tooltip：悬浮点的指数点数 + 就近日期的 PB/PE 分位。 */
+const fmtRoe = (v: number | null | undefined): string =>
+  typeof v === "number" ? `${v.toFixed(2)}%` : "—";
+
+/** 估值页 tooltip：悬浮点的指数点数 + 就近日期的 PB/PE 分位与 ROE。 */
 export function formatValuationTooltip(
   date: string,
   price: number | null | undefined,
@@ -105,6 +144,7 @@ export function formatValuationTooltip(
   const hit = lookup.find(date);
   rows.push(`PB分位 <b>${fmtPct(hit?.pb)}</b>`);
   rows.push(`PE分位 <b>${fmtPct(hit?.pe)}</b>`);
+  rows.push(`ROE <b>${fmtRoe(hit?.roe)}</b>`);
   return rows.join("<br/>");
 }
 

@@ -11,12 +11,20 @@ def _body(*rows: dict) -> dict:
     return {"code": 1, "msg": "", "data": list(rows)}
 
 
+# y10 主口径分位字段（既有测试与文档按这个名字引用）
+METRIC_CVPOS = lx.ratio_field("pe_ttm_mcw", "y10")
+Y5_CVPOS = lx.ratio_field("pe_ttm_mcw", "y5")
+PB_Y10_CVPOS = lx.ratio_field("pb_mcw", "y10")
+PB_Y5_CVPOS = lx.ratio_field("pb_mcw", "y5")
+
+
 def _row(date: str = "2026-10-30T15:00:00+08:00", **overrides) -> dict:
     row = {
         "stockCode": "000300",
         "date": date,
         lx.METRIC_PE_TTM: 12.3456,
-        lx.METRIC_CVPOS: 0.565952,
+        METRIC_CVPOS: 0.565952,
+        Y5_CVPOS: 0.430000,
     }
     row.update(overrides)
     return row
@@ -51,12 +59,34 @@ class _FakeClient:
 
 
 # ---- 解析 ----
-def test_parse_returns_qualified_point():
+def test_parse_returns_qualified_points_for_both_windows():
     points = lx.parse_fundamental(_body(_row()), "000300", "2026-10-30")
-    assert len(points) == 1
-    assert points[0].date == "2026-10-30"
-    assert points[0].pe_ttm == pytest.approx(12.3456)
-    assert points[0].percentile_ratio == pytest.approx(0.565952)
+    by_window = {p.window: p for p in points if p.metric == "pe_ttm_mcw"}
+    assert set(by_window) == {"y10", "y5"}
+    assert all(p.date == "2026-10-30" for p in by_window.values())
+    assert all(p.pe_ttm == pytest.approx(12.3456) for p in by_window.values())
+    assert by_window["y10"].percentile_ratio == pytest.approx(0.565952)
+    assert by_window["y5"].percentile_ratio == pytest.approx(0.43)
+
+
+def test_parse_pb_and_pe_are_independent():
+    points = lx.parse_fundamental(
+        _body(_row(**{"pb.mcw": 2.34, PB_Y10_CVPOS: 0.12, PB_Y5_CVPOS: 0.34})),
+        "000300",
+        "2026-10-30",
+    )
+    pb = {p.window: p.percentile_ratio for p in points if p.metric == "pb_mcw"}
+    pe = {p.window: p.percentile_ratio for p in points if p.metric == "pe_ttm_mcw"}
+    assert pb == {"y10": pytest.approx(0.12), "y5": pytest.approx(0.34)}
+    assert pe == {"y10": pytest.approx(0.565952), "y5": pytest.approx(0.43)}
+
+
+def test_parse_missing_one_window_keeps_the_other():
+    # y5 缺失：y10 仍然产出，不互相拖垮
+    body = _body(_row(date="2026-10-30T15:00:00+08:00", **{Y5_CVPOS: None}))
+    points = lx.parse_fundamental(body, "000300", "2026-10-30")
+    pe = {(p.window): p.percentile_ratio for p in points if p.metric == "pe_ttm_mcw"}
+    assert pe == {"y10": pytest.approx(0.565952)}
 
 
 def test_parse_normalizes_timezone_to_beijing_date():
@@ -68,8 +98,8 @@ def test_parse_normalizes_timezone_to_beijing_date():
 
 
 def test_parse_accepts_ratio_bounds():
-    zero = lx.parse_fundamental(_body(_row(**{lx.METRIC_CVPOS: 0})), "000300", "2026-10-30")
-    one = lx.parse_fundamental(_body(_row(**{lx.METRIC_CVPOS: 1})), "000300", "2026-10-30")
+    zero = lx.parse_fundamental(_body(_row(**{METRIC_CVPOS: 0})), "000300", "2026-10-30")
+    one = lx.parse_fundamental(_body(_row(**{METRIC_CVPOS: 1})), "000300", "2026-10-30")
     assert zero[0].percentile_ratio == 0
     assert one[0].percentile_ratio == 1
 
@@ -83,17 +113,39 @@ def test_parse_accepts_ratio_bounds():
         {lx.METRIC_PE_TTM: float("inf")},
         {lx.METRIC_PE_TTM: True},
         {lx.METRIC_PE_TTM: "12.3"},
-        {lx.METRIC_CVPOS: -0.01},
-        {lx.METRIC_CVPOS: 1.01},
-        {lx.METRIC_CVPOS: float("nan")},
-        {lx.METRIC_CVPOS: False},
-        {lx.METRIC_CVPOS: None},
     ],
 )
 def test_parse_rejects_invalid_values(overrides):
     with pytest.raises(lx.LixingerError) as exc:
         lx.parse_fundamental(_body(_row(**overrides)), "000300", "2026-10-30")
     assert exc.value.reason == "invalid_data"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {METRIC_CVPOS: -0.01, Y5_CVPOS: -0.01},
+        {METRIC_CVPOS: 1.01, Y5_CVPOS: 1.01},
+        {METRIC_CVPOS: float("nan"), Y5_CVPOS: float("nan")},
+        {METRIC_CVPOS: False, Y5_CVPOS: False},
+        {METRIC_CVPOS: None, Y5_CVPOS: None},
+    ],
+)
+def test_parse_rejects_invalid_ratios_when_all_windows_bad(overrides):
+    # 该指标（PE-TTM）所有窗口的分位都非法：没有合格点 → 响应异常。
+    # PB 也没有给（row 里只有 PE），所以整条记录没有合格点。
+    with pytest.raises(lx.LixingerError) as exc:
+        lx.parse_fundamental(_body(_row(**overrides)), "000300", "2026-10-30")
+    assert exc.value.reason == "invalid_data"
+
+
+def test_parse_invalid_one_window_keeps_other_window():
+    # 单窗口非法只丢该窗口：y10 坏、y5 好 → 只产出 y5
+    points = lx.parse_fundamental(
+        _body(_row(**{METRIC_CVPOS: -0.01})), "000300", "2026-10-30"
+    )
+    pe = {p.window: p.percentile_ratio for p in points if p.metric == "pe_ttm_mcw"}
+    assert pe == {"y5": pytest.approx(0.43)}
 
 
 def test_parse_skips_mismatched_stock_code():
@@ -109,7 +161,7 @@ def test_parse_rejects_future_record():
 def test_parse_keeps_only_qualified_rows():
     body = _body(_row(), _row(date="2026-10-29T15:00:00+08:00", **{lx.METRIC_PE_TTM: 0}))
     points = lx.parse_fundamental(body, "000300", "2026-10-30")
-    assert [p.date for p in points] == ["2026-10-30"]
+    assert {p.date for p in points} == {"2026-10-30"}
 
 
 def test_parse_empty_data_is_not_error():
@@ -181,14 +233,23 @@ def test_fetch_rejects_non_json_response():
 # ---- 选取 ----
 def test_latest_qualified_picks_newest_ignoring_order():
     points = [
-        lx.ValuationPoint(date="2026-10-28", metric="pe_ttm_mcw", value=1.0, percentile_ratio=0.1),
-        lx.ValuationPoint(date="2026-10-30", metric="pe_ttm_mcw", value=2.0, percentile_ratio=0.2),
-        lx.ValuationPoint(date="2026-10-29", metric="pe_ttm_mcw", value=3.0, percentile_ratio=0.3),
+        lx.ValuationPoint(date="2026-10-28", metric="pe_ttm_mcw", window="y10", value=1.0, percentile_ratio=0.1),
+        lx.ValuationPoint(date="2026-10-30", metric="pe_ttm_mcw", window="y10", value=2.0, percentile_ratio=0.2),
+        lx.ValuationPoint(date="2026-10-29", metric="pe_ttm_mcw", window="y10", value=3.0, percentile_ratio=0.3),
     ]
     picked = lx.latest_qualified(points, "2026-10-30")
     assert picked is not None and picked.date == "2026-10-30"
 
 
+def test_latest_qualified_filters_by_window():
+    points = [
+        lx.ValuationPoint(date="2026-10-30", metric="pe_ttm_mcw", window="y10", value=2.0, percentile_ratio=0.2),
+        lx.ValuationPoint(date="2026-10-29", metric="pe_ttm_mcw", window="y5", value=3.0, percentile_ratio=0.3),
+    ]
+    picked = lx.latest_qualified(points, "2026-10-30", metric="pe_ttm_mcw", window="y5")
+    assert picked is not None and picked.window == "y5" and picked.date == "2026-10-29"
+
+
 def test_latest_qualified_excludes_future():
-    points = [lx.ValuationPoint(date="2026-11-02", metric="pe_ttm_mcw", value=1.0, percentile_ratio=0.1)]
+    points = [lx.ValuationPoint(date="2026-11-02", metric="pe_ttm_mcw", window="y10", value=1.0, percentile_ratio=0.1)]
     assert lx.latest_qualified(points, "2026-10-30") is None

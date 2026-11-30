@@ -40,8 +40,10 @@ export const api = {
   valuation: (code: string) => fetchJSON<Valuation>(`/indices/${code}/valuation`),
   prices: (code: string, weeks = 260) =>
     fetchJSON<PriceSeries>(`/indices/${code}/prices?weeks=${weeks}`),
-  valuationHistory: (code: string, metric: ValuationMetric) =>
-    fetchJSON<ValuationHistory>(`/indices/${code}/valuation/history?metric=${metric}`),
+  valuationHistory: (code: string, metric: ValuationMetric, window?: string) =>
+    fetchJSON<ValuationHistory>(
+      `/indices/${code}/valuation/history?metric=${metric}${window ? `&window=${window}` : ""}`,
+    ),
   refresh: (code: string = DEFAULT_INDEX_CODE) =>
     fetchJSON<RefreshResult>(`/refresh?index_code=${code}`, { method: "POST" }),
 };

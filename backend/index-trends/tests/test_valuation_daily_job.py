@@ -60,7 +60,8 @@ def _payload(day="2026-10-30T15:00:00+08:00", pe=12.3456, ratio=0.565952) -> dic
                 "stockCode": "000300",
                 "date": day,
                 lx.METRIC_PE_TTM: pe,
-                lx.METRIC_CVPOS: ratio,
+                lx.ratio_field("pe_ttm_mcw", "y10"): ratio,
+                lx.ratio_field("pe_ttm_mcw", "y5"): round(ratio * 0.8, 6),
             }
         ],
     }

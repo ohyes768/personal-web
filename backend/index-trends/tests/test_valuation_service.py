@@ -76,7 +76,8 @@ def _ok_payload(date_str: str = "2026-10-30T15:00:00+08:00", pe=12.3456, ratio=0
                 "stockCode": "000300",
                 "date": date_str,
                 lx.METRIC_PE_TTM: pe,
-                lx.METRIC_CVPOS: ratio,
+                lx.ratio_field("pe_ttm_mcw", "y10"): ratio,
+                lx.ratio_field("pe_ttm_mcw", "y5"): round(ratio * 0.8, 6),
             }
         ],
     }
@@ -382,3 +383,34 @@ def test_overlapping_refresh_only_requests_once(store):
     # 并发执行不能重复请求供应商
     assert client.calls == 1
     assert all(r["state"] == STATE_OK for r in results)
+
+
+# ---- 双窗口（y10 主口径 + y5 对照口径） ----
+def test_refresh_publishes_both_windows(store):
+    client = _FakeClient(_ok_payload())
+    calendar = _calendar(*_week_sessions("2026-10-26"))
+    service = _service(store, client, datetime(2026, 10, 30, 19, 0), calendar)
+    snapshot = service.refresh()
+    windows = snapshot["metrics"]["pe_ttm_mcw"]["windows"]
+    assert set(windows) == {"y10", "y5"}
+    assert windows["y10"]["state"] == STATE_OK
+    assert windows["y5"]["state"] == STATE_OK
+    assert windows["y10"]["percentile_pct"] == pytest.approx(56.6)
+    assert windows["y5"]["percentile_pct"] == pytest.approx(45.3)
+    # 顶层平铺字段仍是主口径 y10（兼容旧读取方）
+    assert snapshot["window"] == "y10"
+    assert snapshot["percentile_pct"] == pytest.approx(56.6)
+
+
+def test_history_accepts_window_parameter(store):
+    client = _FakeClient(_ok_payload())
+    calendar = _calendar(*_week_sessions("2026-10-26"))
+    service = _service(store, client, datetime(2026, 10, 30, 19, 0), calendar)
+    service.refresh()
+    y10 = service.history("000300", "pe_ttm_mcw", window="y10")
+    y5 = service.history("000300", "pe_ttm_mcw", window="y5")
+    assert y10["window"] == "y10" and y5["window"] == "y5"
+    assert y10["percentiles"] == [56.6]
+    assert y5["percentiles"] == [45.3]
+    with pytest.raises(ValueError):
+        service.history("000300", "pe_ttm_mcw", window="y3")

@@ -4,16 +4,18 @@
  *
  * 纯估值指数（创业板50）与通道指数共用这个视图；通道指数另有通道图，
  * 这里不画通道位置——价格是行情，分位是估值，通道是另一层拟合。
- * PB / PE 两行读数并列展示，不做切换；分位只在悬浮时按日期就近查表。
+ * PB / PE × 10年/5年 四个读数并列展示，不做切换；分位只在悬浮时按日期就近查表。
  */
 import { useEffect, useState } from "react";
 import ValuationChart from "./ValuationChart";
 import { api } from "../lib/api";
-import { buildPercentileLookup } from "../lib/valuationCombinedOptions";
+import { buildPercentileLookup, deriveRoe } from "../lib/valuationCombinedOptions";
 import {
   type Valuation,
   type ValuationMetric,
   type ValuationMetricSnapshot,
+  type ValuationWindow,
+  VALUATION_WINDOW_LABELS,
 } from "../lib/types";
 import type { PriceSeries, ValuationHistory } from "../lib/types";
 
@@ -24,15 +26,21 @@ interface Props {
   hasChannel?: boolean;
 }
 
+const WINDOWS: ValuationWindow[] = ["y10", "y5"];
+
 /** 旧后端只给顶层 PE 平铺字段时按 PE 降级（与退役的 ValuationBlock 同规则）。 */
 function metricSnapshot(
   valuation: Valuation | null,
   metric: ValuationMetric,
+  window: ValuationWindow = "y10",
 ): ValuationMetricSnapshot | null {
   if (!valuation) return null;
   const explicit = valuation.metrics?.[metric];
-  if (explicit) return explicit;
-  if (metric !== "pe_ttm_mcw") return null;
+  if (explicit) {
+    if (window === "y10") return explicit;
+    return explicit.windows?.[window] ?? null;
+  }
+  if (metric !== "pe_ttm_mcw" || window !== "y10") return null;
   return {
     state: valuation.state,
     reason: valuation.reason,
@@ -48,17 +56,54 @@ function metricSnapshot(
 }
 
 /** 摘要行里一行指标的读数：标签 + 当前分位 + 指标值与数据日期。 */
-function MetricReadout({ snapshot, label }: { snapshot: ValuationMetricSnapshot | null; label: string }) {
+function MetricReadout({
+  snapshot,
+  label,
+  windowLabel,
+}: {
+  snapshot: ValuationMetricSnapshot | null;
+  label: string;
+  windowLabel: string;
+}) {
   const pct = snapshot?.percentile_pct;
   const value = snapshot?.value;
   return (
     <span className="valuation-metric">
-      <small>{label}分位</small>
+      <small>
+        {label}分位 · {windowLabel}
+      </small>
       <b>{typeof pct === "number" ? `${pct.toFixed(1)}%` : "—"}</b>
       <small>
         {label} {typeof value === "number" ? value.toFixed(2) : "—"} ·{" "}
         {snapshot?.as_of ?? "无数据"} · 理杏仁
       </small>
+    </span>
+  );
+}
+
+/** 摘要行里的 ROE 读数：由 PB/PE（同口径总市值加权）推导，无分位。 */
+function RoeReadout({
+  pbSnapshot,
+  peSnapshot,
+}: {
+  pbSnapshot: ValuationMetricSnapshot | null;
+  peSnapshot: ValuationMetricSnapshot | null;
+}) {
+  const pb = pbSnapshot?.value;
+  const pe = peSnapshot?.value;
+  const roe =
+    typeof pb === "number" && typeof pe === "number" ? deriveRoe(pb, pe) : null;
+  const asOf =
+    pbSnapshot?.as_of && peSnapshot?.as_of
+      ? pbSnapshot.as_of <= peSnapshot.as_of
+        ? pbSnapshot.as_of
+        : peSnapshot.as_of
+      : (pbSnapshot?.as_of ?? peSnapshot?.as_of ?? null);
+  return (
+    <span className="valuation-metric">
+      <small>ROE</small>
+      <b>{typeof roe === "number" ? `${roe.toFixed(2)}%` : "—"}</b>
+      <small>PB/PE 推导 · {asOf ?? "无数据"}</small>
     </span>
   );
 }
@@ -97,6 +142,8 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
   const peHistory = histories.pe_ttm_mcw ?? null;
   const pbSnapshot = metricSnapshot(valuation, "pb_mcw");
   const peSnapshot = metricSnapshot(valuation, "pe_ttm_mcw");
+  const pbSnapshot5y = metricSnapshot(valuation, "pb_mcw", "y5");
+  const peSnapshot5y = metricSnapshot(valuation, "pe_ttm_mcw", "y5");
   const priceRange =
     prices && prices.bars.length > 0
       ? `${prices.bars[0].date} – ${prices.bars[prices.bars.length - 1].date}`
@@ -125,8 +172,11 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
               <b>{prices.close?.toFixed(2) ?? "—"}</b>
               <small>收盘日 {prices.price_as_of ?? "—"}</small>
             </span>
-            <MetricReadout snapshot={pbSnapshot} label="PB" />
-            <MetricReadout snapshot={peSnapshot} label="PE" />
+            <MetricReadout snapshot={pbSnapshot} label="PB" windowLabel={VALUATION_WINDOW_LABELS.y10} />
+            <MetricReadout snapshot={pbSnapshot5y} label="PB" windowLabel={VALUATION_WINDOW_LABELS.y5} />
+            <MetricReadout snapshot={peSnapshot} label="PE" windowLabel={VALUATION_WINDOW_LABELS.y10} />
+            <MetricReadout snapshot={peSnapshot5y} label="PE" windowLabel={VALUATION_WINDOW_LABELS.y5} />
+            <RoeReadout pbSnapshot={pbSnapshot} peSnapshot={peSnapshot} />
           </div>
 
           {prices.bars.length > 0 && pbHistory && peHistory ? (
@@ -151,14 +201,20 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
       <div className="notes">
         <div className="note-item">
           图上只画指数点数（行情）；鼠标悬浮任意点位，会显示该日就近的 PB / PE
-          分位——分位是相对自身历史估值的贵贱，不画走势，避免把两条线的起伏
+          分位与 ROE——分位是相对自身历史估值的贵贱，不画走势，避免把两条线的起伏
           误读成因果。
           {hasChannel ? "价格走势与通道位置是两回事：通道位置还要叠加拟合出的轨道。" : "该指数不拟合回归通道，所以没有通道位置、轨道与趋势延伸。"}
         </div>
         <div className="note-item">
-          PB / PE-TTM 近10年分位来自理杏仁（总市值加权），是
-          <span className="emphasis">独立的估值口径</span>。口径以 PB 为主：
-          创业板盈利波动大，PE 的分母不稳；PE 用来交叉验证。
+          PB / PE-TTM 分位来自理杏仁（总市值加权），是
+          <span className="emphasis">独立的估值口径</span>，分 10 年与 5 年两个窗口：
+          10 年看长周期位置，5 年看近段位置。口径以 PB 为主：
+          创业板盈利波动大，PE 的分母不稳；PE 用来交叉验证。悬浮查表读的是 10 年窗口。
+        </div>
+        <div className="note-item">
+          ROE 由 PB / PE-TTM 推导（两者同为总市值加权，相除即净资产收益率
+          TTM），理杏仁指数接口不直接提供该指标。PE 为负（成分股整体亏损）时
+          ROE 无意义，显示为 —；ROE 没有分位读数。
         </div>
       </div>
     </section>

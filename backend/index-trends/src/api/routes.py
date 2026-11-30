@@ -51,6 +51,21 @@ def valuation_status(request: Request, index_code: str = DEFAULT_INDEX_CODE) -> 
                 "value": None,
                 "percentile_pct": None,
                 "captured_at": None,
+                "windows": {
+                    window: {
+                        "state": "disabled",
+                        "reason": "service_not_initialized",
+                        "metric": metric,
+                        "window": window,
+                        "source": lx.VALUATION_SOURCE,
+                        "target_date": None,
+                        "as_of": None,
+                        "value": None,
+                        "percentile_pct": None,
+                        "captured_at": None,
+                    }
+                    for window in lx.VALUATION_WINDOWS
+                },
             }
             for metric in lx.VALUATION_METRIC_KEYS
         }
@@ -178,6 +193,10 @@ async def valuation_history(
     code: str,
     request: Request,
     metric: str = Query(..., description="指标：pb_mcw（主）| pe_ttm_mcw"),
+    window: str = Query(
+        lx.VALUATION_WINDOW,
+        description=f"分位窗口：{'|'.join(lx.VALUATION_WINDOWS)}（默认主口径 {lx.VALUATION_WINDOW}）",
+    ),
     start_date: str | None = Query(None, description="起始日期（YYYY-MM-DD，可选）"),
 ) -> dict:
     """分位历史序列（分位走势图数据源）。"""
@@ -185,10 +204,15 @@ async def valuation_history(
     if metric not in lx.VALUATION_METRIC_KEYS:
         supported = "、".join(lx.VALUATION_METRIC_KEYS)
         raise HTTPException(status_code=400, detail=f"不支持的指标: {metric}（支持 {supported}）")
+    if window not in lx.VALUATION_WINDOWS:
+        supported_windows = "、".join(lx.VALUATION_WINDOWS)
+        raise HTTPException(
+            status_code=400, detail=f"不支持的窗口: {window}（支持 {supported_windows}）"
+        )
     service = get_valuation_service(request)
     if service is None:
         raise HTTPException(status_code=503, detail="估值服务未初始化")
-    return service.history(code, metric, start_date)
+    return service.history(code, metric, start_date, window)
 
 
 @router.get("/reports")
