@@ -13,7 +13,7 @@ import { usageByMachine } from "@/lib/api";
 import { useUsageDays } from "@/lib/hooks";
 import { fmtCost, fmtTokens } from "@/components/UsageRow";
 
-const DAYS = 182; // 26 周
+const DAYS = 364; // 52 周（近一年），起点对齐当周周一
 const THRESHOLDS = [150_000, 1_000_000, 4_000_000]; // v1 ≤150k，v2 ≤1M，v3 ≤4M，>4M 为 v4
 
 const LEVEL_CLASS = [
@@ -123,7 +123,7 @@ export function ContributionGrid({
   return (
     <div className="mb-6 max-w-[900px] mx-auto">
       <div className="text-xs text-gray-400 mb-2 tabular-nums">
-        近 26 周 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
+        近一年 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
       </div>
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col">
