@@ -176,9 +176,9 @@ test("分类字段已退役：界面上没有分类入口", async ({ page }) => 
   await expect(page.locator("#import-category")).toHaveCount(0);
 });
 
-test("资源总览只剩端口视图（域名与证书已下线）", async ({ page }) => {
+test("端口总览只剩端口视图（域名与证书已下线）", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("link", { name: "资源总览" }).click();
+  await page.getByRole("link", { name: "端口总览" }).click();
   await expect(page.getByText(/不能据此证明端口空闲/)).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "端口" })).toBeVisible();

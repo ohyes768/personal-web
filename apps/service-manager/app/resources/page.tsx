@@ -1,6 +1,6 @@
 "use client";
 
-/** 资源总览：只保留**端口**视图。
+/** 端口总览：只保留**端口**视图。
 
  * 域名与证书视图已下线——它们的数据源是服务台账里的「入口」，而入口维护
  * 已随详情页一起下线（见 .trellis/spec/apps/service-manager/frontend/index.md）。
@@ -37,8 +37,7 @@ function ResourcesView() {
 
   return (
     <>
-      <h1>资源总览</h1>
-      <p className="lead">端口占用与重叠。</p>
+      <h1>端口总览</h1>
 
       <div className="card tight">
         <div className="btn-row">
@@ -47,7 +46,7 @@ function ResourcesView() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索主机 / 端口 / 服务"
-            aria-label="搜索资源"
+            aria-label="搜索端口"
             className="toolbar-search"
           />
           <label className="small" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
