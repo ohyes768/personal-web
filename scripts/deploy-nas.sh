@@ -61,6 +61,7 @@ side:（默认 both）
   backend  = 只部后端容器
   frontend = 只产出前端静态导出（不跑任何前端容器）
   both     = 两者都做
+  （target=all 时 side 同样生效：all frontend = 重建全部 12 个前端静态产物，不碰容器）
 
 options:
   --no-pull     跳过 git pull（personal-web 与 task-web 业务仓库都跳过）
@@ -296,11 +297,16 @@ get_backend_services() {
             esac
             ;;
         all)
-            if [[ "$side" != "both" ]]; then
-                echo "提示: target=all 时 side 强制 both（忽略 '$side'）" >&2
-            fi
-            # kids-catalog 此前漏列（与 21aa0d24 补 daily-review 同类漏项），此处补齐
-            echo "dividend-backend douyin-backend rss-relay-backend macro-backend fund-select-backend housing-map-backend skill-manager-backend kids-catalog-backend index-trends-backend task-web-backend service-manager-backend daily-review-backend"
+            # side 现在如实生效：all frontend = 只重建 12 个前端静态产物（不碰容器），
+            # all backend = 只部后端容器，all（both）= 两者都做。
+            case "$side" in
+                backend|both) echo "dividend-backend douyin-backend rss-relay-backend macro-backend fund-select-backend housing-map-backend skill-manager-backend kids-catalog-backend index-trends-backend task-web-backend service-manager-backend daily-review-backend" ;;
+                frontend)    echo "" ;;
+                *)
+                    echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
+                    exit 1
+                    ;;
+            esac
             ;;
         *)
             echo "错误: target 必须是 dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | all，实际 '$target'" >&2
@@ -324,7 +330,16 @@ get_frontend_apps() {
                     ;;
             esac
             ;;
-        all) echo "dividend douyin rss-relay macro fund-select housing-map skill-manager kids-catalog index-trends task-web service-manager daily-review" ;;
+        all)
+            case "$side" in
+                frontend|both) echo "dividend douyin rss-relay macro fund-select housing-map skill-manager kids-catalog index-trends task-web service-manager daily-review" ;;
+                backend)      echo "" ;;
+                *)
+                    echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
         *)
             echo "错误: target 必须是 dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | all，实际 '$target'" >&2
             exit 1
@@ -524,6 +539,25 @@ stop_legacy_frontend() {
     fi
 }
 
+# ---- 静态产物完整性自检 ----
+# 产物不再入库，由部署脚本生成。若某 app 的产物缺失（例如 git checkout/rebase
+# 覆盖过旧跟踪路径、或手工删过目录），站点对应页面会直接 404 —— 这里点名并
+# 给出重建命令，不让问题等到用户点开页面才发现。
+check_static_artifacts() {
+    local app dir missing=()
+    for app in dividend douyin rss-relay macro fund-select housing-map skill-manager kids-catalog index-trends task-web service-manager daily-review; do
+        dir="nginx/html/pw/${app}"
+        [[ -f "$dir/index.html" ]] || missing+=("$app")
+    done
+    if (( ${#missing[@]} > 0 )); then
+        echo "警告: 以下前端的静态产物缺失，站点对应页面会 404：" >&2
+        printf '    - %s\n' "${missing[@]}" >&2
+        echo "  修复: ./scripts/deploy-nas.sh all frontend" >&2
+        return 1
+    fi
+    return 0
+}
+
 # ---- task-web 业务仓库（stock-info-dingding）更新与就位校验 ----
 # 方案 B 下业务代码不进本仓，但仍要「一条命令打包到位」：
 # 镜像源码来自 STOCK_INFO_HOST_PATH 的 checkout，运行时 env_file 来自
@@ -714,6 +748,10 @@ if [[ -n "$FRONTEND_APPS" ]]; then
         echo "  $app → nginx/html/pw/$app（$(find "nginx/html/pw/$app" -type f 2>/dev/null | wc -l) 个文件）"
     done
 fi
+
+# ---- 静态产物完整性自检 ----
+echo ""
+check_static_artifacts || true
 
 # ---- tail logs ----
 if $DO_TAIL && [[ -n "$BACKEND_SERVICES" ]]; then
