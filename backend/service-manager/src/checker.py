@@ -25,6 +25,7 @@ from src.checks.github import (
 from src.checks.http_probe import ProbeConfig, probe_url, to_outcome
 from src.checks.tls_probe import check_certificate, to_outcome as tls_to_outcome
 from src.discovery import DiscoveryService
+from src.docker_reader import ContainerReader, sample_stats
 from src.jobs import JobContext
 from src.models import RefreshKind, ReleaseState, TlsState, UrlState
 from src.registry import Registry
@@ -65,6 +66,9 @@ class Checker:
         self._tls_runner = tls_runner or check_certificate
         self._probe_runner = probe_runner or probe_url
         self._lock = asyncio.Lock()
+        self._stats_reader: ContainerReader | None = (
+            discovery.reader if discovery is not None else None
+        )
 
     # ------------------------------------------------------------------
     # 各类检查
@@ -330,6 +334,66 @@ class Checker:
                 await asyncio.wait_for(stop.wait(), timeout=tick)
             except asyncio.TimeoutError:
                 continue
+
+    async def stats_loop(
+        self,
+        *,
+        stop: asyncio.Event,
+        interval: int = 60,
+        retention_days: int = 7,
+    ) -> None:
+        """容器资源采样循环：每 interval 秒采一轮全部运行容器。
+
+        独立于 scheduler_loop/check_results：stats 是纯周期采集，没有
+        「成功/失败 + next_due」语义。首轮立即跑（等一个 interval 才有数据）。
+        """
+        if interval <= 0 or self._stats_reader is None:
+            return
+        while not stop.is_set():
+            try:
+                inserted = await asyncio.to_thread(self.run_stats_sample)
+                logger.debug("stats sample inserted %s rows", inserted)
+                # 采样 + 清理一起按天滚动：借每小时第一轮顺手 prune
+                self.registry.store.prune_container_metrics(
+                    keep_days=retention_days
+                )
+            except Exception:  # noqa: BLE001 - 循环不能因单轮失败退出
+                logger.exception("stats sample failed")
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                continue
+
+    def run_stats_sample(self) -> int:
+        """采一轮 stats 并落库，返回写入行数。
+
+        id→source_key 映射取 docker_components 现有快照（容器重建后 id 变化，
+        下一轮 docker 扫描刷新映射，期间跳过不采）。
+        """
+        if self._stats_reader is None:
+            return 0
+        components = self.discovery.components()
+        id_to_key = {
+            comp["container_id"]: key
+            for key, comp in components.items()
+            if comp.get("container_id")
+        }
+        samples = sample_stats(self._stats_reader, id_to_key=id_to_key)
+        rows = []
+        for sample in samples:
+            key = id_to_key.get(sample.container_id)
+            if key is None:
+                continue
+            rows.append(
+                {
+                    "source_key": key,
+                    "sampled_at": sample.sampled_at,
+                    "cpu_percent": sample.cpu_percent,
+                    "mem_usage_bytes": sample.mem_usage_bytes,
+                    "mem_limit_bytes": sample.mem_limit_bytes,
+                }
+            )
+        return self.registry.store.insert_container_metrics(rows)
 
     async def run_due(self, now: datetime | None = None) -> dict[str, int]:
         moment = now or datetime.now(timezone.utc)

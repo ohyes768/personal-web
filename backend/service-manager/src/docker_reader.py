@@ -1,7 +1,7 @@
 """Docker 元数据只读采集（design §2 / §3 组件身份规则）。
 
 硬边界：
-- 只调用 version / ping / container list / container inspect
+- 只调用 version / ping / container list / container inspect / container stats(stream=false)
 - 绝不调用 exec / logs / archive / image pull / 任何写操作
 - 立即把 inspect 投影到白名单字段；原始 inspect 永不落库、永不进日志
 - 一次完整扫描成功后才递增 scan generation；中断不发布半份快照
@@ -34,6 +34,52 @@ class DockerUnavailable(RuntimeError):
 
 class ContainerReader(Protocol):
     def list_containers(self) -> list[dict[str, Any]]: ...
+
+    def list_running_ids(self) -> list[str]: ...
+
+    def container_stats(self, container_id: str) -> dict[str, Any] | None: ...
+
+
+@dataclass
+class StatsSample:
+    """一次 stats 采样投影后的最小字段（只留算百分比所需项）。"""
+
+    container_id: str
+    cpu_percent: float | None  # None = 采样无效（system_delta=0 等首采场景）
+    mem_usage_bytes: int | None
+    mem_limit_bytes: int | None
+    sampled_at: str
+
+
+def project_stats(container_id: str, payload: dict[str, Any], *, now: str) -> StatsSample:
+    """把一份 stats payload 投影成 CPU%/内存值。
+
+    CPU% = (cpu_delta / system_delta) × online_cpus × 100（Docker CLI 同款公式）。
+    首次采样 precpu_stats 全零 → system_delta 可能 >0 但 cpu_delta=0，按 0 处理；
+    system_delta ≤0 时无法计算，记 None（下轮采样即可恢复）。
+    """
+    cpu = payload.get("cpu_stats") or {}
+    pre = payload.get("precpu_stats") or {}
+    mem = payload.get("memory_stats") or {}
+    cpu_delta = (cpu.get("cpu_usage") or {}).get("total_usage", 0) - (
+        pre.get("cpu_usage") or {}
+    ).get("total_usage", 0)
+    system_delta = cpu.get("system_cpu_usage", 0) - pre.get("system_cpu_usage", 0)
+    ncpu = cpu.get("online_cpus") or len(cpu.get("cpu_usage", {}).get("percpu_usage") or []) or 1
+    cpu_percent: float | None
+    if system_delta > 0:
+        cpu_percent = max(0.0, (cpu_delta / system_delta) * ncpu * 100.0)
+    else:
+        cpu_percent = None
+    mem_usage = mem.get("usage")
+    mem_limit = mem.get("limit")
+    return StatsSample(
+        container_id=container_id,
+        cpu_percent=round(cpu_percent, 2) if cpu_percent is not None else None,
+        mem_usage_bytes=int(mem_usage) if isinstance(mem_usage, int) else None,
+        mem_limit_bytes=int(mem_limit) if isinstance(mem_limit, int) else None,
+        sampled_at=now,
+    )
 
 
 @dataclass
@@ -415,6 +461,62 @@ class DockerClient:
                 client.close()
             except Exception:  # noqa: BLE001, S110
                 pass
+
+    def list_running_ids(self) -> list[str]:
+        """运行中容器 id 列表（stats 只采 running，stopped 容器无意义）。"""
+        client = self._client()
+        try:
+            return [c.id for c in client.containers.list(silent=True)]
+        except DockerUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise DockerUnavailable(str(exc)) from exc
+        finally:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001, S110
+                pass
+
+    def container_stats(self, container_id: str) -> dict[str, Any] | None:
+        """单容器一次性 stats（stream=false，GET 只读）。容器已消失返回 None。"""
+        client = self._client()
+        try:
+            container = client.containers.get(container_id)
+            payload = container.stats(stream=False)
+            return payload if isinstance(payload, dict) else None
+        except Exception:  # noqa: BLE001 - 单容器失败不阻断整轮采样
+            return None
+        finally:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001, S110
+                pass
+
+
+def sample_stats(
+    reader: ContainerReader,
+    *,
+    id_to_key: dict[str, str],
+    now: datetime | None = None,
+) -> list[StatsSample]:
+    """采一轮全部运行容器的 stats。
+
+    id_to_key：容器 id → source_key（调用方从最近一次 docker_components 快照取），
+    不在映射里的容器（如尚未落库的新容器）跳过，下轮采样自然覆盖。
+    """
+    moment = now or datetime.now(timezone.utc)
+    timestamp = moment.isoformat(timespec="seconds")
+    samples: list[StatsSample] = []
+    for container_id in reader.list_running_ids():
+        key = id_to_key.get(container_id)
+        if key is None:
+            continue
+        payload = reader.container_stats(container_id)
+        if payload is None:
+            continue
+        sample = project_stats(container_id, payload, now=timestamp)
+        samples.append(sample)
+    return samples
 
 
 def scan(

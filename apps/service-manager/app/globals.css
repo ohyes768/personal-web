@@ -346,6 +346,7 @@ table.cols-fit td, table.cols-fit th { overflow-wrap: anywhere; }
 .mcol-health { width: 8%; }
 .mcol-cert { width: 13%; }
 .mcol-ver { width: 11%; }
+.mcol-metrics { width: 9%; }
 .mcol-actions { width: 10%; }
 /* 主入口 URL 单行省略，不折行撑高 */
 .entry-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

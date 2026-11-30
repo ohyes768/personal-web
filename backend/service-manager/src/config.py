@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     url_interval: int = Field(default=300, alias="SERVICE_MANAGER_URL_INTERVAL")
     tls_interval: int = Field(default=43200, alias="SERVICE_MANAGER_TLS_INTERVAL")
     release_interval: int = Field(default=21600, alias="SERVICE_MANAGER_RELEASE_INTERVAL")
+    # 容器资源采样周期（秒）；0 = 不采样。采样在独立循环里跑，不经 check_results。
+    stats_interval: int = Field(default=60, alias="SERVICE_MANAGER_STATS_INTERVAL")
+    # 采样数据滚动保留天数
+    stats_retention_days: int = Field(default=7, alias="SERVICE_MANAGER_STATS_RETENTION_DAYS")
     # 后台调度循环是否启用（测试里关掉，避免线程干扰）
     scheduler_enabled: bool = Field(default=True, alias="SERVICE_MANAGER_SCHEDULER_ENABLED")
 

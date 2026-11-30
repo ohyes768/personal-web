@@ -393,6 +393,9 @@ function ServiceList() {
                 <th className="mcol-health">健康</th>
                 <th className="mcol-cert">证书</th>
                 <th className="mcol-ver">版本</th>
+                <th className="mcol-metrics" title="近 15 分钟采样：内存 P95 / CPU 均值">
+                  资源
+                </th>
                 <th className="mcol-actions">操作</th>
               </tr>
             </thead>
@@ -537,6 +540,25 @@ function ServiceList() {
                           ) : info ? (
                             <span className="badge muted">未同步</span>
                           ) : null}
+                        </div>
+                      );
+                    })()}
+                  </td>
+                  <td>
+                    {(() => {
+                      const mem = item.metrics_summary?.mem_p95_bytes;
+                      const cpu = item.metrics_summary?.cpu_avg_percent;
+                      if (mem == null && cpu == null) {
+                        return <span className="muted small">—</span>;
+                      }
+                      return (
+                        <div className="badge-stack mono small">
+                          <span title="近 15 分钟内存 P95">
+                            {mem != null ? `${(mem / 1048576).toFixed(0)} MB` : null}
+                          </span>
+                          <span title="近 15 分钟 CPU 均值">
+                            {cpu != null ? `${cpu.toFixed(1)}%` : null}
+                          </span>
                         </div>
                       );
                     })()}

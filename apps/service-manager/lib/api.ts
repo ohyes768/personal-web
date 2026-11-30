@@ -121,6 +121,11 @@ export interface ServiceListItem {
   /** 该服务包含的 compose 项目（来源信息，不再决定分组） */
   projects: string[];
   status: ServiceStatus;
+  /** 近 15 分钟资源汇总（容器采样；无数据时两项均为 null） */
+  metrics_summary: {
+    mem_p95_bytes: number | null;
+    cpu_avg_percent: number | null;
+  };
 }
 
 export interface DiscoveryCandidate {

@@ -135,14 +135,41 @@ def list_services(
         query=query, tag=tag, page=page, page_size=page_size
     )
     projects = registry.projects_by_service()
+    # 资源汇总：一次查窗口聚合，按服务的绑定组件分摊到行（无绑定的服务不出数值）
+    store: Store = registry.store
+    # 资源汇总：一次查窗口聚合，按服务的绑定组件分摊到行（无绑定的服务不出数值）
+    metrics_by_key = store.latest_container_metrics(window_minutes=15)
+    key_to_service = {
+        key: svc_id
+        for key, (svc_id, _required, _label) in registry.binding_map().items()
+    }
+    service_metrics: dict[str, dict[str, Any]] = {}
+    for key, entry in metrics_by_key.items():
+        svc_id = key_to_service.get(key)
+        if svc_id is None:
+            continue
+        bucket = service_metrics.setdefault(svc_id, {"mem_p95": [], "cpu": []})
+        if entry["mem_p95_bytes"] is not None:
+            bucket["mem_p95"].append(int(entry["mem_p95_bytes"]))
+        if entry["cpu_avg_percent"] is not None:
+            bucket["cpu"].append(float(entry["cpu_avg_percent"]))
     payload = []
     for item in items:
         detail_status = projector.status_for(item.id)
+        bucket = service_metrics.get(item.id)
+        mem_values = bucket["mem_p95"] if bucket else []
+        cpu_values = bucket["cpu"] if bucket else []
         payload.append(
             item.model_copy(
                 update={
                     "status": detail_status,
                     "projects": projects.get(item.id, []),
+                    "metrics_summary": {
+                        "mem_p95_bytes": max(mem_values) if mem_values else None,
+                        "cpu_avg_percent": (
+                            round(sum(cpu_values), 2) if cpu_values else None
+                        ),
+                    },
                 }
             ).model_dump()
         )
@@ -455,6 +482,21 @@ def resource_certificates(
     query: str = Query(default="", max_length=200),
 ) -> dict[str, Any]:
     return resources.certificates(query=query)
+
+
+@router.get("/resources/metrics")
+def resources_metrics(
+    store: Annotated[Store, Depends(get_store)],
+    window_minutes: int = Query(default=15, ge=1, le=1440),
+) -> dict[str, Any]:
+    """全部容器资源聚合（窗口内采样：内存 P95、CPU 均值），一次全量。
+
+    未采样/窗口内无数据的容器不在返回里，前端按 source_key 关联可空处理。
+    """
+    return {
+        "window_minutes": window_minutes,
+        "metrics": store.latest_container_metrics(window_minutes=window_minutes),
+    }
 
 
 # ---------------------------------------------------------------------------

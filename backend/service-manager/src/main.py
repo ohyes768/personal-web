@@ -98,6 +98,15 @@ def build_app(settings: Settings) -> FastAPI:
             app.state.scheduler_task = asyncio.create_task(
                 checker.scheduler_loop(stop=app.state.stop)
             )
+            # 容器资源采样：独立循环，interval<=0 或 Docker 未配置时自动空转退出
+            if settings.stats_interval > 0 and settings.docker_host:
+                app.state.stats_task = asyncio.create_task(
+                    checker.stats_loop(
+                        stop=app.state.stop,
+                        interval=settings.stats_interval,
+                        retention_days=settings.stats_retention_days,
+                    )
+                )
         if settings.docker_host:
             asyncio.create_task(asyncio.to_thread(discovery.run_scan))
         logger.info(
@@ -110,13 +119,14 @@ def build_app(settings: Settings) -> FastAPI:
             yield
         finally:
             app.state.stop.set()
-            task = getattr(app.state, "scheduler_task", None)
-            if task is not None:
-                task.cancel()
-                try:
-                    await task
-                except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                    pass
+            for attr in ("scheduler_task", "stats_task"):
+                task = getattr(app.state, attr, None)
+                if task is not None:
+                    task.cancel()
+                    try:
+                        await task
+                    except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                        pass
 
     app = FastAPI(title="service-manager", lifespan=lifespan)
     app.state.settings = settings

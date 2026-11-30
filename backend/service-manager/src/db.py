@@ -195,6 +195,20 @@ CREATE TABLE IF NOT EXISTS runtime_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- 容器资源采样（60s 一轮，滚动保留 N 天）。按 source_key 关联
+-- docker_components（与组件展示一致）；cpu_percent 可空（首采无效）。
+CREATE TABLE IF NOT EXISTS container_metrics (
+    source_key TEXT NOT NULL,
+    sampled_at TEXT NOT NULL,
+    cpu_percent REAL,
+    mem_usage_bytes INTEGER,
+    mem_limit_bytes INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_container_metrics_key_time
+    ON container_metrics(source_key, sampled_at);
+CREATE INDEX IF NOT EXISTS idx_container_metrics_time
+    ON container_metrics(sampled_at);
 """
 
 
@@ -389,3 +403,110 @@ class Store:
                 (now,),
             )
             return cur.rowcount
+
+    # -- 容器资源采样 ------------------------------------------------------
+
+    def insert_container_metrics(
+        self, rows: list[dict[str, Any]]
+    ) -> int:
+        """批量写入一轮采样。cpu_percent=None 合法（首采无效）。"""
+        if not rows:
+            return 0
+        with self.transaction() as conn:
+            conn.executemany(
+                "INSERT INTO container_metrics(source_key, sampled_at,"
+                " cpu_percent, mem_usage_bytes, mem_limit_bytes)"
+                " VALUES (:source_key, :sampled_at, :cpu_percent,"
+                " :mem_usage_bytes, :mem_limit_bytes)",
+                rows,
+            )
+        return len(rows)
+
+    def prune_container_metrics(self, keep_days: int = 7) -> int:
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=keep_days)
+        ).isoformat(timespec="seconds")
+        with self.transaction() as conn:
+            cur = conn.execute(
+                "DELETE FROM container_metrics WHERE sampled_at < ?", (cutoff,)
+            )
+            return cur.rowcount
+
+    def latest_container_metrics(
+        self, *, window_minutes: int = 15
+    ) -> dict[str, dict[str, Any]]:
+        """按 source_key 聚合窗口内采样：内存 P95（线性插值法）、CPU 均值。
+
+        返回 {source_key: {sample_count, cpu_avg_percent, mem_p95_bytes,
+        mem_latest_bytes, mem_limit_bytes, mem_p95_percent, last_sampled_at}}。
+        只统计有内存值的行；cpu 均值忽略 None。P95 偏向暴露尖峰（用户选型）。
+        """
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+        ).isoformat(timespec="seconds")
+        out: dict[str, dict[str, Any]] = {}
+        with self.read() as conn:
+            rows = conn.execute(
+                "SELECT source_key, sampled_at, cpu_percent, mem_usage_bytes,"
+                " mem_limit_bytes FROM container_metrics WHERE sampled_at >= ?"
+                " ORDER BY source_key, sampled_at",
+                (cutoff,),
+            ).fetchall()
+        for row in rows:
+            key = row["source_key"]
+            entry = out.setdefault(
+                key,
+                {
+                    "sample_count": 0,
+                    "cpu_values": [],
+                    "mem_values": [],
+                    "mem_latest_bytes": None,
+                    "mem_limit_bytes": None,
+                    "last_sampled_at": None,
+                },
+            )
+            entry["sample_count"] += 1
+            entry["last_sampled_at"] = row["sampled_at"]
+            if row["cpu_percent"] is not None:
+                entry["cpu_values"].append(row["cpu_percent"])
+            mem = row["mem_usage_bytes"]
+            if mem is not None:
+                entry["mem_values"].append(int(mem))
+                entry["mem_latest_bytes"] = int(mem)
+                if row["mem_limit_bytes"] is not None:
+                    entry["mem_limit_bytes"] = int(row["mem_limit_bytes"])
+        result: dict[str, dict[str, Any]] = {}
+        for key, entry in out.items():
+            mem_values = entry["mem_values"]
+            mem_p95 = _percentile(mem_values, 0.95) if mem_values else None
+            limit = entry["mem_limit_bytes"]
+            result[key] = {
+                "sample_count": entry["sample_count"],
+                "cpu_avg_percent": (
+                    round(sum(entry["cpu_values"]) / len(entry["cpu_values"]), 2)
+                    if entry["cpu_values"]
+                    else None
+                ),
+                "mem_p95_bytes": mem_p95,
+                "mem_p95_percent": (
+                    round(mem_p95 / limit * 100, 1)
+                    if mem_p95 is not None and limit
+                    else None
+                ),
+                "mem_latest_bytes": entry["mem_latest_bytes"],
+                "mem_limit_bytes": limit,
+                "last_sampled_at": entry["last_sampled_at"],
+            }
+        return result
+
+
+def _percentile(values: list[int], q: float) -> int:
+    """线性插值百分位（同 numpy default）；values 非空。"""
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    pos = (len(ordered) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(ordered) - 1)
+    frac = pos - lo
+    return int(round(ordered[lo] * (1 - frac) + ordered[hi] * frac))
