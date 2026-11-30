@@ -404,6 +404,13 @@ class ServiceDetail(BaseModel):
     status: ServiceStatus = Field(default_factory=ServiceStatus)
 
 
+class MetricsSummary(BaseModel):
+    """服务级资源汇总（近 15 分钟窗口，容器采样聚合）。"""
+
+    mem_p95_bytes: int | None = None
+    cpu_avg_percent: float | None = None
+
+
 class ServiceListItem(BaseModel):
     id: str
     name: str
@@ -418,6 +425,8 @@ class ServiceListItem(BaseModel):
     # 该服务包含的 compose 项目（来源信息，不再决定分组）
     projects: list[str] = Field(default_factory=list)
     status: ServiceStatus = Field(default_factory=ServiceStatus)
+    # 近 15 分钟资源汇总（容器采样聚合；无数据时两项均为 None）
+    metrics_summary: MetricsSummary | None = None
 
 
 # ---------------------------------------------------------------------------
