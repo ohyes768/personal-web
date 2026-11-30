@@ -571,9 +571,6 @@ function ServiceList() {
         共 {total} 个服务，当前显示 {tabItems.length} 个
         {tagFilter.length > 0 ? `（标签筛选：${tagFilter.join("、")}）` : ""}
       </p>
-      <p className="small muted">
-        服务器端口取自主入口 URL，省略端口时按 https→443、http→80 推断。
-      </p>
       {editingInfo ? (
         <ServiceInfoEditor
           title={editingInfo.name}

@@ -134,6 +134,23 @@ export function portKindLabel(kind: string): string {
   }
 }
 
+/** 类型列的标签。
+ *
+ * 与 portText 用同一判据（host_port 是否为空）决定「宿主 / 容器内部」，
+ * 保证两列永远一致：即便后端数据里 kind 与 host_port 不匹配
+ * （如缓存残留、已停止容器的历史映射），标签也不会和端口文本自相矛盾。
+ */
+export function portKindLabelFor(
+  kind: string,
+  host_port: number | null | undefined,
+  network_mode?: string,
+): string {
+  if (host_port == null) {
+    return network_mode === "host" ? "宿主网络" : "容器内部";
+  }
+  return kind === "historical" ? "历史映射" : "宿主映射";
+}
+
 export function portText(port: {
   host_ip: string;
   host_port: number | null;

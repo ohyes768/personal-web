@@ -235,16 +235,16 @@ test("主入口在编辑弹窗里登记，列表列只读，证书列出现状�
   await expect(row.locator("td").nth(certColumn)).toContainText("未检查");
 });
 
-test("服务器端口列：从主入口 URL 派生", async ({ page }) => {
+test("端口列：从主入口 URL 派生", async ({ page }) => {
   await page.goto("/services");
-  const header = page.getByRole("columnheader", { name: "服务器端口" });
+  const header = page.getByRole("columnheader", { name: "端口", exact: true });
   await expect(header).toBeVisible();
-  // 走 nginx 反代的服务对外端口是 9443（Docker 只看得到容器内部端口 300x）
-  const portColumn = await columnIndex(page, "服务器端口");
-  const row = page.locator("tbody tr", { hasText: "RSS中转服务" });
-  await expect(row.locator("td").nth(portColumn)).toHaveText("9443");
+  // 主入口 URL 上带显式端口的服务，端口列取该端口（Docker 只看得到容器内部端口）
+  const portColumn = await columnIndex(page, "端口");
+  const row = page.locator("tbody tr", { hasText: "dividend 股息率" });
+  await expect(row.locator("td").nth(portColumn)).toHaveText("3003");
   // 没有入口的服务没有端口
-  const noEntry = page.locator("tbody tr", { hasText: "Nginx 反代" });
+  const noEntry = page.locator("tbody tr", { hasText: "index-trends 宽基趋势" });
   await expect(noEntry.locator("td").nth(portColumn)).toHaveText("—");
 });
 

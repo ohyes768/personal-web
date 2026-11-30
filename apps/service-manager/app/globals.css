@@ -1,7 +1,7 @@
 :root {
   --border: #e5e7eb;
   --text: #111827;
-  --muted: #6b7280;
+  --muted: #5f6673; /* 2026-11-30 复评：#6b7280 在 --muted-bg 上 11px 仅 4.38:1，低于 WCAG AA 4.5:1；压深到 5.25:1 */
   --bg: #f9fafb;
   --ok: #15803d;
   --ok-bg: #dcfce7;

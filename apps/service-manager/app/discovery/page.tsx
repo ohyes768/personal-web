@@ -362,6 +362,13 @@ function DiscoveryView() {
                       type="checkbox"
                       checked={selected.includes(item.source_key)}
                       disabled={!item.bindable}
+                      title={
+                        item.bindable
+                          ? undefined
+                          : item.bound_service_id
+                            ? `已归属「${serviceNames.get(item.bound_service_id) ?? item.bound_service_id}」，不能重复入账`
+                            : "一次性任务，不入账"
+                      }
                       onChange={() => toggle(item.source_key)}
                       aria-label={`选择 ${item.container_name}`}
                     />

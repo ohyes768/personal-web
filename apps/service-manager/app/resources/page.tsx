@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DockerNotice } from "@/components/DockerNotice";
 import { api, ApiError, type PortOverviewResponse } from "@/lib/api";
-import { portKindLabel, portText } from "@/lib/status";
+import { portKindLabelFor, portText } from "@/lib/status";
 
 export default function ResourcesPage() {
   return <ResourcesView />;
@@ -106,7 +106,9 @@ function ResourcesView() {
                   {ports.items.map((row, index) => (
                     <tr key={`${row.source_key}-${row.host_port}-${row.container_port}-${index}`}>
                       <td className="mono">{portText(row)}</td>
-                      <td className="small">{portKindLabel(row.kind)}</td>
+                      <td className="small">
+                        {portKindLabelFor(row.kind, row.host_port, row.network_mode)}
+                      </td>
                       <td className="small">
                         {row.container_name || "—"}
                         {row.project ? <div className="muted">{row.project}</div> : null}
