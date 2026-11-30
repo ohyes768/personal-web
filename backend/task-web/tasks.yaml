@@ -812,7 +812,7 @@ tasks:
   - id: douyin-collect
     name: 抖音收藏采集
     description: 采集抖音收藏视频转 WAV 写共享目录并即时触发 FunASR 转写（06:00 / 18:00）
-    targets: []
+    targets: [web, rss]
     engine: docker
     image: douyin-collector:latest
     command: python main.py
@@ -835,6 +835,7 @@ tasks:
   - id: daily-review-sync
     name: daily-review 记录同步
     description: 触发 daily-review 后端解析 NAS 本机 ~/.dsh 会话/task board 并入库（幂等可重跑）
+    targets: [web]
     engine: docker
     image: curlimages/curl:latest
     command: '-s -X POST http://daily-review-backend:8103/api/review/ingest/sync-nas'
@@ -845,6 +846,7 @@ tasks:
   - id: daily-review-daily-report
     name: daily-review 日报生成
     description: DeepSeek 生成昨日日报（回顾昨天全量结构化记录；推送由后续钉钉 relay 接入）
+    targets: [web]
     engine: docker
     image: curlimages/curl:latest
     command: '-s -X POST http://daily-review-backend:8103/api/review/reports/generate -H "Content-Type: application/json" -d "{\"report_type\":\"daily\"}"'
