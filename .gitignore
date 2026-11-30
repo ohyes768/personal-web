@@ -152,3 +152,6 @@ apps/service-manager/test-results/
 # 产物是构建输出，不再入库：入库会让每次部署都脏工作区（pull.rebase 冲突），
 # 且仓库里留一份容易与线上不一致的过期产物。
 nginx/html/pw/
+
+# 静态化改造前的旧配置备份（b9822d1a 明确不入库，仅本地留底）
+*.bak-export-20261130

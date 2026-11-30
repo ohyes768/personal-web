@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from xml.etree import ElementTree
 
 import pytest
 from fastapi import FastAPI
@@ -62,3 +63,35 @@ def test_find_post_parses_existing_file(tmp_path):
     assert post is not None
     assert post["title"] == "标题"
     assert post["content"] == "正文"
+
+
+@pytest.mark.parametrize("report_channel", [
+    "caibao", "dshplugin", "hkipo", "macro", "wealth", "workreport", "xianyu", "xinwen",
+])
+def test_report_rss_links_use_stable_report_details(client, report_channel):
+    assert client.post("/api/channels", json={"id": report_channel, "title": "报告频道"}).status_code == 201
+    source_url = "https://example.com/prospectus.pdf"
+    expected = {}
+    for title, url, channel in (
+        ("分析", source_url, report_channel),
+        ("回测", source_url, report_channel),
+        ("无资料链接", "", report_channel),
+        ("其他频道", source_url, "unclassified"),
+    ):
+        response = client.post("/api/post", json={
+            "title": title, "content": "正文", "url": url, "channel": channel,
+        })
+        assert response.status_code == 201
+        post = response.json()
+        expected[post["id"]] = post["detail_url"] if channel == report_channel else source_url
+        assert client.get(f"/api/post/{post['id']}").json()["url"] == (url or "")
+
+    for params, wanted in (
+        ({}, expected),
+        ({"channel": report_channel}, {key: value for key, value in expected.items() if value != source_url}),
+    ):
+        feed = client.get("/api/rss.xml", params={"token": "secret", **params})
+        assert feed.status_code == 200
+        items = ElementTree.fromstring(feed.content).findall("./channel/item")
+        assert len(items) == len(wanted)
+        assert {item.findtext("guid"): item.findtext("link") for item in items} == wanted

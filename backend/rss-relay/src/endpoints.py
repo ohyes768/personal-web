@@ -20,6 +20,18 @@ EAST8 = timezone(timedelta(hours=8))
 
 router = APIRouter()
 
+# 保留原始来源，但为这些报告的 RSS 条目提供各自的详情链接。
+_DETAIL_LINK_CHANNELS = frozenset({
+    "caibao",
+    "dshplugin",
+    "hkipo",
+    "macro",
+    "wealth",
+    "workreport",
+    "xianyu",
+    "xinwen",
+})
+
 # 模块级配置（main.py 启动时通过 set_xxx 注入）
 _POSTS_DIR: Path = Path("data/posts")
 _RETENTION_DAYS: int = 15
@@ -125,6 +137,11 @@ def _verify_rss_token(token: str) -> bool:
 
 
 
+def _post_detail_url(post_id: str) -> str:
+    channel_link = (_RSS_CHANNEL_META.get("link") or "").rstrip("/")
+    return f"{channel_link}/view/{post_id}"
+
+
 class PostRequest(BaseModel):
     title: str = Field(..., min_length=1, description="文章标题")
     content: str = Field(..., min_length=1, description="Markdown 正文")
@@ -157,7 +174,6 @@ async def create_post(req: PostRequest):
         created_at=created_at,
         channel=channel_id,
     )
-    channel_link = (_RSS_CHANNEL_META.get("link") or "").rstrip("/")
     logger.info(
         f"接收推送 id={post_id} title={req.title!r} source={req.source!r}"
     )
@@ -165,7 +181,7 @@ async def create_post(req: PostRequest):
         "id": post_id,
         "created_at": created_at.isoformat(),
         "file": str(file_path).replace("\\", "/"),
-        "detail_url": f"{channel_link}/view/{post_id}",
+        "detail_url": _post_detail_url(post_id),
     }
 
 
@@ -220,7 +236,11 @@ async def rss_feed(
         source = post.get("source") or ""
         items.append({
             "title": post["title"],
-            "link": post.get("url", ""),
+            "link": (
+                _post_detail_url(post["id"])
+                if post["channel"] in _DETAIL_LINK_CHANNELS
+                else post.get("url", "")
+            ),
             "description": truncate_for_summary(post["content"], 200),
             "author": source,
             "categories": [source] if source else [],
