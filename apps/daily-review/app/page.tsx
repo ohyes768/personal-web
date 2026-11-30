@@ -2,23 +2,28 @@
 
 // 首页 = 日报正文 + 日历翻页（‹ 日期 ›），进来直接看内容，不再先点列表。
 // 默认展示最近一篇；按天翻页，超出已有范围显示空态并可就地生成。
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDailyIndex, useReport, generateReport } from "@/lib/hooks";
 import { Markdown } from "@/components/Markdown";
 import { ContributionGrid } from "@/components/ContributionGrid";
 import { UsageRow } from "@/components/UsageRow";
 import { Empty, ErrorState, Loading } from "@/components/States";
-
-const DAY_MS = 86400000;
-const fmt = (d: Date) => d.toISOString().slice(0, 10);
+import { addDays, todayStr } from "@/lib/time";
 
 export default function DailyHomePage() {
   const router = useRouter();
   const { dates, minDate, loading: idxLoading, error: idxError, reload: reloadIndex } = useDailyIndex();
-  // 默认落在最新一篇；没有数据时落在昨天
-  const initial = dates.length ? dates[dates.length - 1] : fmt(new Date(Date.now() - DAY_MS));
-  const [date, setDate] = useState<string>(initial);
+  // 索引异步回来：初值先落昨天，索引就绪且用户没手动切过就吸附到最新一篇
+  const [date, setDate] = useState<string>(() => addDays(todayStr(), -1));
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!touched.current && !idxLoading && dates.length) setDate(dates[dates.length - 1]);
+  }, [idxLoading, dates]);
+  const pick = (d: string) => {
+    touched.current = true;
+    setDate(d);
+  };
 
   const { byDate } = useDailyIndex();
   const reportId = byDate[date];
@@ -41,22 +46,24 @@ export default function DailyHomePage() {
     }
   }
 
-  const cur = new Date(`${date}T00:00:00Z`);
-  const prev = fmt(new Date(cur.getTime() - DAY_MS));
-  const next = fmt(new Date(cur.getTime() + DAY_MS));
-  const today = fmt(new Date());
+  const prev = addDays(date, -1);
+  const next = addDays(date, 1);
+  const today = todayStr();
   const atMin = date <= minDate;
   const atMax = date >= today;
+
+  // 有日报的日期集合：热力图格子右上角白点标记
+  const reportDates = useMemo(() => new Set(dates), [dates]);
 
   return (
     <div>
       {/* 贡献格子热力图：点击格子切到该日期，与下方翻页器共用同一 date 状态 */}
-      <ContributionGrid selected={date} onSelect={setDate} />
+      <ContributionGrid selected={date} onSelect={pick} reportDates={reportDates} />
 
       {/* 日历翻页：‹ 日期 ›，今日之后不可前进 */}
       <div className="flex items-center justify-center gap-3 mb-5 max-w-[900px] mx-auto">
         <button
-          onClick={() => setDate(prev)}
+          onClick={() => pick(prev)}
           disabled={atMin}
           className="px-3 py-1.5 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
@@ -67,7 +74,7 @@ export default function DailyHomePage() {
           {date === today && <span className="ml-1 text-xs font-normal text-gray-400">今天</span>}
         </span>
         <button
-          onClick={() => setDate(next)}
+          onClick={() => pick(next)}
           disabled={atMax}
           className="px-3 py-1.5 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >

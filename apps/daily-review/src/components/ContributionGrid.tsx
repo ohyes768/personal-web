@@ -40,20 +40,27 @@ const fmtDay = (d: Date) =>
 export function ContributionGrid({
   selected,
   onSelect,
+  reportDates,
 }: {
   selected: string;
   onSelect: (date: string) => void;
+  /** 已生成日报的日期集合：格子右上角白点标记 */
+  reportDates?: ReadonlySet<string>;
 }) {
   const { data } = useUsageDays(DAYS);
 
-  // 同日可能两行（nas/windows），按 date 求和合并 in+out；附 calls/cost 供 tooltip
+  // 同日可能两行（nas/windows），按 date 求和合并 in+out；附 calls/cost 供 tooltip；
+  // 另记 win/nas 分机 in+out，供格子主导机器点与 tooltip 分机明细
   const daily = useMemo(() => {
-    const map = new Map<string, { inOut: number; calls: number; cost: number }>();
+    const map = new Map<string, { inOut: number; calls: number; cost: number; win: number; nas: number }>();
     for (const r of data?.by_day_machine ?? []) {
-      const cur = map.get(r.date) ?? { inOut: 0, calls: 0, cost: 0 };
-      cur.inOut += r.input_tokens + r.output_tokens;
+      const cur = map.get(r.date) ?? { inOut: 0, calls: 0, cost: 0, win: 0, nas: 0 };
+      const inOut = r.input_tokens + r.output_tokens;
+      cur.inOut += inOut;
       cur.calls += r.calls;
       cur.cost += r.cost;
+      if (r.machine === "windows") cur.win += inOut;
+      else if (r.machine === "nas") cur.nas += inOut;
       map.set(r.date, cur);
     }
     return map;
@@ -68,7 +75,7 @@ export function ContributionGrid({
     const dow = (start.getDay() + 6) % 7; // 周一=0
     start.setDate(start.getDate() - dow);
 
-    const weeks: { date: string; inOut: number; calls: number; cost: number; future: boolean }[][] = [];
+    const weeks: { date: string; inOut: number; calls: number; cost: number; win: number; nas: number; future: boolean }[][] = [];
     const cur = new Date(start);
     while (cur <= today) {
       const week: typeof weeks[number] = [];
@@ -80,6 +87,8 @@ export function ContributionGrid({
           inOut: stat?.inOut ?? 0,
           calls: stat?.calls ?? 0,
           cost: stat?.cost ?? 0,
+          win: stat?.win ?? 0,
+          nas: stat?.nas ?? 0,
           future: ds > todayStr,
         });
         cur.setDate(cur.getDate() + 1);
@@ -88,6 +97,8 @@ export function ContributionGrid({
     }
     return weeks;
   }, [daily]);
+
+  const hasReport = (d: string) => reportDates?.has(d) ?? false;
 
   const totals = data?.totals;
   const totalInOut = totals ? totals.input_tokens + totals.output_tokens : 0;
@@ -110,7 +121,7 @@ export function ContributionGrid({
   const DOW_LABELS = ["", "二", "", "四", "", "六", ""];
 
   return (
-    <div className="mb-6">
+    <div className="mb-6 max-w-[900px] mx-auto">
       <div className="text-xs text-gray-400 mb-2 tabular-nums">
         近 26 周 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
       </div>
@@ -144,15 +155,35 @@ export function ContributionGrid({
                   if (c.future) return null; // 今天之后不渲染
                   const lv = levelOf(c.inOut);
                   const sel = c.date === selected;
+                  const rep = hasReport(c.date);
+                  // 主导机器：某台占当日 in+out >80% 时，格子中心放机器色点（sky=win / emerald=nas）
+                  const both = c.win + c.nas;
+                  const dom = c.inOut > 0 && both > 0 ? (c.win > c.nas * 4 ? "win" : c.nas > c.win * 4 ? "nas" : "") : "";
                   return (
                     <button
                       key={c.date}
                       onClick={() => onSelect(c.date)}
-                      title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)} · ${fmtCost(c.cost)}`}
-                      className={`w-[11px] h-[11px] rounded-[2px] ${LEVEL_CLASS[lv]} cursor-pointer ${
+                      aria-label={`${c.date} ${c.calls} 次${rep ? " · 已生成日报" : ""}`}
+                      title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)}${
+                        both > 0 ? `（win ${fmtTokens(c.win)} / nas ${fmtTokens(c.nas)}）` : ""
+                      } · ${fmtCost(c.cost)}${rep ? " · 已生成日报" : ""}`}
+                      className={`relative w-[11px] h-[11px] rounded-[2px] ${LEVEL_CLASS[lv]} cursor-pointer ${
                         sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
                       }`}
-                    />
+                    >
+                      {dom && (
+                        <span
+                          aria-hidden
+                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[3px] h-[3px] rounded-full ${
+                            dom === "win" ? "bg-sky-500" : "bg-emerald-500"
+                          }`}
+                        />
+                      )}
+                      {rep && (
+                        // 日报已生成：右上角白点（中心点留给机器分布，位置区分语义，不加图例）
+                        <span aria-hidden className="absolute -right-[2px] -top-[2px] w-[3px] h-[3px] rounded-full bg-white ring-1 ring-gray-400/70" />
+                      )}
+                    </button>
                   );
                 }),
               )}

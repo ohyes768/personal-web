@@ -23,7 +23,8 @@ export default function ReportDetailPage({ params }: { params: Promise<{ id: str
     setGenerating("daily");
     setGenError("");
     try {
-      const { id: newId } = await generateReport("daily");
+      // 带当前报告的周期生成，而不是落回默认"昨天"（与首页 page.tsx 的带日期调用对齐）
+      const { id: newId } = await generateReport("daily", report.period_start, report.period_end);
       setGenerating(null);
       router.push(`/reports/${newId}`);
     } catch (e) {
