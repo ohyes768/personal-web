@@ -405,10 +405,21 @@ class ServiceDetail(BaseModel):
 
 
 class MetricsSummary(BaseModel):
-    """服务级资源汇总（近 15 分钟窗口，容器采样聚合）。"""
+    """服务级资源汇总（近 15 分钟窗口，容器采样聚合）。
+
+    口径：
+    - mem_p95_bytes：服务各容器内存 P95 的**合计**（服务总占用）
+    - mem_p95_percent：各容器「占自身 limit 的百分比」里**最紧张**的那个
+    - mem_limit_bytes：上面那个最紧张容器的 limit
+    - cpu_median_percent：各容器 CPU 中位数的**合计**（占单核口径）
+    """
 
     mem_p95_bytes: int | None = None
-    cpu_avg_percent: float | None = None
+    mem_p95_percent: float | None = None
+    mem_limit_bytes: int | None = None
+    cpu_median_percent: float | None = None
+    sample_count: int | None = None
+    last_sampled_at: str | None = None
 
 
 class ServiceListItem(BaseModel):
@@ -425,7 +436,7 @@ class ServiceListItem(BaseModel):
     # 该服务包含的 compose 项目（来源信息，不再决定分组）
     projects: list[str] = Field(default_factory=list)
     status: ServiceStatus = Field(default_factory=ServiceStatus)
-    # 近 15 分钟资源汇总（容器采样聚合；无数据时两项均为 None）
+    # 近 15 分钟资源汇总（容器采样聚合；无数据时各项均为 None）
     metrics_summary: MetricsSummary | None = None
 
 

@@ -435,11 +435,17 @@ class Store:
     def latest_container_metrics(
         self, *, window_minutes: int = 15
     ) -> dict[str, dict[str, Any]]:
-        """按 source_key 聚合窗口内采样：内存 P95（线性插值法）、CPU 均值。
+        """按 source_key 聚合窗口内采样：内存 P95（线性插值法）、CPU 中位数。
 
-        返回 {source_key: {sample_count, cpu_avg_percent, mem_p95_bytes,
-        mem_latest_bytes, mem_limit_bytes, mem_p95_percent, last_sampled_at}}。
-        只统计有内存值的行；cpu 均值忽略 None。P95 偏向暴露尖峰（用户选型）。
+        返回 {source_key: {sample_count, cpu_sample_count, cpu_median_percent,
+        mem_p95_bytes, mem_latest_bytes, mem_limit_bytes, mem_p95_percent,
+        last_sampled_at}}。
+        只统计有内存值的行；cpu 忽略 None。P95 偏向暴露尖峰（用户选型）。
+
+        CPU 用中位数而不是均值：采样串行、窗口内往往只有 6~7 个点
+        （见 docker_reader.sample_stats），Docker 侧偶发返回的离群样本
+        （实测见过 90% / 268% 的脏点）用算术平均会被单点放大几十倍——
+        真实 0.2% 能被算成 15%。中位数对单点离群免疫。
         """
         cutoff = (
             datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
@@ -480,13 +486,11 @@ class Store:
             mem_values = entry["mem_values"]
             mem_p95 = _percentile(mem_values, 0.95) if mem_values else None
             limit = entry["mem_limit_bytes"]
+            cpu_clean, cpu_median = _robust_cpu(entry["cpu_values"])
             result[key] = {
                 "sample_count": entry["sample_count"],
-                "cpu_avg_percent": (
-                    round(sum(entry["cpu_values"]) / len(entry["cpu_values"]), 2)
-                    if entry["cpu_values"]
-                    else None
-                ),
+                "cpu_sample_count": len(cpu_clean),
+                "cpu_median_percent": cpu_median,
                 "mem_p95_bytes": mem_p95,
                 "mem_p95_percent": (
                     round(mem_p95 / limit * 100, 1)
@@ -498,6 +502,38 @@ class Store:
                 "last_sampled_at": entry["last_sampled_at"],
             }
         return result
+
+
+def _robust_cpu(values: list[float]) -> tuple[list[float], float | None]:
+    """CPU 样本抗离群：先按中位数剔野点，再取中位数。
+
+    Docker 侧偶发返回脏样本（实测线上见过 90% / 268% 的点，前后正常值
+    0.1~0.3%）。窗口内只有 6~7 个点时，一个脏点就能把算术平均从
+    0.2% 拉到 15%。这里的阈值取 max(4×中位数, 中位数+2)：
+
+    - 真正的高负载（中位数本来就 50%）阈值是 200%，不会被误剔；
+    - 低负载容器的偶发尖峰（中位数 0.2%）阈值只有 2%，脏点会被剔掉。
+    """
+    if not values:
+        return [], None
+    ordered = sorted(values)
+    median = _percentile_float(ordered, 0.5)
+    threshold = max(4.0 * median, median + 2.0)
+    clean = [v for v in values if v <= threshold]
+    if not clean:
+        clean = values
+    return clean, round(_percentile_float(sorted(clean), 0.5), 2)
+
+
+def _percentile_float(ordered: list[float], q: float) -> float:
+    """线性插值百分位（values 已排序，非空）。"""
+    if len(ordered) == 1:
+        return ordered[0]
+    pos = (len(ordered) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(ordered) - 1)
+    frac = pos - lo
+    return ordered[lo] * (1 - frac) + ordered[hi] * frac
 
 
 def _percentile(values: list[int], q: float) -> int:

@@ -107,6 +107,26 @@ export interface ServicePatchResult {
   revision: number;
 }
 
+/** 服务级资源汇总（近 15 分钟窗口，容器采样聚合）。
+ *
+ * 口径：内存取服务各容器之和；`mem_p95_percent` 是各容器「占自身 limit 的
+ * 百分比」里最紧张的那个；CPU 是各容器 CPU 中位数之和（占单核口径）。
+ */
+export interface MetricsSummary {
+  /** 内存 P95 合计（字节） */
+  mem_p95_bytes: number | null;
+  /** 内存占容器上限的百分比（取最紧张的那个容器） */
+  mem_p95_percent: number | null;
+  /** 上面那个最紧张容器的内存上限（字节） */
+  mem_limit_bytes: number | null;
+  /** CPU 中位数合计（占单核口径，100% = 一个核） */
+  cpu_median_percent: number | null;
+  /** 窗口内参与聚合的采样数 */
+  sample_count: number | null;
+  /** 最后一次采样时间 */
+  last_sampled_at: string | null;
+}
+
 export interface ServiceListItem {
   id: string;
   name: string;
@@ -121,11 +141,8 @@ export interface ServiceListItem {
   /** 该服务包含的 compose 项目（来源信息，不再决定分组） */
   projects: string[];
   status: ServiceStatus;
-  /** 近 15 分钟资源汇总（容器采样；无数据时两项均为 null） */
-  metrics_summary: {
-    mem_p95_bytes: number | null;
-    cpu_avg_percent: number | null;
-  };
+  /** 近 15 分钟资源汇总（容器采样；无数据时各项均为 null） */
+  metrics_summary: MetricsSummary;
 }
 
 export interface DiscoveryCandidate {

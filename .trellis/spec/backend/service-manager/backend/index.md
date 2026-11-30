@@ -46,7 +46,6 @@
   只有网络/协议层失败（timeout、connect_error、TLS 握手拿不到证书）才是 `check_status=error`。
 
 ### 2.4 端口「重叠」口径
-
 只有**同主机 + 同协议 + 同地址族 + IP 绑定重叠 + 同宿主端口**才提示潜在重叠。
 `0.0.0.0` 覆盖任意 IPv4；IPv6 通配（`::`）只在 IPv6 内比较；跨族标「未判断」。
 容器内部 `expose`（`host_port=None`）与 stopped 容器的 `historical` 映射**都不算**当前占用。
@@ -154,6 +153,29 @@
 - **备份格式不变**：导出仍含 endpoints / port_notes / release_sources；
   旧备份恢复照旧能用。
 - 分类（category）与归属（ownership）两列已删，导出用**显式列名**（不再 `SELECT *`）。
+
+### 2.11 资源采样与聚合口径
+
+容器资源采样（`container_metrics` 表）只读 Docker `stats(stream=false)`，每 60 秒跑一轮，
+原始采样保留 7 天。聚合口径（`Store.latest_container_metrics`）：
+
+- **CPU 用中位数，不用均值**。采样是串行的（每个容器各建一次 DockerClient），
+  38 个容器一轮约 130 秒，15 分钟窗口里往往只有 **6~7 个点**；Docker 侧偶发返回
+  离群样本（线上实测见过 90%、268%），算术平均会被单点放大几十倍——真实 0.2%
+  能被算成 15%。聚合先按中位数剔野点（阈值 `max(4×中位数, 中位数+2)`）再取中位数。
+  字段名 `cpu_median_percent`，**不要**改回 `cpu_avg_percent`。
+- **内存取 P95**（线性插值法），`mem_p95_percent` = P95 / 容器 limit。
+  内存 limit 未设时等于宿主内存，此时该百分比就是「占整机内存」。
+- 服务级汇总（`GET /api/services` 的 `metrics_summary`）：
+  内存取**各容器之和**（服务总占用，不是最重那个容器）；`mem_p95_percent` 与
+  `mem_limit_bytes` 取**最紧张的那个容器**（百分比与上限必须成对来自同一容器）；
+  CPU 取各容器中位数**之和**（占单核口径，多容器服务可 >100%）。
+- `last_sampled_at` / `sample_count` 必须透出：界面要能说清数据多久前的。
+- 采集窗口在 `/services` 里**硬编码 15 分钟**；`/api/resources/metrics?window_minutes=N`
+  给容器级全量聚合（字段最全），前端目前不使用。
+- 宿主机总量（核数、内存）**取不到**：socket-proxy 的 `INFO=0`/`SYSTEM=0`，
+  `client.info()` 到不了 Engine，且越过 `docker_reader.py` 顶部的只读边界。
+  要「占整机百分比」只能靠容器 limit 间接推。
 
 ## 3. 验证命令
 

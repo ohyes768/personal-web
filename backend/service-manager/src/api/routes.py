@@ -52,6 +52,7 @@ from src.models import (
     DiscoveryImportRequest,
     EndpointInput,
     EndpointRecord,
+    MetricsSummary,
     PrimaryEndpointInput,
     PortNoteInput,
     PortNoteRecord,
@@ -137,7 +138,6 @@ def list_services(
     projects = registry.projects_by_service()
     # 资源汇总：一次查窗口聚合，按服务的绑定组件分摊到行（无绑定的服务不出数值）
     store: Store = registry.store
-    # 资源汇总：一次查窗口聚合，按服务的绑定组件分摊到行（无绑定的服务不出数值）
     metrics_by_key = store.latest_container_metrics(window_minutes=15)
     key_to_service = {
         key: svc_id
@@ -148,28 +148,53 @@ def list_services(
         svc_id = key_to_service.get(key)
         if svc_id is None:
             continue
-        bucket = service_metrics.setdefault(svc_id, {"mem_p95": [], "cpu": []})
+        bucket = service_metrics.setdefault(
+            svc_id,
+            {
+                "mem_bytes": [],
+                "mem_pct": None,
+                "mem_limit": None,
+                "cpu": [],
+                "samples": 0,
+                "last_sampled_at": None,
+            },
+        )
         if entry["mem_p95_bytes"] is not None:
-            bucket["mem_p95"].append(int(entry["mem_p95_bytes"]))
-        if entry["cpu_avg_percent"] is not None:
-            bucket["cpu"].append(float(entry["cpu_avg_percent"]))
+            bucket["mem_bytes"].append(int(entry["mem_p95_bytes"]))
+        # 内存占用率取各容器里最紧张的那个（离自身上限最近）
+        pct = entry.get("mem_p95_percent")
+        if pct is not None and (bucket["mem_pct"] is None or pct > bucket["mem_pct"]):
+            bucket["mem_pct"] = float(pct)
+            bucket["mem_limit"] = entry.get("mem_limit_bytes")
+        if entry.get("cpu_median_percent") is not None:
+            bucket["cpu"].append(float(entry["cpu_median_percent"]))
+        bucket["samples"] += int(entry.get("sample_count") or 0)
+        last = entry.get("last_sampled_at")
+        if last is not None and (bucket["last_sampled_at"] is None or last > bucket["last_sampled_at"]):
+            bucket["last_sampled_at"] = last
     payload = []
     for item in items:
         detail_status = projector.status_for(item.id)
         bucket = service_metrics.get(item.id)
-        mem_values = bucket["mem_p95"] if bucket else []
+        mem_values = bucket["mem_bytes"] if bucket else []
         cpu_values = bucket["cpu"] if bucket else []
         payload.append(
             item.model_copy(
                 update={
                     "status": detail_status,
                     "projects": projects.get(item.id, []),
-                    "metrics_summary": {
-                        "mem_p95_bytes": max(mem_values) if mem_values else None,
-                        "cpu_avg_percent": (
+                    "metrics_summary": MetricsSummary(
+                        # 内存取各容器之和：服务占多少内存是合计，不是最重那个容器
+                        mem_p95_bytes=sum(mem_values) if mem_values else None,
+                        mem_p95_percent=bucket["mem_pct"] if bucket else None,
+                        mem_limit_bytes=bucket["mem_limit"] if bucket else None,
+                        # CPU 取各容器之和（占单核口径，多容器服务可 >100%）
+                        cpu_median_percent=(
                             round(sum(cpu_values), 2) if cpu_values else None
                         ),
-                    },
+                        sample_count=bucket["samples"] if bucket else None,
+                        last_sampled_at=bucket["last_sampled_at"] if bucket else None,
+                    ),
                 }
             ).model_dump()
         )

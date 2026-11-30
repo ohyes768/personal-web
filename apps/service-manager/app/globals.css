@@ -339,14 +339,14 @@ table.cols-fit { table-layout: fixed; }
 table.cols-fit td, table.cols-fit th { overflow-wrap: anywhere; }
 
 /* 主表固定列宽：筛选前后列宽不漂移 */
-.mcol-service { width: 22%; }
-.mcol-entry { width: 19%; }
-.mcol-port { width: 8%; }
-.mcol-run { width: 9%; }
-.mcol-health { width: 8%; }
-.mcol-cert { width: 13%; }
-.mcol-ver { width: 11%; }
-.mcol-metrics { width: 9%; }
+.mcol-service { width: 20%; }
+.mcol-entry { width: 16%; }
+.mcol-port { width: 6%; }
+.mcol-run { width: 7%; }
+.mcol-health { width: 7%; }
+.mcol-metrics { width: 14%; }
+.mcol-cert { width: 11%; }
+.mcol-ver { width: 9%; }
 .mcol-actions { width: 10%; }
 /* 主入口 URL 单行省略，不折行撑高 */
 .entry-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -361,6 +361,32 @@ table.cols-fit td, table.cols-fit th { overflow-wrap: anywhere; }
 .pcol-service { width: 20%; }
 .pcol-origin { width: 20%; }
 
+/* 资源列：内存 / CPU 两行细条 + 绝对数字
+ * 条长 = 本页相对占用，颜色与数字 = 绝对阈值（正常保持中性，越线才染色） */
+.metric-cell { display: flex; flex-direction: column; gap: 3px; }
+.metric-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.metric-label { flex: none; width: 26px; font-size: 11px; color: var(--muted); }
+.meter {
+  flex: 1 1 auto;
+  min-width: 14px;
+  max-width: 76px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted-bg);
+  /* 轨道底色与页面底几乎同色（对比度约 1.1:1），不加边框就看不见条 */
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.meter-fill { display: block; height: 100%; border-radius: 999px; background: var(--muted); }
+.meter-fill.warn { background: var(--warn); }
+.meter-fill.bad { background: var(--bad); }
+.metric-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: nowrap; }
+.metric-value.warn { color: var(--warn); }
+.metric-value.bad { color: var(--bad); font-weight: 600; }
+.metric-pct { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.metric-pct.warn { color: var(--warn); }
+.metric-pct.bad { color: var(--bad); font-weight: 600; }
+
 /* 移动端：表格转卡片式滚动，主要操作仍可键盘使用 */
 .table-scroll { overflow-x: auto; }
 @media (max-width: 640px) {
@@ -371,4 +397,8 @@ table.cols-fit td, table.cols-fit th { overflow-wrap: anywhere; }
   th, td { font-size: 12px; padding: 6px 8px; }
   .truncate { max-width: 180px; }
   .kpi { flex: 1 1 140px; }
+  /* 窄屏下资源列只有几十像素：标签独占一行、条形让位给数字，避免压到隔壁列 */
+  .metric-row { flex-wrap: wrap; row-gap: 2px; }
+  .metric-label { width: 100%; }
+  .meter { display: none; }
 }

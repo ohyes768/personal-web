@@ -15,7 +15,8 @@ const config = [
       "@next/next/no-html-link-for-pages": "off",
     },
   },
-  { ignores: [".next/**", "node_modules/**", "next-env.d.ts"] },
+  // out/ 是静态导出产物（BUILD_EXPORT=1 时生成），不是源码，别参与检查
+  { ignores: [".next/**", "out/**", "node_modules/**", "next-env.d.ts"] },
 ];
 
 export default config;

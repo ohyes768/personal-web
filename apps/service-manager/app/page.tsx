@@ -9,6 +9,7 @@ import {
   type SummaryResponse,
 } from "@/lib/api";
 import { describeJob, waitForJob } from "@/lib/jobs";
+import { resourceScale } from "@/lib/metrics";
 import { matchesTags } from "@/lib/tagFilter";
 import {
   formatRelative,
@@ -19,6 +20,7 @@ import {
   tlsTone,
 } from "@/lib/status";
 import { DockerNotice } from "@/components/DockerNotice";
+import { ResourceCell } from "@/components/ResourceCell";
 import { SafeLink, Spinner, StateBadge, Toast } from "@/components/Widgets";
 import { TagBadge } from "@/components/TagBadge";
 import { ServiceInfoEditor } from "@/components/ServiceInfoEditor";
@@ -101,6 +103,9 @@ function ServiceList() {
     () => items.filter((item) => matchesTags(item.tags, tagFilter)),
     [items, tagFilter],
   );
+
+  // 资源条的刻度上限：取本页同列最大值向上取整到粗步长（条长 = 本页相对占用）
+  const scale = useMemo(() => resourceScale(tabItems), [tabItems]);
 
   async function saveTags(tags: string[]) {
     if (!editingTags) return;
@@ -391,11 +396,14 @@ function ServiceList() {
                 <th className="mcol-port">端口</th>
                 <th className="mcol-run">运行</th>
                 <th className="mcol-health">健康</th>
-                <th className="mcol-cert">证书</th>
-                <th className="mcol-ver">版本</th>
-                <th className="mcol-metrics" title="近 15 分钟采样：内存 P95 / CPU 均值">
+                <th
+                  className="mcol-metrics"
+                  title="近 15 分钟采样：内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）"
+                >
                   资源
                 </th>
+                <th className="mcol-cert">证书</th>
+                <th className="mcol-ver">版本</th>
                 <th className="mcol-actions">操作</th>
               </tr>
             </thead>
@@ -459,6 +467,9 @@ function ServiceList() {
                   </td>
                   <td>
                     <StateBadge tone={HEALTH[item.status.health]} />
+                  </td>
+                  <td>
+                    <ResourceCell metrics={item.metrics_summary} scale={scale} />
                   </td>
                   <td>
                     {item.primary_endpoint?.tls_check ? (
@@ -540,25 +551,6 @@ function ServiceList() {
                           ) : info ? (
                             <span className="badge muted">未同步</span>
                           ) : null}
-                        </div>
-                      );
-                    })()}
-                  </td>
-                  <td>
-                    {(() => {
-                      const mem = item.metrics_summary?.mem_p95_bytes;
-                      const cpu = item.metrics_summary?.cpu_avg_percent;
-                      if (mem == null && cpu == null) {
-                        return <span className="muted small">—</span>;
-                      }
-                      return (
-                        <div className="badge-stack mono small">
-                          <span title="近 15 分钟内存 P95">
-                            {mem != null ? `${(mem / 1048576).toFixed(0)} MB` : null}
-                          </span>
-                          <span title="近 15 分钟 CPU 均值">
-                            {cpu != null ? `${cpu.toFixed(1)}%` : null}
-                          </span>
                         </div>
                       );
                     })()}
