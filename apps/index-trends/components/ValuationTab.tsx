@@ -65,6 +65,7 @@ function MetricReadout({
   const pct = (s: ValuationMetricSnapshot | null) =>
     typeof s?.percentile_pct === "number" ? `${s.percentile_pct.toFixed(1)}%` : "—";
   const value = y10?.value;
+  const asOf = (y10?.as_of ?? y5?.as_of ?? "无数据").slice(5); // MM-DD，年份由页面语境给出
   return (
     <span className="valuation-metric">
       <small className="valuation-metric-name">{label}</small>
@@ -79,8 +80,7 @@ function MetricReadout({
         </span>
       </span>
       <small className="valuation-metric-sub">
-        {label} {typeof value === "number" ? value.toFixed(2) : "—"} ·{" "}
-        {y10?.as_of ?? y5?.as_of ?? "无数据"} · 理杏仁
+        {typeof value === "number" ? value.toFixed(2) : "—"} · {asOf}
       </small>
     </span>
   );
@@ -106,9 +106,11 @@ function RoeReadout({
       : (pbSnapshot?.as_of ?? peSnapshot?.as_of ?? null);
   return (
     <span className="valuation-metric">
-      <small>ROE</small>
+      <small className="valuation-metric-name">ROE</small>
       <b>{typeof roe === "number" ? `${roe.toFixed(2)}%` : "—"}</b>
-      <small>PB/PE 推导 · {asOf ?? "无数据"}</small>
+      <small className="valuation-metric-sub">
+        PB/PE 推导{asOf ? ` · ${asOf.slice(5)}` : ""}
+      </small>
     </span>
   );
 }
@@ -175,7 +177,7 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
             <span className="valuation-metric">
               <small style={{ color: "#8c6847" }}>最近收盘</small>
               <b>{prices.close?.toFixed(2) ?? "—"}</b>
-              <small>收盘日 {prices.price_as_of ?? "—"}</small>
+              <small>{prices.price_as_of?.slice(5) ?? "—"}</small>
             </span>
             <MetricReadout label="PB" y10={pbSnapshot} y5={pbSnapshot5y} />
             <MetricReadout label="PE" y10={peSnapshot} y5={peSnapshot5y} />

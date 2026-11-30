@@ -379,18 +379,22 @@ h1 {
 }
 
 .valuation-combined .close-line {
-  /* 摘要行 grid：左列固定宽度（收盘 / PE 组上下对齐），
-     中列 PB 组，右列 ROE——换行不再各自漂移 */
+  /* 摘要行 4 列：收盘 | PB | PE | ROE 同一水平线；
+     窄屏放不下时自动换行成两行（auto-fit + minmax） */
   display: grid;
-  grid-template-columns: auto auto 1fr;
-  column-gap: 48px;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  column-gap: 28px;
   row-gap: 14px;
   align-items: start;
 }
 
-/* 收盘块与 ROE 块顶部对齐 PB 组的第一行读数 */
-.valuation-combined .close-line > .valuation-metric {
-  align-self: start;
+@media (max-width: 1080px) {
+  .valuation-combined .close-line {
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    column-gap: 48px;
+  }
 }
 
 .valuation-metric {
@@ -440,7 +444,7 @@ h1 {
   font-size: 22px;
 }
 
-/* 指标副标题（指标值 · 数据日期 · 来源）：整组只出现一次 */
+/* 指标副标题（指标值 · 数据日期）：整组只出现一次，来源固定为理杏仁不再重复 */
 .valuation-metric-sub {
   flex-basis: 100%;
   font-size: 12px;
