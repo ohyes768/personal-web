@@ -550,8 +550,13 @@ tasks:
     timeout: 3600
 
   # ohyes768 profile（gateway 8643）4 个宏观周报；UTC 1 点档 = 北京 9 点档
-  # 原为 Hermes no_agent 脚本任务（wrapper 内 exec finance-macro/scripts/cron_run_skill.sh
-  # <skill>），skills 字段按 wrapper 里实际传入的 finance-macro skill 目录名登记。
+  # 调度归属：money-supply / entity-economy / inflation 三条已迁到 Hermes 侧
+  # no_agent 脚本 job（profile ohyes768，cron 15/30/45 1 * * 1 UTC），
+  # 这里的 task-web 调度已在 DB 里 enabled=0（yaml 的 enabled 不生效，
+  # ensure_schedule 是 ON CONFLICT DO NOTHING，DB 优先）。
+  # 仅 monetary-policy 一条仍留 task-web（agent 驱动，Hermes 侧不建 job，
+  # 否则同一分钟撞车双推）。下面各条 command/skills 字段按实际 wrapper
+  # 里传入的 finance-macro skill 目录名登记。
   # 该 profile 走 HERMES_PROFILE=ohyes768（.env 默认即此值，显式声明防漂移）；
   # env_file=.env 供 BASE_URL/API_KEY（8643 网关），network 同样必须 nginx_nginx-bridge
   - id: hermes-macro-monetary-weekly
@@ -608,6 +613,9 @@ tasks:
     cron: "30 9 * * mon"
     timeout: 3600
 
+  # 调度归属已迁到 Hermes profile ohyes768 的 no_agent 脚本 job
+  # （cron 45 1 * * 1 UTC = 北京 09:45，与下面 cron 表达式同一时刻）。
+  # 保留 yaml 条目仅作登记，enabled=false 由 DB 控制（DB 优先于 yaml）。
   - id: hermes-macro-inflation-weekly
     name: 通胀跟踪周报（Hermes/ohyes768）
     group: ai
@@ -848,4 +856,41 @@ tasks:
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
     cron: "40 21 * * *"
+    timeout: 1800
+
+  # 2026-11-30：个人理财持仓速览（周一/周四 23:00）→ RSS channel=licai-portfolio。
+  # skill 已软链 ~/.hermes/skills/portfolio-tracker；深夜不拉净值（--no-refresh 用 CSV 缓存），
+  # AI 只负责跑脚本 → 落盘 → 经 rss-relay-publish 公共 CLI 推送，不做任何研判改写。
+  - id: hermes-portfolio-tracker
+    name: 个人理财持仓速览（RSS）
+    description: portfolio-tracker skill 持仓收益速览推 RSS（channel=licai-portfolio），每周一/周四 23:00
+    targets: [rss]
+    group: ai
+    engine: docker
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    prompt: |-
+      只做一件事：把个人理财持仓速览推到 RSS。步骤：
+
+      1. 运行 `python3 ~/.hermes/skills/portfolio-tracker/scripts/portfolio.py --no-refresh`（深夜用本地净值缓存，不要刷新），stdout 即 Markdown 报告。
+      2. 把 stdout 原样写入 `~/.hermes/cron/output/portfolio-{YYYY-MM-DD}.md`（Asia/Shanghai 日期），不要增删改任何内容。
+      3. 用 rss-relay-publish 公共 CLI 推送：
+
+      ```bash
+      python3 ~/.hermes/skills/rss-relay-publish/scripts/rss_publish.py publish \
+        --file ~/.hermes/cron/output/portfolio-{YYYY-MM-DD}.md \
+        --title "个人理财持仓速览 YYYY-MM-DD" \
+        --channel licai-portfolio \
+        --source portfolio-tracker \
+        --dedupe-key portfolio-tracker:YYYY-MM-DD \
+        --insecure --timeout 30
+      ```
+
+      频道 licai-portfolio 未登记时先 GET {base}/channels 预检、404 则 POST 创建（参考 xianyu-monitor 的 _ensure_channel 做法）。
+      判定：status=published 或 duplicate 均为成功，转述 detail_url；duplicate 说明本期已推过，不必再做任何事。conflict 时 dedupe-key 加 :vN 后缀重试一次。
+      严格边界：禁止 git commit/push、禁止改动 holdings.json/redeemed.json、禁止清理旧稿或回执、禁止额外重试 POST、禁止把本金/市值金额写进标题。完成后只报告 status 与 detail_url。
+    skills: [portfolio-tracker]
+    env_file: /hermes-home/gw-8642.env
+    network: nginx_nginx-bridge
+    cron: "0 23 * * mon,thu"
     timeout: 1800

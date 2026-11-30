@@ -157,7 +157,7 @@ export default function TasksPage() {
                     </span>
                   ))}
                   {(t.targets || []).length === 0 && (
-                    <span className="muted" style={{ fontSize: 12 }}>待定</span>
+                    <span className="muted" style={{ fontSize: 12 }}>无</span>
                   )}
                 </td>
                 {showAiCols && (
