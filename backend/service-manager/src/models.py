@@ -491,6 +491,12 @@ class DiscoveryDecisionRequest(BaseModel):
     ignored: bool
 
 
+class DiscoveryDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_keys: list[str] = Field(min_length=1, max_length=100)
+
+
 # ---------------------------------------------------------------------------
 # 端口总览
 # ---------------------------------------------------------------------------

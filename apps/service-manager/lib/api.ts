@@ -334,6 +334,11 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ source_keys: sourceKeys, ignored }),
     }),
+  deleteCandidates: (sourceKeys: string[]) =>
+    request<{ registry_revision: number; deleted: number }>("/discovery/candidates", {
+      method: "DELETE",
+      body: JSON.stringify({ source_keys: sourceKeys }),
+    }),
 
   // 资源
   ports: (params: { only_registered?: boolean; query?: string; protocol?: string }) =>

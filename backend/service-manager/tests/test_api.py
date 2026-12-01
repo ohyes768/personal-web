@@ -175,3 +175,51 @@ def test_summary_reports_container_counts(settings, monkeypatch) -> None:
         # 3 - 1 绑定 = 2 未入账，其中 1 个已标记忽略
         assert summary["unregistered_components"] == 2
         assert summary["ignored_components"] == 1
+
+
+def test_delete_discovery_candidate_removes_row(settings) -> None:
+    """DELETE /api/discovery/candidates 能删掉已消失且未绑定的观测行。"""
+
+    reader = FakeReader(
+        [
+            container_payload(service="keep", container_id="a" * 64),
+            container_payload(service="gone", container_id="b" * 64),
+        ]
+    )
+    app = build_app(settings)
+    app.state.discovery.reader = reader
+    with TestClient(app) as local:
+        svc = app.state.discovery
+        svc.run_scan()
+        reader.payloads = [container_payload(service="keep", container_id="a" * 64)]
+        svc.run_scan()
+        gone_key = "nas:compose:personal-web:gone:1"
+        assert gone_key in svc.components()
+
+        response = local.request(
+            "DELETE",
+            "/api/discovery/candidates",
+            json={"source_keys": [gone_key]},
+            headers=ORIGIN,
+        )
+        assert response.status_code == 200
+        assert response.json()["deleted"] == 1
+        assert gone_key not in svc.components()
+
+
+def test_delete_discovery_candidate_rejects_running(settings) -> None:
+
+    app = build_app(settings)
+    app.state.discovery.reader = FakeReader([container_payload(service="live", container_id="a" * 64)])
+    with TestClient(app) as local:
+        svc = app.state.discovery
+        svc.run_scan()
+        key = "nas:compose:personal-web:live:1"
+        response = local.request(
+            "DELETE",
+            "/api/discovery/candidates",
+            json={"source_keys": [key]},
+            headers=ORIGIN,
+        )
+        assert response.status_code == 409
+        assert response.json()["code"] == "candidate_not_missing"

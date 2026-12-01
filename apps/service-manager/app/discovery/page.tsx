@@ -38,6 +38,7 @@ function DiscoveryView() {
     searchParams.get("bound") === "bound" ? "bound" : searchParams.get("bound") === "unbound" ? "unbound" : "all",
   );
   const [includeEphemeral, setIncludeEphemeral] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -167,6 +168,17 @@ function DiscoveryView() {
       await load();
     } catch (caught) {
       notify(caught instanceof ApiError ? caught.message : "操作失败", "error");
+    }
+  }
+
+  async function deleteCandidate(sourceKey: string) {
+    try {
+      const result = await api.deleteCandidates([sourceKey]);
+      notify(`已删除 ${result.deleted} 条观测记录`);
+      setConfirmDelete(null);
+      await load();
+    } catch (caught) {
+      notify(caught instanceof ApiError ? caught.message : "删除失败", "error");
     }
   }
 
@@ -429,6 +441,35 @@ function DiscoveryView() {
                           忽略
                         </button>
                       )}
+                      {item.state === "missing" && !item.bound_service_id ? (
+                        confirmDelete === item.source_key ? (
+                          <>
+                            <button
+                              className="btn btn-mini danger"
+                              type="button"
+                              onClick={() => void deleteCandidate(item.source_key)}
+                            >
+                              确认删除
+                            </button>
+                            <button
+                              className="btn btn-mini"
+                              type="button"
+                              onClick={() => setConfirmDelete(null)}
+                            >
+                              取消
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="btn btn-mini"
+                            type="button"
+                            title="删除后该容器从观测台账移除；仅已消失且未入账的容器可删，同时清除其忽略决定"
+                            onClick={() => setConfirmDelete(item.source_key)}
+                          >
+                            删除
+                          </button>
+                        )
+                      ) : null}
                     </div>
                   </td>
                 </tr>

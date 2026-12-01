@@ -366,3 +366,57 @@ def test_bound_loose_container_not_hidden_by_grace(store, registry) -> None:
         row.container_name
         for row in service.candidates(bound=True, now=now)
     ] == ["file-system-go"]
+
+
+def test_delete_missing_candidate_removes_observation_and_decision(store, registry) -> None:
+    """删除已消失且未绑定的观测行：连同忽略决定一起清除。"""
+    reader = FakeReader(
+        [
+            container_payload(service="keep", container_id="a" * 64),
+            container_payload(service="gone", container_id="b" * 64),
+        ]
+    )
+    service = DiscoveryService(store, registry, reader)
+    service.run_scan()
+    reader.payloads = [container_payload(service="keep", container_id="a" * 64)]
+    service.run_scan()
+    gone_key = "nas:compose:personal-web:gone:1"
+    assert service.components()[gone_key]["state"] == "missing"
+    registry.set_ignored([gone_key], True)
+
+    assert service.delete_candidates([gone_key]) == 1
+
+    assert gone_key not in service.components()
+    assert gone_key not in registry.ignored_keys()
+    assert "nas:compose:personal-web:keep:1" in service.components()
+
+
+def test_delete_rejects_bound_candidate(store, registry) -> None:
+    """已入账的 missing 行不能删，避免破坏账实对应。"""
+    reader = FakeReader([container_payload(service="gone", container_id="a" * 64)])
+    service = DiscoveryService(store, registry, reader)
+    service.run_scan()
+    key = "nas:compose:personal-web:gone:1"
+    service.import_components(
+        DiscoveryImportRequest(components=[DiscoveryImportItem(source_key=key)], name="svc")
+    )
+    reader.payloads = []
+    service.run_scan()
+    assert service.components()[key]["state"] == "missing"
+
+    with pytest.raises(errors.ApiError) as exc:
+        service.delete_candidates([key])
+    assert exc.value.code == "candidate_bound"
+    assert key in service.components()
+
+
+def test_delete_rejects_running_candidate(store, registry) -> None:
+    """运行中的容器不能删：下一轮扫描会重新出现，白忙一场。"""
+    service = make(store, registry, [container_payload(service="live", container_id="a" * 64)])
+    service.run_scan()
+    key = "nas:compose:personal-web:live:1"
+
+    with pytest.raises(errors.ApiError) as exc:
+        service.delete_candidates([key])
+    assert exc.value.code == "candidate_not_missing"
+    assert key in service.components()

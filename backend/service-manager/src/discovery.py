@@ -22,7 +22,7 @@ from src.docker_reader import (
     project_from_source_key,
     scan,
 )
-from src.errors import conflict
+from src.errors import bad_request, conflict
 from src.models import (
     ComposeFileView,
     DiscoveryCandidate,
@@ -221,6 +221,46 @@ class DiscoveryService:
 
     def component(self, source_key: str) -> dict[str, Any] | None:
         return self.components().get(source_key)
+
+    def delete_candidates(self, source_keys: list[str]) -> int:
+        """删除已消失且未绑定的观测行（连同忽略决定）。
+
+        只允许删 Docker 里已不存在（missing）、且没关联的候选：
+        - running / exited 的容器还在 Docker，删了下一轮扫描会重新出现，误导用户；
+        - 已绑定的行属于台账，删除会破坏账实对应。
+        违反上述约束直接拒绝，不做部分删除。
+        """
+        keys = list(dict.fromkeys(source_keys))
+        if not keys:
+            raise bad_request("没有要删除的容器")
+        components = self.components()
+        bindings = self.registry.binding_map()
+        for key in keys:
+            item = components.get(key)
+            if item is None:
+                raise conflict(f"观测记录不存在：{key}", code="candidate_missing")
+            if item.get("state") != "missing":
+                raise conflict(
+                    f"只有「已消失」的容器可删除：{item.get('container_name', key)}",
+                    code="candidate_not_missing",
+                )
+            if key in bindings:
+                raise conflict(
+                    f"已入账的容器不能删除：{item.get('container_name', key)}",
+                    code="candidate_bound",
+                )
+        with self.store.transaction() as conn:
+            placeholders = ",".join("?" for _ in keys)
+            conn.execute(
+                f"DELETE FROM docker_components WHERE source_key IN ({placeholders})",
+                keys,
+            )
+            conn.execute(
+                f"DELETE FROM discovery_decisions WHERE source_key IN ({placeholders})",
+                keys,
+            )
+            Store.bump_registry_revision(conn)
+        return len(keys)
 
     def scan_available(self) -> tuple[bool, str | None]:
         error = self.store.get_state("docker_last_error") or ""

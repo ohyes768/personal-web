@@ -39,6 +39,7 @@ from src.models import (
     ComponentOverrideInput,
     DiscoveryCandidate,
     DiscoveryDecisionRequest,
+    DiscoveryDeleteRequest,
     DiscoveryImportRequest,
     EndpointInput,
     EndpointRecord,
@@ -446,6 +447,17 @@ def discovery_decisions(
 ) -> dict[str, Any]:
     revision = registry.set_ignored(payload.source_keys, payload.ignored)
     return {"registry_revision": revision, "updated": len(payload.source_keys)}
+
+
+@router.delete("/discovery/candidates")
+def discovery_delete(
+    payload: DiscoveryDeleteRequest,
+    _: WriteDep,
+    discovery: Annotated[DiscoveryService, Depends(get_discovery)],
+    store: Annotated[Store, Depends(get_store)],
+) -> dict[str, Any]:
+    deleted = discovery.delete_candidates(payload.source_keys)
+    return {"registry_revision": store.registry_revision, "deleted": deleted}
 
 
 @router.post("/discovery/scan")
