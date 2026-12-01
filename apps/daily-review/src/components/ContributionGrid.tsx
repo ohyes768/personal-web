@@ -121,19 +121,19 @@ export function ContributionGrid({
   const DOW_LABELS = ["", "二", "", "四", "", "六", ""];
 
   return (
-    <div className="mb-6 max-w-[900px] mx-auto">
+    <div className="mb-6 max-w-[1000px] mx-auto">
       <div className="text-xs text-gray-400 mb-2 tabular-nums">
         近一年 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
       </div>
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col">
-          {/* 月份行：与周列对齐（每列 14px = 11px 格 + 3px 间距） */}
+          {/* 月份行：与周列对齐（每列 18px = 15px 格 + 3px 间距） */}
           <div className="relative h-4 mb-[2px]" style={{ marginLeft: 34 }}>
             {monthLabels.map(({ label, wi }) => (
               <span
                 key={`${label}-${wi}`}
                 className="absolute text-[10px] text-gray-400"
-                style={{ left: wi * 14 }}
+                style={{ left: wi * 18 }}
               >
                 {label}
               </span>
@@ -143,7 +143,7 @@ export function ContributionGrid({
             {/* 左侧周几列 */}
             <div className="grid grid-rows-7 gap-[3px] mr-1 shrink-0" style={{ width: 30 }}>
               {DOW_LABELS.map((d, i) => (
-                <span key={i} className="h-[11px] text-[10px] leading-[11px] text-gray-400">
+                <span key={i} className="h-[15px] text-[10px] leading-[15px] text-gray-400">
                   {d}
                 </span>
               ))}
@@ -167,21 +167,21 @@ export function ContributionGrid({
                       title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)}${
                         both > 0 ? `（win ${fmtTokens(c.win)} / nas ${fmtTokens(c.nas)}）` : ""
                       } · ${fmtCost(c.cost)}${rep ? " · 已生成日报" : ""}`}
-                      className={`relative w-[11px] h-[11px] rounded-[2px] ${LEVEL_CLASS[lv]} cursor-pointer ${
+                      className={`relative w-[15px] h-[15px] rounded-[3px] ${LEVEL_CLASS[lv]} cursor-pointer ${
                         sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
                       }`}
                     >
                       {dom && (
                         <span
                           aria-hidden
-                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[3px] h-[3px] rounded-full ${
+                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[4px] h-[4px] rounded-full ${
                             dom === "win" ? "bg-sky-500" : "bg-emerald-500"
                           }`}
                         />
                       )}
                       {rep && (
                         // 日报已生成：右上角白点（中心点留给机器分布，位置区分语义，不加图例）
-                        <span aria-hidden className="absolute -right-[2px] -top-[2px] w-[3px] h-[3px] rounded-full bg-white ring-1 ring-gray-400/70" />
+                        <span aria-hidden className="absolute -right-[2px] -top-[2px] w-[4px] h-[4px] rounded-full bg-white ring-1 ring-gray-400/70" />
                       )}
                     </button>
                   );
