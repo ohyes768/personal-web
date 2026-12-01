@@ -570,7 +570,7 @@ tasks:
   # 该 profile 走 HERMES_PROFILE=ohyes768（.env 默认即此值，显式声明防漂移）；
   # env_file=.env 供 BASE_URL/API_KEY（8643 网关），network 同样必须 nginx_nginx-bridge
   - id: hermes-macro-monetary-weekly
-    name: 货币政策周报（Hermes/ohyes768）
+    name: 货币政策采集（Hermes/ohyes768）
     group: ai
     description: monetary-policy-skill（抓 MLF/LPR）；no_agent 脚本任务
     targets: [web]
@@ -588,7 +588,7 @@ tasks:
     timeout: 3600
 
   - id: hermes-macro-money-supply-weekly
-    name: 金融数据周报（Hermes/ohyes768）
+    name: 金融数据采集（Hermes/ohyes768）
     group: ai
     description: money-supply-skill（抓 M1/M2/社融）；no_agent 脚本任务
     targets: [web]
@@ -606,7 +606,7 @@ tasks:
     timeout: 3600
 
   - id: hermes-macro-entity-weekly
-    name: 实体经济周报（Hermes/ohyes768）
+    name: 实体经济采集（Hermes/ohyes768）
     group: ai
     description: entity-economy-skill（抓 PMI/工增/固投/社零）；no_agent 脚本任务
     targets: [web]
@@ -627,7 +627,7 @@ tasks:
   # （cron 45 1 * * 1 UTC = 北京 09:45，与下面 cron 表达式同一时刻）。
   # 保留 yaml 条目仅作登记，enabled=false 由 DB 控制（DB 优先于 yaml）。
   - id: hermes-macro-inflation-weekly
-    name: 通胀跟踪周报（Hermes/ohyes768）
+    name: 通胀数据采集（Hermes/ohyes768）
     group: ai
     description: inflation-skill（抓 CPI/PPI/核心CPI）；no_agent 脚本任务
     targets: [web]
