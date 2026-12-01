@@ -75,7 +75,7 @@ export default function DayTimeline({ tasks, date, todayStr }: {
       const dur = r.duration_ms != null ? ` · ${(r.duration_ms / 1000).toFixed(1)}s` : "";
       return (
         <Link
-          key={key} href={`/runs/${r.run_id}`} className="slot-dot"
+          key={key} href={`/runs?runId=${encodeURIComponent(r.run_id)}`} className="slot-dot"
           style={{ ...left, background: statusColor(r.status) }}
           title={`${t.name} · ${hhmm(s.at)} · ${statusLabel(r.status)}${dur}`}
         />
@@ -139,7 +139,7 @@ export default function DayTimeline({ tasks, date, todayStr }: {
             {t.slots.map((s, i) => renderSlot(t, s, i))}
             {t.manual.map((m, i) => (
               <Link
-                key={`m${i}`} href={`/runs/${m.run.run_id}`} className="slot-dot square"
+                key={`m${i}`} href={`/runs?runId=${encodeURIComponent(m.run.run_id)}`} className="slot-dot square"
                 style={{ left: `${timeFrac(m.at) * 100}%` }}
                 title={`${t.name} · ${hhmm(m.at)} · 手动触发 · ${statusLabel(m.run.status)}`}
               />

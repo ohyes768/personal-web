@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { apiGet, Run, statusColor, statusLabel } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
@@ -162,7 +162,7 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
         <tbody>
           {runs.map((r) => (
             <tr key={r.run_id}>
-              <td><Link href={`/runs/${r.run_id}`} className="mono">{r.run_id}</Link></td>
+              <td><Link href={`/runs?runId=${encodeURIComponent(r.run_id)}`} className="mono">{r.run_id}</Link></td>
               <td className="mono">{r.task_id}</td>
               <td>
                 <span
@@ -193,7 +193,15 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
 
 function RunsPageInner() {
   const sp = useSearchParams();
-  const runId = sp.get("runId") || "";
+  const pathname = usePathname();
+  // 静态化后详情页既支持 query 式 /runs?runId=xxx，也兼容早期路径式
+  // /runs/xxx（nginx 内部 rewrite 到 runs.html?runId=xxx，但浏览器地址栏
+  // 仍是路径、useSearchParams 读不到，故从 pathname 末段兜底解析）。
+  const pathRunId = (() => {
+    const m = pathname.match(/\/runs\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : "";
+  })();
+  const runId = sp.get("runId") || pathRunId;
   const taskId = sp.get("task_id") || "";
   return runId
     ? <RunDetailClient runId={runId} />
