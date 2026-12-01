@@ -77,6 +77,36 @@ ALT_API_INDEXES = {
 }
 
 
+def _tiered_dividend_threshold(listed_years: float, base_threshold: int) -> int:
+    """
+    按上市年限返回分红次数阈值（分层筛选，归一化次新股劣势）
+
+    规则（上市日期缺失/NaT → base_threshold，偏严不偏松）：
+      ≤5年   → 4
+      5~10年 → 8
+      >10年  → base_threshold（调用方传入，默认10）
+
+    Args:
+        listed_years: 上市年限（浮点年）；NaT 推导出的 NaN 也走兜底
+        base_threshold: 老股票（>10年）阈值，来自 min_dividend_count 参数
+
+    Returns:
+        该股票应满足的"分红次数 > 阈值"
+    """
+    try:
+        y = float(listed_years)
+    except (TypeError, ValueError):
+        return base_threshold
+    # NaN（上市日期缺失）→ 老标准兜底
+    if y != y:  # NaN check
+        return base_threshold
+    if y <= 5:
+        return 4
+    if y <= 10:
+        return 8
+    return base_threshold
+
+
 class IndexHoldingsFetcher:
     """红利指数持仓获取器"""
 
@@ -98,6 +128,9 @@ class IndexHoldingsFetcher:
         self.last_index_results: dict[str, dict] = {}
         # fetch_index_holdings 最近一次失败的错误信息（上层读取用于徽章 tooltip）
         self._last_fetch_error: Optional[str] = None
+        # 最近一次 fetch_all_dividend_counts 附带的全市场上市日期 {code: "YYYY-MM-DD"}
+        # （ak.stock_history_dividend 自带上市日期列，一次调用顺手带回，供分层阈值用）
+        self.last_listing_dates: dict[str, str] = {}
 
     def fetch_index_holdings(self, index_code: str) -> Optional[pd.DataFrame]:
         """
@@ -336,6 +369,9 @@ class IndexHoldingsFetcher:
         """
         批量获取股票的历史分红次数
 
+        同时把 akshare 返回的上市日期列缓存到 self.last_listing_dates，
+        供 get_stock_list 分层阈值（上市年限归一化分红次数要求）使用。
+
         Args:
             stock_list: 股票代码列表
 
@@ -355,6 +391,18 @@ class IndexHoldingsFetcher:
 
             # 将股票代码转换为6位字符串格式
             df["代码"] = df["代码"].apply(lambda x: str(x).zfill(6))
+
+            # 顺手缓存上市日期（全市场 → dict；缺失/异常行跳过不致命）
+            if "上市日期" in df.columns:
+                listing = df[["代码", "上市日期"]].dropna(subset=["上市日期"])
+                self.last_listing_dates = {
+                    row["代码"]: str(row["上市日期"])
+                    for _, row in listing.iterrows()
+                }
+                logger.info(f"  上市日期缓存: {len(self.last_listing_dates)} 只")
+            else:
+                self.last_listing_dates = {}
+                logger.warning("  ak.stock_history_dividend 缺少上市日期列，分层阈值将退化为统一阈值")
 
             # 筛选出持仓股票的分红数据
             stock_codes_formatted = [str(c).zfill(6) for c in stock_list]
@@ -439,13 +487,14 @@ class IndexHoldingsFetcher:
                     "交易所": row["交易所"],
                     "来源指数": row["来源指数"],
                     "分红次数": dividend_counts.get(code, 0),
+                    "上市日期": self.last_listing_dates.get(code, ""),
                 })
 
             dividend_df = pd.DataFrame(dividend_data)
             save_csv_data(dividend_df, "股票分红次数汇总.csv", date_str)
             logger.info(f"分红次数数据已保存到 {date_str}/: {len(dividend_df)} 条")
 
-        # Step 3: 筛选 - 沪深主板 + 分红次数 > min_dividend_count
+        # Step 3: 筛选 - 沪深主板 + 按上市年限分层分红次数阈值
         if dividend_df is None or dividend_df.empty:
             logger.error("分红次数数据为空")
             return []
@@ -454,9 +503,32 @@ class IndexHoldingsFetcher:
         dividend_df["is_main"] = dividend_df["股票代码"].apply(is_main_board)
         main_board_df = dividend_df[dividend_df["is_main"]].copy()
 
-        # 筛选分红次数
-        filtered_df = main_board_df[main_board_df["分红次数"] > min_dividend_count].copy()
-        logger.info(f"筛选结果: 主板股票 {len(main_board_df)} 只, 分红>{min_dividend_count}次 {len(filtered_df)} 只")
+        # 分层阈值：累计分红次数对次新股不公平（上市3年最多7-8次，老股票躺20年过线）。
+        # 按"上市年限 × 年均~1.6次"归一化：
+        #   ≤5年   → ≥4 次（次新蓝筹如中国海油/中国移动可入选）
+        #   5~10年 → ≥8 次
+        #   >10年  → ≥ min_dividend_count（参数控制，默认10，老股票稳定性筛选）
+        # 上市日期缺失/解析失败 → 按老标准（min_dividend_count）兜底，偏严不偏松。
+        if "上市日期" in main_board_df.columns:
+            listing_dates = pd.to_datetime(main_board_df["上市日期"], errors="coerce")
+        else:
+            # 旧版 CSV 无上市日期列 → 全 NaT → 全部走 base_threshold 兜底
+            listing_dates = pd.Series(pd.NaT, index=main_board_df.index)
+        now_ts = pd.Timestamp.now()
+        listed_years = (now_ts - listing_dates).dt.days / 365.25
+        tiered_threshold = listed_years.apply(
+            lambda y: _tiered_dividend_threshold(y, min_dividend_count)
+        )
+        filtered_df = main_board_df[
+            main_board_df["分红次数"] > tiered_threshold
+        ].copy()
+        n_young = int((listed_years <= 5).sum())
+        n_mid = int(((listed_years > 5) & (listed_years <= 10)).sum())
+        logger.info(
+            f"分层筛选: 主板 {len(main_board_df)} 只 "
+            f"(≤5年 {n_young}, 5~10年 {n_mid}, >10年/未知 {len(main_board_df) - n_young - n_mid}), "
+            f"通过 {len(filtered_df)} 只"
+        )
 
         # Step 4: 粗略计算股息率筛选（已禁用，因接口访问不稳定）
         # if min_yield > 0 and not self.use_local:
