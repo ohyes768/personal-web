@@ -840,7 +840,8 @@ tasks:
     image: curlimages/curl:latest
     command: '-s -X POST http://daily-review-backend:8103/api/review/ingest/sync-nas'
     network: nginx_nginx-bridge
-    cron: "15 * * * *"
+    # 2026-12-01：每小时 → 每 4 小时一班（文件级游标幂等，错过不丢数据，下班补齐）
+    cron: "15 0,4,8,12,16,20 * * *"
     timeout: 600
 
   - id: daily-review-daily-report
