@@ -1,7 +1,9 @@
 "use client";
 
-// 单日 Token 用量摘要行：每机只看总 token 与缓存率。取数失败（后端未升级 / 404）时整行不渲染。
-import { machineMeta, usageByMachine, type UsageBucket } from "@/lib/api";
+// 单日 Token 用量摘要行：按「机器 × 工具」分类（win-dsh / win-codex / win-claude / nas-dsh …）。
+// 分类口径：provider=claude-code → claude；codex / codex-chatgpt → codex；其余均为 DSH ledger 来源 → dsh。
+// 取数失败（后端未升级 / 404）时整行不渲染。
+import { machineMeta, type UsageData } from "@/lib/api";
 import { useUsage } from "@/lib/hooks";
 
 /** 1234 → 1.2k，1200000 → 1.2M */
@@ -12,26 +14,50 @@ export function fmtTokens(n: number | undefined): string {
   return String(Math.round(n));
 }
 
-/** 缓存率 = 缓存读取 / 总输入（input_tokens 已扣除 cache_read），无输入时返回 null */
-function cacheRate(bucket: UsageBucket): number | null {
-  const input = bucket.input_tokens + bucket.cache_read_tokens;
-  if (input <= 0) return null;
-  return bucket.cache_read_tokens / input;
+type CatUsage = { input: number; output: number; cacheRead: number };
+
+function categoryOf(provider: string): "dsh" | "codex" | "claude" {
+  if (provider === "claude-code") return "claude";
+  if (provider === "codex" || provider === "codex-chatgpt") return "codex";
+  return "dsh";
 }
 
-function fmtRate(r: number | null): string {
-  return r == null ? "-" : `${(r * 100).toFixed(1)}%`;
+/** by_model → machine×category 汇总；label 如 win-dsh */
+export function usageByCategory(data: UsageData): { label: string; machine: string; cat: CatUsage }[] {
+  const map = new Map<string, { label: string; machine: string; cat: CatUsage }>();
+  for (const r of data.by_model ?? []) {
+    const cat = categoryOf(r.provider);
+    const machine = r.machine === "windows" ? "win" : r.machine === "nas" ? "nas" : r.machine;
+    const label = `${machine}-${cat}`;
+    const cur = map.get(label) ?? { label, machine: r.machine, cat: { input: 0, output: 0, cacheRead: 0 } };
+    cur.cat.input += r.input_tokens;
+    cur.cat.output += r.output_tokens;
+    cur.cat.cacheRead += r.cache_read_tokens;
+    map.set(label, cur);
+  }
+  // win 在前、nas 在后；组内 dsh → codex → claude
+  const order = { win: 0, nas: 1 } as Record<string, number>;
+  const catOrder = { dsh: 0, codex: 1, claude: 2 } as Record<string, number>;
+  return [...map.values()]
+    .filter((c) => c.cat.input + c.cat.output + c.cat.cacheRead > 0)
+    .sort(
+      (a, b) =>
+        (order[a.label.split("-")[0]] ?? 9) - (order[b.label.split("-")[0]] ?? 9) ||
+        catOrder[a.label.split("-")[1]] - catOrder[b.label.split("-")[1]],
+    );
 }
 
-function MachineUsage({ m, bucket }: { m: string; bucket: UsageBucket }) {
-  const meta = machineMeta(m);
-  const total = bucket.input_tokens + bucket.output_tokens;
+function CategoryUsage({ label, machine, cat }: { label: string; machine: string; cat: CatUsage }) {
+  const meta = machineMeta(machine);
+  const total = cat.input + cat.output;
+  const input = cat.input + cat.cacheRead;
+  const rate = input > 0 ? `${((cat.cacheRead / input) * 100).toFixed(1)}%` : "-";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
       <span className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
-      {meta.label}
+      {label}
       <span className="text-gray-700 tabular-nums">
-        {fmtTokens(total)} · 缓存率 {fmtRate(cacheRate(bucket))}
+        {fmtTokens(total)} · 缓存率 {rate}
       </span>
     </span>
   );
@@ -40,18 +66,26 @@ function MachineUsage({ m, bucket }: { m: string; bucket: UsageBucket }) {
 export function UsageRow({ date }: { date: string }) {
   const { data } = useUsage(date);
   if (!data) return null;
-  const machines = Object.entries(usageByMachine(data));
-  const t = data.totals;
-  const total = t.input_tokens + t.output_tokens;
+  const cats = usageByCategory(data);
+  const all = cats.reduce(
+    (acc, c) => {
+      acc.input += c.cat.input;
+      acc.output += c.cat.output;
+      acc.cacheRead += c.cat.cacheRead;
+      return acc;
+    },
+    { input: 0, output: 0, cacheRead: 0 },
+  );
   return (
     <div className="flex items-center justify-center gap-5 flex-wrap mb-4 text-gray-400">
-      {machines.map(([m, bucket]) => (
-        <MachineUsage key={m} m={m} bucket={bucket} />
+      {cats.map((c) => (
+        <CategoryUsage key={c.label} label={c.label} machine={c.machine} cat={c.cat} />
       ))}
       <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 border-l border-gray-200 pl-5">
         合计{" "}
         <span className="text-gray-700 tabular-nums">
-          {fmtTokens(total)} · 缓存率 {fmtRate(cacheRate(t))}
+          {fmtTokens(all.input + all.output)} · 缓存率{" "}
+          {all.input + all.cacheRead > 0 ? `${((all.cacheRead / (all.input + all.cacheRead)) * 100).toFixed(1)}%` : "-"}
         </span>
       </span>
     </div>
