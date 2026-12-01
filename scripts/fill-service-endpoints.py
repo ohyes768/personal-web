@@ -40,6 +40,7 @@ ENDPOINTS: list[tuple[str, str, str, str]] = [
     ("相册 immich", "http://192.168.31.73:2283/", "internal", "直连容器发布端口；nginx 7443 需走容器名"),
     ("音乐工作站", "http://192.168.31.73:4000/", "internal", "直连容器发布端口；music.duomi77.cn:2443 的反代指向旧 IP 已失效"),
     ("智能家居", "http://192.168.31.73:8123/", "internal", "Home Assistant 直连；nginx 5443 未发布端口"),
+    ("小智语音服务", "http://100.111.184.19:18081/console/agents/1/device", "internal", "设备控制台（Tailscale 内网）"),
     ("股票分析", "http://192.168.31.73:58080/", "internal", "行情服务直连；nginx 3443 亦可"),
     ("DDNS 动态域名", "http://192.168.31.73:9876/", "internal", "ddns-go 管理界面，直连端口"),
     ("闲鱼监控", "http://192.168.31.73:8010/", "internal", "直连容器发布端口"),
@@ -48,9 +49,9 @@ ENDPOINTS: list[tuple[str, str, str, str]] = [
 # 这些服务没有对外可达入口：多为网关 / 内部调用类，本就不需要 Web 入口，不登记属正常
 NO_ENDPOINT: list[tuple[str, str]] = [
     ("SearXNG", "只监听 127.0.0.1:8888，容器外无法访问"),
-    ("语音转写", "只监听 127.0.0.1:10300，容器外无法访问"),
+    ("duomi-voice", "ASR 转写服务，只监听 127.0.0.1:10300，容器外无法访问"),
+    ("Nginx 反代", "全站 TLS 网关，自身没有对外业务页面"),
     ("音乐助手", "host 网络容器，8093 未监听"),
-    ("n8n 工作流", "容器已退出（exited），4443 返回 400"),
 ]
 
 COOKIE = ""
