@@ -9,7 +9,7 @@
 //   v0 空 / v1 >0~150k / v2 150k~1M / v3 1M~4M / v4 >4M
 // 偏浅/偏深时直接调 THRESHOLDS。
 import { useMemo } from "react";
-import { categoryLabel, usageByCategory } from "@/components/UsageRow";
+import { categoryLabel, categoryOf, usageByCategory } from "@/components/UsageRow";
 import { useUsageDays } from "@/lib/hooks";
 import { fmtTokens } from "@/components/UsageRow";
 
@@ -64,9 +64,13 @@ export function ContributionGrid({
       cur.calls += r.calls;
     }
     // by_day_provider → 分类聚合（win-dsh / win-codex / win-claude / nas-dsh …）
+    // 聚合键用「机器×类目」（categoryOf(provider)），而不是裸 provider：
+    // 否则同机多个 provider 都归 dsh（workbuddy/zai/deepseek/minimax/qoder…）
+    // 会生成多行同名 nas-dsh，悬浮看起来像没聚合。
     const catMap = new Map<string, { label: string; machine: string; tokens: number; cacheRead: number; input: number }>();
     for (const r of data?.by_day_provider ?? []) {
-      const key = `${r.date}|${r.machine}|${r.provider}`;
+      const cat = categoryOf(r.provider);
+      const key = `${r.date}|${r.machine}|${cat}`;
       const cur = catMap.get(key) ?? {
         label: categoryLabel(r.machine, r.provider),
         machine: r.machine,
