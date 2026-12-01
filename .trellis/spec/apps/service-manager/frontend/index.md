@@ -96,7 +96,8 @@
 
 ## 4. 可访问性与响应式
 
-- 375px 下五个页面**不得出现横向滚动**（e2e 逐页断言 `scrollWidth - clientWidth <= 1`）。
+- 375px 下本应用的四个页面（服务 / 容器 / 端口 / 设置）**不得出现横向滚动**
+  （e2e 逐页断言 `scrollWidth - clientWidth <= 1`）。
   网格类布局（`.filter-grid` 的 4 列 minmax(120px, 1fr)）在 640px 以下要收成 2 列，
   否则光筛选栏就能把页面撑出 164px——**页内横向滚动**（`.table-scroll` 里的表格）不算。
 - 导航、按钮、输入都要键盘可达，`:focus-visible` 有 2px 外框（全局 CSS 已有，别在页面里覆盖掉）。
