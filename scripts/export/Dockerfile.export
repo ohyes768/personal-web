@@ -18,6 +18,20 @@ ARG PNPM_CACHE_BUST=shared
 RUN --mount=type=cache,id=pnpm-${PNPM_CACHE_BUST},target=/root/.local/share/pnpm/store \
     pnpm install --no-frozen-lockfile
 COPY . .
+# 需要在构建期内联的 NEXT_PUBLIC_* 变量：Next.js 在 build 时把这些值内联进产物，
+# 运行时再取 process.env.NEXT_PUBLIC_* 会拿到空串。
+# deploy-nas.sh 通过 --build-arg 传入（见 get_buildx_config），这里必须显式声明 ARG，
+# 否则 buildx 会丢弃该 build-arg（提示 "build-args were not consumed"），
+# 产物里地图 key / RSS token 会变成空串。写法对齐各 app 自带 Dockerfile。
+# 注意：服务端 key（如 GAODE_API_KEY）与前端 JS key 是两套，不要混用。
+ARG NEXT_PUBLIC_GAODE_MAP_KEY=""
+ARG NEXT_PUBLIC_GAODE_MAP_SECURITY_KEY=""
+ARG NEXT_PUBLIC_RSS_TOKEN=""
+ARG NEXT_PUBLIC_DOUYIN_RSS_TOKEN=""
+ENV NEXT_PUBLIC_GAODE_MAP_KEY=${NEXT_PUBLIC_GAODE_MAP_KEY} \
+    NEXT_PUBLIC_GAODE_MAP_SECURITY_KEY=${NEXT_PUBLIC_GAODE_MAP_SECURITY_KEY} \
+    NEXT_PUBLIC_RSS_TOKEN=${NEXT_PUBLIC_RSS_TOKEN} \
+    NEXT_PUBLIC_DOUYIN_RSS_TOKEN=${NEXT_PUBLIC_DOUYIN_RSS_TOKEN}
 # BUILD_EXPORT=1 → next.config 的 output:"export" 分支（纯静态，无 Next server）
 ENV BUILD_EXPORT=1
 RUN pnpm build

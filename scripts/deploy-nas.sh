@@ -356,7 +356,7 @@ get_buildx_config() {
     local svc="$1"
     case "$svc" in
         dividend-frontend)  echo "apps/dividend:apps/dividend/Dockerfile:dividend-frontend" ;;
-        douyin-frontend)    echo "apps/douyin:apps/douyin/Dockerfile:douyin-frontend" ;;
+        douyin-frontend)    echo "apps/douyin:apps/douyin/Dockerfile:douyin-frontend:NEXT_PUBLIC_DOUYIN_RSS_TOKEN=${DOUYIN_RSS_TOKEN:-${NEXT_PUBLIC_DOUYIN_RSS_TOKEN:-}}" ;;
         rss-relay-frontend) echo "apps/rss-relay:apps/rss-relay/Dockerfile:rss-relay-frontend:NEXT_PUBLIC_RSS_TOKEN=${RSS_RELAY_TOKEN:-}" ;;
         macro-frontend) echo "apps/macro:apps/macro/Dockerfile:macro-frontend" ;;
         fund-select-frontend) echo "apps/fund-select:apps/fund-select/Dockerfile:fund-select-frontend" ;;
