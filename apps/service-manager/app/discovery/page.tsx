@@ -243,9 +243,12 @@ function DiscoveryView() {
             显示一次性 / 已退出容器
           </label>
         </div>
-        <div className="btn-row">
+        <div className="btn-row end">
+          {data?.last_success_at ? (
+            <span className="scan-caption">上次扫描 {formatRelative(data.last_success_at)}</span>
+          ) : null}
           <button
-            className="btn"
+            className="btn primary"
             type="button"
             disabled={scanning}
             aria-busy={scanning}
@@ -260,9 +263,6 @@ function DiscoveryView() {
               "扫描容器"
             )}
           </button>
-          {data?.last_success_at ? (
-            <span className="scan-caption">上次扫描 {formatRelative(data.last_success_at)}</span>
-          ) : null}
         </div>
       </div>
 

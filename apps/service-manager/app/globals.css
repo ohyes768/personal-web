@@ -123,6 +123,9 @@ tr.row-anomaly td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 .btn.danger:hover { background: #991b1b; }
 .btn-mini { padding: 2px 8px; font-size: 12px; min-height: 26px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* 工具栏：搜索靠左、扫描组靠右；end = 整行右对齐（不新增行、不占高度） */
+.btn-row.spread { justify-content: space-between; }
+.btn-row.end { justify-content: flex-end; }
 .toolbar-search { flex: 0 1 360px; min-width: 220px; }
 .scan-group { display: inline-flex; align-items: center; gap: 8px; }
 .scan-caption { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -323,16 +326,18 @@ a.kpi:hover { border-color: var(--muted); }
 .kpi .lbl { font-size: 12px; color: var(--muted); }
 a.kpi.kpi-link .num { text-decoration: underline; text-underline-offset: 3px; }
 
-/* 筛选网格：可见标签的 4 个 select + 一次性容器开关 */
+/* 筛选网格：4 个窄 select + 一次性容器开关同行，紧随最后一框，不撑满整行 */
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  grid-template-columns: repeat(4, 140px) max-content;
+  justify-content: start;
   gap: 8px 12px;
+  align-items: end;
   margin-bottom: 12px;
 }
 .filter-grid .field { margin-bottom: 0; min-width: 0; }
 .filter-grid .field select { width: 100%; }
-.filter-grid > label.small { grid-column: 1 / -1; }
+.filter-grid > label.small { white-space: nowrap; padding-bottom: 7px; }
 
 /* 表格列宽：避免名字超长的容器把整行撑到必须横向滚动 */
 table.cols-fit { table-layout: fixed; }
@@ -397,8 +402,9 @@ table.cols-fit td, table.cols-fit th { overflow-wrap: anywhere; }
   th, td { font-size: 12px; padding: 6px 8px; }
   .truncate { max-width: 180px; }
   .kpi { flex: 1 1 140px; }
-  /* 窄屏：筛选网格的 4 列（min 120px）会撑破 375px，收成 2 列 */
+  /* 窄屏：筛选网格收成 2 列，开关独占一行避免 nowrap 撑破 375px */
   .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-grid > label.small { grid-column: 1 / -1; padding-bottom: 0; }
   /* 窄屏下资源列只有几十像素：标签独占一行、条形让位给数字，避免压到隔壁列 */
   .metric-row { flex-wrap: wrap; row-gap: 2px; }
   .metric-label { width: 100%; }

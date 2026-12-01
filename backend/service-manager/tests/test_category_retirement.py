@@ -9,9 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from src.backup import export_payload, preview, restore
 from src.db import Store
-from src.models import ServiceCreate
 from src.registry import Registry
 
 
@@ -87,34 +85,3 @@ def test_fresh_database_has_no_category_column(settings) -> None:
     with store.read() as conn:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(services)")}
     assert "category" not in columns
-
-
-def test_export_has_no_category_key(registry: Registry, store) -> None:
-    registry.create_service(ServiceCreate(name="股息率", tags=["public"]))
-    payload = export_payload(store)
-    assert "category" not in payload["services"][0]
-
-
-def test_restore_old_backup_ignores_category(
-    registry: Registry, store, settings
-) -> None:
-    """老备份里有 category 键：恢复时忽略，不能报错也不能把分类写回去。"""
-    registry.create_service(ServiceCreate(name="股息率", tags=["public"]))
-    payload = export_payload(store)
-    for item in payload["services"]:
-        item["category"] = "金融"
-
-    registry.delete_service(payload["services"][0]["id"])
-    raw = json.dumps(payload).encode()
-    meta = preview(store, raw)
-    restore(
-        store,
-        payload=meta.payload,
-        expected_digest=meta.digest,
-        expected_revision=meta.registry_revision,
-        raw=raw,
-        confirm=True,
-        data_dir=settings.data_dir,
-    )
-    detail = registry.get_service(payload["services"][0]["id"])
-    assert detail.tags == ["public"]

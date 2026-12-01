@@ -615,19 +615,3 @@ class SummaryResponse(BaseModel):
     unread_releases: int = 0
     registry_revision: int = 0
     checker_heartbeat: str | None = None
-
-
-class BackupPreviewResponse(BaseModel):
-    digest: str
-    registry_revision: int
-    counts: dict[str, int] = Field(default_factory=dict)
-    current_counts: dict[str, int] = Field(default_factory=dict)
-    warnings: list[str] = Field(default_factory=list)
-
-
-class RestoreRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    digest: str
-    registry_revision: int
-    confirm: bool = False

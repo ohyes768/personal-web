@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from fastapi import Request
 
-from src.backup import Preview
 from src.checker import Checker
 from src.config import Settings
 from src.db import Store

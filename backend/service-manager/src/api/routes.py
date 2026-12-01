@@ -7,16 +7,13 @@ prefix="/api" 下——开发期前端走 rewrite，同样带前缀。
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Any
 
 from fastapi import (
     APIRouter,
     Depends,
-    Form,
     Query,
     Request,
-    UploadFile,
     status,
 )
 from fastapi.responses import JSONResponse
@@ -32,20 +29,13 @@ from src.api.dependencies import (
     get_store,
 )
 from src.auth import check_origin
-from src.backup import (
-    BackupError,
-    export_payload,
-    preview,
-    restore,
-)
 from src.checker import Checker
 from src.config import Settings
 from src.db import Store
 from src.discovery import DiscoveryService
-from src.errors import bad_request, not_found, too_large
+from src.errors import not_found
 from src.jobs import JobManager
 from src.models import (
-    BackupPreviewResponse,
     ComponentOverrideInput,
     DiscoveryCandidate,
     DiscoveryDecisionRequest,
@@ -63,7 +53,6 @@ from src.models import (
     ReleaseSourceInput,
     ReleaseSourceRecord,
     ReleaseView,
-    RestoreRequest,
     ServiceCreate,
     ServiceDetail,
     ServiceListItem,
@@ -76,8 +65,6 @@ from src.resources import PORT_SCOPE_NOTE, ResourceProjector
 from src.status import StatusProjector
 
 router = APIRouter(prefix="/api")
-
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
@@ -616,94 +603,3 @@ def list_jobs(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
     return {"items": [job.model_dump() for job in jobs.list(limit=limit)]}
-
-
-# ---------------------------------------------------------------------------
-# 备份
-# ---------------------------------------------------------------------------
-
-
-@router.get("/backup/export")
-def backup_export(
-    store: Annotated[Store, Depends(get_store)]
-) -> JSONResponse:
-    payload = export_payload(store)
-    body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    return JSONResponse(
-        content=payload,
-        headers={
-            "Content-Disposition": 'attachment; filename="service-manager-backup.json"',
-        },
-    )
-
-
-@router.post("/backup/preview", response_model=BackupPreviewResponse)
-async def backup_preview(
-    _: WriteDep,
-    store: Annotated[Store, Depends(get_store)],
-    file: UploadFile | None = None,
-    request: Request = None,  # type: ignore[assignment]
-) -> BackupPreviewResponse:
-    raw = await _read_upload(file, request)
-    try:
-        result = preview(store, raw)
-    except BackupError as exc:
-        from src.errors import ApiError
-
-        raise ApiError(400, exc.code, exc.message) from exc
-    return BackupPreviewResponse(
-        digest=result.digest,
-        registry_revision=result.registry_revision,
-        counts=result.counts,
-        current_counts=result.current_counts,
-        warnings=result.warnings,
-    )
-
-
-@router.post("/backup/restore")
-async def backup_restore(
-    _: WriteDep,
-    store: Annotated[Store, Depends(get_store)],
-    settings: Annotated[Settings, Depends(get_settings)],
-    digest: Annotated[str, Form()],
-    registry_revision: Annotated[int, Form()],
-    confirm: Annotated[bool, Form()] = False,
-    file: UploadFile | None = None,
-    request: Request = None,  # type: ignore[assignment]
-) -> dict[str, Any]:
-    """恢复：multipart 里带文件 + digest/revision/confirm 三个表单字段。
-
-    与 /backup/preview 共用同一文件字节；digest 与 revision 必须与预览时一致，
-    否则拒绝（防止「预览的是 A、恢复的是 B」）。
-    """
-    raw = await _read_upload(file, request)
-    try:
-        parsed = preview(store, raw)
-        result = restore(
-            store,
-            payload=parsed.payload,
-            expected_digest=digest,
-            expected_revision=registry_revision,
-            raw=raw,
-            confirm=confirm,
-            data_dir=settings.data_dir,
-        )
-    except BackupError as exc:
-        from src.errors import ApiError
-
-        raise ApiError(400, exc.code, exc.message) from exc
-    return result
-
-
-async def _read_upload(file: UploadFile | None, request: Request | None) -> bytes:
-    if file is not None:
-        raw = await file.read(MAX_UPLOAD_BYTES + 1)
-    elif request is not None:
-        raw = await request.body()
-    else:
-        raise bad_request("缺少上传文件")
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise too_large(f"文件超过 {MAX_UPLOAD_BYTES // 1024 // 1024} MiB")
-    if not raw:
-        raise bad_request("上传文件为空")
-    return raw

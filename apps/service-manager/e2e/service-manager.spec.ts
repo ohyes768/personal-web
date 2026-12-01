@@ -271,24 +271,11 @@ test("容器页展示候选表格（或明确的不可用提示）", async ({ pa
   }
 });
 
-test("导出与恢复预览", async ({ page }) => {
-  await openApp(page);
-  await page.getByRole("link", { name: "设置" }).click();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "下载 JSON" }).click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).toBeTruthy();
-  await page.locator("#backup-file").setInputFiles(path!);
-  await expect(page.getByText("预览")).toBeVisible();
-  await page.getByRole("button", { name: "取消" }).click();
-});
-
 test("375px 下主要页面无横向滚动且可操作", async ({ page }) => {
   // 移动项目固定 375 宽；桌面项目 1440。这里只对窄视口执行严格断言。
   const viewport = page.viewportSize();
   test.skip(viewport !== null && viewport.width > 400, "仅窄视口执行 375px 断言");
-  for (const path of ["/services", "/services/resources", "/services/discovery", "/services/settings"]) {
+  for (const path of ["/services", "/services/resources", "/services/discovery"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);

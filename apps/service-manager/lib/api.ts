@@ -345,40 +345,4 @@ export const api = {
     }),
   job: (jobId: string) => request<RefreshJobView>(`/jobs/${jobId}`),
   jobs: () => request<{ items: RefreshJobView[] }>("/jobs"),
-
-  // 备份
-  exportBackup: () => request<Record<string, unknown>>("/backup/export"),
-  previewBackup: (file: File) => {
-    const body = new FormData();
-    body.append("file", file);
-    return request<{
-      digest: string;
-      registry_revision: number;
-      counts: Record<string, number>;
-      current_counts: Record<string, number>;
-      warnings: string[];
-    }>("/backup/preview", { method: "POST", body });
-  },
-  restoreBackup: (file: File, digest: string, registryRevision: number) => {
-    const body = new FormData();
-    body.append("file", file);
-    body.append("digest", digest);
-    body.append("registry_revision", String(registryRevision));
-    body.append("confirm", "true");
-    return request<{
-      restored: Record<string, number>;
-      backup_path: string;
-      registry_revision: number;
-    }>("/backup/restore", { method: "POST", body });
-  },
 };
-
-export function downloadBackup(payload: Record<string, unknown>): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "service-manager-backup.json";
-  anchor.click();
-  URL.revokeObjectURL(url);
-}

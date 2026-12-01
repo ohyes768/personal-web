@@ -12,11 +12,12 @@ import { describeJob, waitForJob } from "@/lib/jobs";
 import { resourceScale } from "@/lib/metrics";
 import { matchesTags } from "@/lib/tagFilter";
 import {
-  formatRelative,
+  formatClock,
   HEALTH,
   RUNTIME,
   tlsErrorHint,
   tlsInvalidReason,
+  tlsNotApplicableLabel,
   tlsNotApplicableReason,
   tlsTone,
 } from "@/lib/status";
@@ -326,7 +327,7 @@ function ServiceList() {
       ) : null}
 
       <div className="card tight">
-        <div className="btn-row">
+        <div className="btn-row spread">
           <input
             type="search"
             placeholder="搜索名称 / 用途 / 标签 / 域名 / 端口 / 路径"
@@ -336,8 +337,20 @@ function ServiceList() {
             className="toolbar-search"
           />
           <div className="scan-group">
+            {summary?.docker_last_success_at ? (
+              <span className="scan-caption">
+                上次扫描 {formatClock(summary.docker_last_success_at)}
+                {summary.checker_heartbeat
+                  ? ` · 心跳 ${formatClock(summary.checker_heartbeat)}`
+                  : " · 心跳从未"}
+              </span>
+            ) : summary?.checker_heartbeat ? (
+              <span className="scan-caption">
+                心跳 {formatClock(summary.checker_heartbeat)}
+              </span>
+            ) : null}
             <button
-              className="btn"
+              className="btn primary"
               type="button"
               disabled={pending.docker}
               aria-busy={pending.docker}
@@ -352,11 +365,6 @@ function ServiceList() {
                 "扫描容器"
               )}
             </button>
-            {summary?.docker_last_success_at ? (
-              <span className="scan-caption">
-                上次扫描 {formatRelative(summary.docker_last_success_at)}
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -399,9 +407,9 @@ function ServiceList() {
                 <th className="mcol-health">健康</th>
                 <th
                   className="mcol-metrics"
-                  title="近 15 分钟采样：内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）"
+                  title="内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）"
                 >
-                  资源
+                  资源（近 15 分钟）
                 </th>
                 <th className="mcol-cert">证书</th>
                 <th className="mcol-ver">版本</th>
@@ -522,12 +530,12 @@ function ServiceList() {
                         <span className="muted small">未检查</span>
                       )
                     ) : item.primary_endpoint ? (
-                      // 不查证书的入口：说清原因（不适用 ≠ 异常），别只留一个破折号
+                      // 不查证书的入口：短标签省宽度，完整原因放 title
                       <span
                         className="muted small"
                         title={tlsNotApplicableReason(item.primary_endpoint.tls_check_error)}
                       >
-                        {tlsNotApplicableReason(item.primary_endpoint.tls_check_error)}
+                        {tlsNotApplicableLabel(item.primary_endpoint.tls_check_error)}
                       </span>
                     ) : (
                       <span className="muted small">—</span>

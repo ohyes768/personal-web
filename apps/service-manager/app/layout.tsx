@@ -21,7 +21,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/">服务</Link>
             <Link href="/resources">端口</Link>
             <Link href="/discovery">容器</Link>
-            <Link href="/settings">设置</Link>
           </nav>
         </header>
         <main className="container">{children}</main>

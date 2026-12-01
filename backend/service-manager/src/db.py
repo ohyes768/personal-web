@@ -362,23 +362,6 @@ class Store:
         Store._set_state(conn, "registry_revision", str(current))
         return current
 
-    # -- 备份 ------------------------------------------------------------
-
-    def backup_to(self, target: Path) -> Path:
-        """使用 SQLite backup API 生成一致快照（恢复前本地备份，design §7）。"""
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with self._lock:
-            src = sqlite3.connect(self.db_path, timeout=10.0)
-            try:
-                dst = sqlite3.connect(target)
-                try:
-                    src.backup(dst)
-                finally:
-                    dst.close()
-            finally:
-                src.close()
-        return target
-
     # -- 维护 ------------------------------------------------------------
 
     def prune_jobs(self, keep_days: int = 7) -> int:

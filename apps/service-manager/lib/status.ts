@@ -89,6 +89,14 @@ export function tlsNotApplicableReason(reason: string | null | undefined): strin
   return text || TLS_NOT_APPLICABLE;
 }
 
+/** 证书列可见短标签：完整原因放 title，格子里只留短词，不撑宽列。 */
+export function tlsNotApplicableLabel(reason: string | null | undefined): string {
+  const text = (reason ?? "").trim();
+  if (/关闭|disabled/i.test(text)) return "已关闭";
+  // 非 HTTPS（含后端没写原因、默认通用的情形）——这一类最常见，短词统一。
+  return "非 HTTPS";
+}
+
 /** 检查失败的原文翻译成一句人话：只报告「TLS 握手失败: …」不够，要说该往哪查。 */
 export function tlsErrorHint(error: string | null): string {
   if (!error) return "";
@@ -118,6 +126,20 @@ export const CONTAINER_STATE: Record<string, Tone> = {
 
 export function containerTone(state: string): Tone {
   return CONTAINER_STATE[state] ?? { tone: "muted", label: state || "未知" };
+}
+
+/** 具体时钟时间（本地时区）：当天显示 HH:MM:SS，非当天带日期。 */
+export function formatClock(value: string | null): string {
+  if (!value) return "从未";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const now = new Date();
+  const sameDay =
+    parsed.getFullYear() === now.getFullYear() &&
+    parsed.getMonth() === now.getMonth() &&
+    parsed.getDate() === now.getDate();
+  const clock = parsed.toLocaleTimeString("zh-CN", { hour12: false });
+  return sameDay ? clock : `${parsed.toLocaleDateString("zh-CN")} ${clock}`;
 }
 
 export function formatRelative(value: string | null): string {

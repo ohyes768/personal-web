@@ -89,7 +89,7 @@ function ResourcesView() {
             </div>
           ) : null}
           {ports.items.length === 0 ? (
-            <p className="muted">没有端口记录。若 Docker 读取不可用，请到「设置」查看原因。</p>
+            <p className="muted">没有端口记录。</p>
           ) : (
             <div className="table-scroll">
               <table className="cols-fit">
