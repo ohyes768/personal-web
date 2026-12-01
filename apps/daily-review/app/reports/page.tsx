@@ -1,16 +1,45 @@
 "use client";
 
-// 报告详情：LLM 总结（markdown）+ 原始结构化记录 + 生成动作
+// 报告页：无 ?id= → 报告列表；带 ?id= → 报告详情。
+// 2026-11-30 静态化把动态路由 /reports/[id] 拍平为 /reports?id=xxx 时，
+// 列表页曾被详情页误覆盖（无 id 直接读 report.period_start 崩溃），此处合并回两个视图。
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useRouter } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { machineMeta } from "@/lib/api";
-import { generateReport, useReport } from "@/lib/hooks";
-import { fmtDateTime, fmtRelative, fmtTime } from "@/lib/time";
+import { generateReport, useReport, useReports } from "@/lib/hooks";
+import { fmtDateTime, fmtRelative } from "@/lib/time";
 import { Markdown } from "@/components/Markdown";
 import { Empty, ErrorState, Loading } from "@/components/States";
 
+// ---------- 列表视图（无 id） ----------
+function ReportsList() {
+  const { data, loading, error, reload } = useReports("daily");
+
+  if (loading) return <Loading />;
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (!data || data.length === 0) return <Empty hint="还没有生成过报告" />;
+
+  return (
+    <ul className="divide-y divide-gray-200 bg-white border border-gray-200 rounded-lg">
+      {data.map((r) => (
+        <li key={r.id}>
+          <Link
+            href={`/reports?id=${r.id}`}
+            className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 no-underline text-gray-900"
+          >
+            <span className="text-sm font-medium tabular-nums">
+              {r.period_start === r.period_end ? r.period_start : `${r.period_start} ~ ${r.period_end}`}
+            </span>
+            <span className="text-xs text-gray-400 ml-auto">{fmtDateTime(r.generated_at)}生成</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- 详情视图（带 id） ----------
 function ReportDetailClient({ id }: { id: string }) {
   const router = useRouter();
   const { data, loading, error, reload } = useReport(id);
@@ -18,7 +47,10 @@ function ReportDetailClient({ id }: { id: string }) {
   const [genError, setGenError] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
 
+  const report = data?.report ?? null;
+
   async function doGenerate() {
+    if (!report) return;
     setConfirming(null);
     setGenerating("daily");
     setGenError("");
@@ -26,7 +58,7 @@ function ReportDetailClient({ id }: { id: string }) {
       // 带当前报告的周期生成，而不是落回默认"昨天"（与首页 page.tsx 的带日期调用对齐）
       const { id: newId } = await generateReport("daily", report.period_start, report.period_end);
       setGenerating(null);
-      router.push(`/reports/${newId}`);
+      router.push(`/reports?id=${newId}`);
     } catch (e) {
       setGenerating(null);
       setGenError(e instanceof Error ? e.message : String(e));
@@ -37,9 +69,9 @@ function ReportDetailClient({ id }: { id: string }) {
 
   if (loading) return <Loading />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (!data) return <Empty hint="报告不存在" />;
+  if (!data || !report) return <Empty hint="报告不存在" />;
 
-  const { report, records } = data;
+  const { records } = data;
 
   return (
     <div>
@@ -112,7 +144,7 @@ function ReportDetailClient({ id }: { id: string }) {
         </div>
       </details>
 
-      {confirming && (
+      {confirming && report && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-10">
           <div className="bg-white rounded-xl p-6 min-w-[320px]">
             <h3 className="font-semibold mb-2">{generateLabel[confirming]}</h3>
@@ -140,16 +172,16 @@ function ReportDetailClient({ id }: { id: string }) {
   );
 }
 
-export default function ReportDetailPage() {
-  return (
-    <Suspense fallback={null}>
-      <ReportDetailQuery />
-    </Suspense>
-  );
-}
-
-function ReportDetailQuery() {
+function ReportsPageInner() {
   const sp = useSearchParams();
   const id = sp.get("id") || "";
-  return <ReportDetailClient id={id} />;
+  return id ? <ReportDetailClient id={id} /> : <ReportsList />;
+}
+
+export default function ReportsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ReportsPageInner />
+    </Suspense>
+  );
 }
