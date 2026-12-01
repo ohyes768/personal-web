@@ -156,9 +156,8 @@ export function ContributionGrid({
                   const lv = levelOf(c.inOut);
                   const sel = c.date === selected;
                   const rep = hasReport(c.date);
-                  // 主导机器：某台占当日 in+out >80% 时，格子中心放机器色点（sky=win / emerald=nas）
+                  // 机器分布只在 tooltip 里展示，格子上不放中心色点
                   const both = c.win + c.nas;
-                  const dom = c.inOut > 0 && both > 0 ? (c.win > c.nas * 4 ? "win" : c.nas > c.win * 4 ? "nas" : "") : "";
                   return (
                     <button
                       key={c.date}
@@ -171,14 +170,6 @@ export function ContributionGrid({
                         sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
                       }`}
                     >
-                      {dom && (
-                        <span
-                          aria-hidden
-                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[4px] h-[4px] rounded-full ${
-                            dom === "win" ? "bg-sky-500" : "bg-emerald-500"
-                          }`}
-                        />
-                      )}
                       {rep && (
                         // 日报已生成：右上角白点（中心点留给机器分布，位置区分语义，不加图例）
                         <span aria-hidden className="absolute -right-[2px] -top-[2px] w-[4px] h-[4px] rounded-full bg-white ring-1 ring-gray-400/70" />
