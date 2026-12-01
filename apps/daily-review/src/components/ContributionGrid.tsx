@@ -9,7 +9,7 @@
 //   v0 空 / v1 >0~150k / v2 150k~1M / v3 1M~4M / v4 >4M
 // 偏浅/偏深时直接调 THRESHOLDS。
 import { useMemo } from "react";
-import { categoryLabel } from "@/components/UsageRow";
+import { categoryLabel, usageByCategory } from "@/components/UsageRow";
 import { useUsageDays } from "@/lib/hooks";
 import { fmtTokens } from "@/components/UsageRow";
 
@@ -138,6 +138,12 @@ export function ContributionGrid({
 
   if (!data || !totals) return null; // 取数失败/旧后端：热力图整体隐藏，不阻塞下方内容
 
+  // 标题分类小计：整窗 by_model 按 机器×工具 汇总，与用量行同口径
+  const catTotals = usageByCategory(data).map((c) => ({
+    label: c.label,
+    tokens: c.cat.input + c.cat.output,
+  }));
+
   // GitHub 风格：左侧周几列只标偶数行（二/四/六），一/三/五/日留白
   const DOW_LABELS = ["", "二", "", "四", "", "六", ""];
 
@@ -145,6 +151,12 @@ export function ContributionGrid({
     <div className="mb-6 max-w-[1000px] mx-auto">
       <div className="text-xs text-gray-400 mb-2 tabular-nums">
         近一年 · {fmtTokens(totalInOut)} tokens
+        {catTotals.length > 0 && (
+          <span className="text-gray-500">
+            {" "}
+            （{catTotals.map((c) => `${c.label} ${fmtTokens(c.tokens)}`).join(" · ")}）
+          </span>
+        )}
       </div>
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col">
