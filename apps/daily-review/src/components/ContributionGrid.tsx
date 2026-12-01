@@ -9,7 +9,7 @@
 //   v0 空 / v1 >0~150k / v2 150k~1M / v3 1M~4M / v4 >4M
 // 偏浅/偏深时直接调 THRESHOLDS。
 import { useMemo } from "react";
-import { usageByMachine } from "@/lib/api";
+import { categoryLabel } from "@/components/UsageRow";
 import { useUsageDays } from "@/lib/hooks";
 import { fmtTokens } from "@/components/UsageRow";
 
@@ -49,20 +49,40 @@ export function ContributionGrid({
 }) {
   const { data } = useUsageDays(DAYS);
 
-  // 同日可能两行（nas/windows），按 date 求和合并 in+out；附 calls/cost 供 tooltip；
-  // 另记 win/nas 分机 in+out，供格子主导机器点与 tooltip 分机明细
+  // 按天汇总 in+out 供格子分档；另按「机器×工具」分类（win-dsh / win-codex / win-claude / nas-dsh …）
+  // 汇总悬浮提示明细，与下方用量行口径一致
   const daily = useMemo(() => {
-    const map = new Map<string, { inOut: number; calls: number; cost: number; win: number; nas: number }>();
+    const map = new Map<
+      string,
+      { inOut: number; calls: number; cats: { label: string; machine: string; tokens: number; cacheRead: number; input: number }[] }
+    >();
+    const ensure = (ds: string) =>
+      map.get(ds) ?? map.set(ds, { inOut: 0, calls: 0, cats: [] }).get(ds)!;
     for (const r of data?.by_day_machine ?? []) {
-      const cur = map.get(r.date) ?? { inOut: 0, calls: 0, cost: 0, win: 0, nas: 0 };
-      const inOut = r.input_tokens + r.output_tokens;
-      cur.inOut += inOut;
+      const cur = ensure(r.date);
+      cur.inOut += r.input_tokens + r.output_tokens;
       cur.calls += r.calls;
-      cur.cost += r.cost;
-      if (r.machine === "windows") cur.win += inOut;
-      else if (r.machine === "nas") cur.nas += inOut;
-      map.set(r.date, cur);
     }
+    // by_day_provider → 分类聚合（win-dsh / win-codex / win-claude / nas-dsh …）
+    const catMap = new Map<string, { label: string; machine: string; tokens: number; cacheRead: number; input: number }>();
+    for (const r of data?.by_day_provider ?? []) {
+      const key = `${r.date}|${r.machine}|${r.provider}`;
+      const cur = catMap.get(key) ?? {
+        label: categoryLabel(r.machine, r.provider),
+        machine: r.machine,
+        tokens: 0,
+        cacheRead: 0,
+        input: 0,
+      };
+      cur.tokens += r.input_tokens + r.output_tokens;
+      cur.cacheRead += r.cache_read_tokens;
+      cur.input += r.input_tokens;
+      catMap.set(key, cur);
+    }
+    for (const [key, cat] of catMap) {
+      ensure(key.split("|")[0]).cats.push(cat);
+    }
+    for (const v of map.values()) v.cats.sort((a, b) => b.tokens - a.tokens);
     return map;
   }, [data]);
 
@@ -75,7 +95,12 @@ export function ContributionGrid({
     const dow = (start.getDay() + 6) % 7; // 周一=0
     start.setDate(start.getDate() - dow);
 
-    const weeks: { date: string; inOut: number; calls: number; cost: number; win: number; nas: number; future: boolean }[][] = [];
+    const weeks: {
+      date: string;
+      inOut: number;
+      cats: { label: string; tokens: number; cacheRead: number; input: number }[];
+      future: boolean;
+    }[][] = [];
     const cur = new Date(start);
     while (cur <= today) {
       const week: typeof weeks[number] = [];
@@ -85,10 +110,7 @@ export function ContributionGrid({
         week.push({
           date: ds,
           inOut: stat?.inOut ?? 0,
-          calls: stat?.calls ?? 0,
-          cost: stat?.cost ?? 0,
-          win: stat?.win ?? 0,
-          nas: stat?.nas ?? 0,
+          cats: stat?.cats ?? [],
           future: ds > todayStr,
         });
         cur.setDate(cur.getDate() + 1);
@@ -155,16 +177,22 @@ export function ContributionGrid({
                   const lv = levelOf(c.inOut);
                   const sel = c.date === selected;
                   const rep = hasReport(c.date);
-                  // 机器分布只在 tooltip 里展示，格子上不放中心色点
-                  const both = c.win + c.nas;
+                  // 分类明细只在 tooltip 里展示，与用量行同口径（label tokens · 缓存率）
+                  const catTip = c.cats
+                    .map((cat) => {
+                      const rate =
+                        cat.input + cat.cacheRead > 0
+                          ? ` · 缓存率 ${((cat.cacheRead / (cat.input + cat.cacheRead)) * 100).toFixed(1)}%`
+                          : "";
+                      return `\n${cat.label} ${fmtTokens(cat.tokens)}${rate}`;
+                    })
+                    .join("");
                   return (
                     <button
                       key={c.date}
                       onClick={() => onSelect(c.date)}
-                      aria-label={`${c.date} ${c.calls} 次${rep ? " · 已生成日报" : ""}`}
-                      title={`${c.date} · in+out ${fmtTokens(c.inOut)}${
-                        both > 0 ? `（win ${fmtTokens(c.win)} / nas ${fmtTokens(c.nas)}）` : ""
-                      }${rep ? " · 已生成日报" : ""}`}
+                      aria-label={`${c.date} ${fmtTokens(c.inOut)}${rep ? " · 已生成日报" : ""}`}
+                      title={`${c.date} · ${fmtTokens(c.inOut)}${catTip}${rep ? " · 已生成日报" : ""}`}
                       className={`relative w-[15px] h-[15px] rounded-[3px] ${LEVEL_CLASS[lv]} cursor-pointer ${
                         sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
                       }`}

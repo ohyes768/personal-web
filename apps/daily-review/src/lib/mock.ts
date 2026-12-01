@@ -171,7 +171,7 @@ export const mockUsageDays = (start: string, end: string): UsageData => {
     totals.cost += u.totals.cost;
     cur.setDate(cur.getDate() + 1);
   }
-  return { start, end, totals, by_day_machine: rows, by_model: models };
+  return { start, end, totals, by_day_machine: rows, by_model: models, by_day_provider: [] };
 };
 
 // ---- usage mock：按日期做个稳定的伪随机量级，便于翻页时观察布局 ----
@@ -212,6 +212,10 @@ export const mockUsage = (date: string): UsageData => {
     by_model: [
       { machine: "windows", provider: "deepseek", model: "deepseek-chat", ...win },
       { machine: "nas", provider: "deepseek", model: "deepseek-reasoner", ...nas },
+    ],
+    by_day_provider: [
+      { date, machine: "windows", provider: "deepseek", ...win },
+      { date, machine: "nas", provider: "deepseek", ...nas },
     ],
   };
 };

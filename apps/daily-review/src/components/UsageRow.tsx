@@ -16,10 +16,16 @@ export function fmtTokens(n: number | undefined): string {
 
 type CatUsage = { input: number; output: number; cacheRead: number };
 
-function categoryOf(provider: string): "dsh" | "codex" | "claude" {
+export function categoryOf(provider: string): "dsh" | "codex" | "claude" {
   if (provider === "claude-code") return "claude";
   if (provider === "codex" || provider === "codex-chatgpt") return "codex";
   return "dsh";
+}
+
+/** provider → 分类标签的机器前缀（win/nas） */
+export function categoryLabel(machine: string, provider: string): string {
+  const m = machine === "windows" ? "win" : machine === "nas" ? "nas" : machine;
+  return `${m}-${categoryOf(provider)}`;
 }
 
 /** by_model → machine×category 汇总；label 如 win-dsh */

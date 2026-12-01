@@ -62,6 +62,8 @@ export interface UsageData {
   totals: UsageBucket;
   by_day_machine: (UsageBucket & { date: string; machine: string })[];
   by_model: (UsageBucket & { provider: string; model: string; machine: string })[];
+  /** 按天×机器×provider：热力图悬浮提示按「机器×工具」分类展示用 */
+  by_day_provider: (UsageBucket & { date: string; machine: string; provider: string })[];
 }
 
 /** 按 machine 聚合 by_day_machine（单日查询时每机一条，求和以保证区间查询也正确） */

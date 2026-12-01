@@ -396,6 +396,12 @@ def _usage_summary_response(rows, start: str, end: str) -> dict:
              "provider": k[0], "model": k[1], "machine": k[2]}
             for k in sorted({(r["provider"], r["model"], r["machine"]) for r in rows})
         ],
+        # 按天×机器×provider：热力图悬浮提示按「机器×工具」分类展示用
+        "by_day_provider": [
+            {**agg([r for r in rows if (r["date"], r["machine"], r["provider"]) == k]),
+             "date": k[0], "machine": k[1], "provider": k[2]}
+            for k in sorted({(r["date"], r["machine"], r["provider"]) for r in rows})
+        ],
     }
 
 
