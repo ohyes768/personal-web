@@ -156,3 +156,19 @@ def test_projects_window_and_hidden_buckets(client, auth_headers):
 
     r_all = c.get("/api/review/projects?days=0")
     assert r_all.json()["projects"][0]["session_count"] == 4  # 全部含 old
+
+
+def test_record_source_label():
+    """来源标签：session 按 origin 分 codex/claude/dsh，git_commit 标 *-git。"""
+    from src.api.routes import _record_source_label
+
+    def rec(machine, kind, origin=None):
+        payload = '{"origin": "%s"}' % origin if origin else None
+        return {"machine": machine, "kind": kind, "payload_json": payload}
+
+    assert _record_source_label(rec("windows", "session")) == "win-dsh"
+    assert _record_source_label(rec("windows", "session", "Codex")) == "win-codex"
+    assert _record_source_label(rec("windows", "session", "Claude")) == "win-claude"
+    assert _record_source_label(rec("nas", "session")) == "nas-dsh"
+    assert _record_source_label(rec("windows", "git_commit")) == "win-git"
+    assert _record_source_label(rec("nas", "task_board")) == "nas-dsh"

@@ -536,6 +536,26 @@ def _usage_prompt_lines(start: str, end: str) -> str:
     )
 
 
+def _record_source_label(r) -> str:
+    """记录来源标签：机器×工具（win-dsh / win-codex / win-claude / nas-dsh / win-git …）。
+
+    session 记录按 payload.origin 区分独立工具（Codex/Claude），其余默认 dsh；
+    git_commit 标 *-git，task_board 属 DSH 任务板标 *-dsh。
+    """
+    m = "win" if r["machine"] == "windows" else r["machine"]
+    if r["kind"] == "git_commit":
+        return f"{m}-git"
+    if r["kind"] == "session":
+        origin = ""
+        try:
+            origin = (json.loads(r["payload_json"] or "{}") or {}).get("origin", "") or ""
+        except Exception:
+            pass
+        tool = {"Codex": "codex", "Claude": "claude"}.get(origin, "dsh")
+        return f"{m}-{tool}"
+    return f"{m}-dsh"
+
+
 def _build_prompt(records: list, report_type: str, start: str, end: str) -> str:
     lines = [
         f"以下是 {start} 至 {end} 的结构化工作记录（两台机器合并，已脱敏，仅摘要不含原文）。",
@@ -546,7 +566,8 @@ def _build_prompt(records: list, report_type: str, start: str, end: str) -> str:
         "硬性规则：\n"
         "1. 极简：每格最多 2 条，每条不超过 20 字（commit 号不计入字数），多条用「；」分隔；"
         "完成项只留该周期最重要的，其余靠记录回溯；\n"
-        "2. 每条事项末尾用（win）或（nas）标注来源机器（Windows 记为 win）；两机共同推进的事项才合并，来源标（win+nas）；\n"
+        "2. 每条事项末尾用来源标注（win-dsh / win-codex / win-claude / nas-dsh / win-git 等，"
+        "与记录行开头的 [来源] 一致）；两机共同推进的事项才合并，来源标（win+nas）；\n"
         "3. 没有证据的格子留空，禁止推测、禁止编造；\n"
         "4. 同一任务的多次推进合并成一条叙述（合并时保留来源标注）；\n"
         "5. 表格后加一节 \"## 明日建议\"（周报为 \"## 下周建议\"）只基于确凿待办列 1-3 条。\n"
@@ -554,7 +575,7 @@ def _build_prompt(records: list, report_type: str, start: str, end: str) -> str:
     ]
     for r in records:
         lines.append(
-            f"- [{r['started_at']}] [{r['machine']}] [{r['kind']}] {r['project']}: "
+            f"- [{r['started_at']}] [{_record_source_label(r)}] [{r['kind']}] {r['project']}: "
             f"{r['title']} — {r['summary_text'][:300]}"
         )
     if len(records) == 0:
