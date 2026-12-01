@@ -75,6 +75,20 @@ export function tlsTone(state: TlsState, invalidReason?: string | null): Tone {
   }
 }
 
+/**
+ * 证书列里「为什么这里没有证书信息」。
+ *
+ * 不查证书的入口（后端按 URL 判定：只有 https 才查）是**不适用**，不是异常：
+ * 不给行首打异常标记，但要写清原因，别只留一个破折号让人猜。
+ */
+export const TLS_NOT_APPLICABLE = "该入口不做证书检查";
+
+/** 取「不查证书」的原因：优先用后端给的原因（为什么），没有就用通用说法。 */
+export function tlsNotApplicableReason(reason: string | null | undefined): string {
+  const text = (reason ?? "").trim();
+  return text || TLS_NOT_APPLICABLE;
+}
+
 /** 检查失败的原文翻译成一句人话：只报告「TLS 握手失败: …」不够，要说该往哪查。 */
 export function tlsErrorHint(error: string | null): string {
   if (!error) return "";

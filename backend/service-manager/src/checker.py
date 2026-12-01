@@ -95,12 +95,23 @@ class Checker:
     async def run_tls(self, endpoint_id: str) -> CheckOutcome:
         endpoint = self._endpoint(endpoint_id)
         if not endpoint.url.startswith("https"):
+            # 非 HTTPS 入口：证书检查不适用（never），不是失败。
+            # 记成 error 会让列表页给这类行打上「异常」红条——那是误报。
             outcome = CheckOutcome(
-                check_status=CheckStatus.ERROR,
+                check_status=CheckStatus.NEVER,
                 current_state=TlsState.UNKNOWN.value,
                 payload={"state": TlsState.UNKNOWN.value},
                 error_code="not_https",
                 error_message="非 HTTPS 入口不做证书检查",
+            )
+        elif not endpoint.tls_check:
+            # 入口显式关掉了证书检查：同样是不适用，不是失败。
+            outcome = CheckOutcome(
+                check_status=CheckStatus.NEVER,
+                current_state=TlsState.UNKNOWN.value,
+                payload={"state": TlsState.UNKNOWN.value},
+                error_code="tls_check_disabled",
+                error_message="该入口未开启证书检查",
             )
         else:
             result = await asyncio.to_thread(self._tls_runner, endpoint.url)
@@ -305,6 +316,9 @@ class Checker:
                         outcome = await self.run_tls(endpoint.id)
                         if outcome.check_status == CheckStatus.SUCCESS:
                             counts["succeeded"] += 1
+                        elif outcome.check_status == CheckStatus.NEVER:
+                            # 非 HTTPS 入口 / 未开启证书检查：不是失败，是不适用
+                            counts["skipped"] += 1
                         else:
                             counts["failed"] += 1
                     except Exception:  # noqa: BLE001

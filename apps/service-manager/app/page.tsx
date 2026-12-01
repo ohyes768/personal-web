@@ -17,6 +17,7 @@ import {
   RUNTIME,
   tlsErrorHint,
   tlsInvalidReason,
+  tlsNotApplicableReason,
   tlsTone,
 } from "@/lib/status";
 import { DockerNotice } from "@/components/DockerNotice";
@@ -520,6 +521,14 @@ function ServiceList() {
                       ) : (
                         <span className="muted small">未检查</span>
                       )
+                    ) : item.primary_endpoint ? (
+                      // 不查证书的入口：说清原因（不适用 ≠ 异常），别只留一个破折号
+                      <span
+                        className="muted small"
+                        title={tlsNotApplicableReason(item.primary_endpoint.tls_check_error)}
+                      >
+                        {tlsNotApplicableReason(item.primary_endpoint.tls_check_error)}
+                      </span>
                     ) : (
                       <span className="muted small">—</span>
                     )}

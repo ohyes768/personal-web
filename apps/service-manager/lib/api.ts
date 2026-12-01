@@ -90,9 +90,9 @@ export interface PrimaryEndpointView {
   tls_days_remaining: number | null;
   tls_not_after: string | null;
   tls_invalid_reason: string | null;
-  /** TLS 检查本身的结果：success（拿到证书状态）/ error（检查失败）/ null（从未检查） */
-  tls_check_status: "success" | "error" | null;
-  /** 检查失败时的错误信息 */
+  /** TLS 检查本身的结果：success（拿到证书状态）/ error（检查失败）/ never（不适用，未查）/ null（从未检查） */
+  tls_check_status: "success" | "error" | "never" | null;
+  /** 检查失败时的错误信息；不适用时这里给的是「为什么不查证书」的原因 */
   tls_check_error: string | null;
   /** 服务器端口：主入口 URL 上的端口（省略时取 scheme 默认 443/80） */
   server_port: number | null;

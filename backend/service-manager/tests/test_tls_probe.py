@@ -147,6 +147,11 @@ def test_non_https_endpoint_not_checked() -> None:
     result = check_certificate("http://192.168.31.73:8097/")
     assert result.state is TlsState.UNKNOWN
     assert result.error_code == "not_https"
+    # 不适用 ≠ 失败：非 HTTPS 入口的证书检查记 never，不记 error
+    # （记成 error 会让列表页给它打「异常」红条，那是误报）。
+    outcome = to_outcome(result)
+    assert outcome.check_status.value == "never"
+    assert outcome.error_code == "not_https"
 
 
 def test_same_host_different_port_is_separate_check() -> None:

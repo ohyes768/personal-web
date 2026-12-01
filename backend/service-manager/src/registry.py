@@ -20,6 +20,7 @@ from src.db import Store
 from src.docker_reader import project_from_source_key
 from src.errors import bad_request, conflict, not_found
 from src.models import (
+    CheckStatus,
     ComponentOverrideInput,
     EndpointInput,
     EndpointKind,
@@ -38,6 +39,25 @@ from src.models import (
 from src.urls import ParsedUrl, parse_http_url, validate_probe_url
 
 JOURNAL_MODE = "wal"
+
+# 证书检查「不适用」的 error_code：非 HTTPS 入口 / 入口显式关掉了证书检查。
+# 这两种情况**不是失败**，只是没有证书可查。
+TLS_NOT_APPLICABLE_ERROR_CODES = frozenset({"not_https", "tls_check_disabled"})
+
+
+def tls_check_status(check: dict[str, Any]) -> str | None:
+    """TLS 检查状态；把「不适用」的旧记录归一化成 never。
+
+    老版本把非 HTTPS 入口记成 error，列表页据此给行首打「异常」红条——那是误报。
+    读取时归一化，存量数据立刻消掉，不用等下一轮检查（间隔 12 小时）。
+    """
+    status = check.get("status")
+    if (
+        status == CheckStatus.ERROR.value
+        and check.get("error_code") in TLS_NOT_APPLICABLE_ERROR_CODES
+    ):
+        return CheckStatus.NEVER.value
+    return status
 
 
 def _now() -> str:
@@ -629,7 +649,7 @@ class Registry:
                 tls_days_remaining=int(days) if isinstance(days, (int, float)) else None,
                 tls_not_after=payload.get("not_after"),
                 tls_invalid_reason=payload.get("invalid_reason"),
-                tls_check_status=check.get("status"),
+                tls_check_status=tls_check_status(check),
                 tls_check_error=check.get("error"),
             )
         return views
@@ -639,7 +659,7 @@ class Registry:
         with self.store.read() as conn:
             rows = conn.execute(
                 "SELECT target_id, check_status, current_state, last_success_payload,"
-                " error_message FROM check_results WHERE check_kind = 'tls'"
+                " error_code, error_message FROM check_results WHERE check_kind = 'tls'"
             ).fetchall()
         result: dict[str, dict[str, Any]] = {}
         for row in rows:
@@ -653,6 +673,7 @@ class Registry:
                 "status": row["check_status"],
                 "state": row["current_state"] or "unknown",
                 "payload": payload,
+                "error_code": row["error_code"],
                 "error": row["error_message"],
             }
         return result

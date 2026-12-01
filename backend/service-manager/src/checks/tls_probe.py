@@ -213,10 +213,11 @@ def to_outcome(result: TlsResult) -> CheckOutcome:
         "invalid_reason": result.invalid_reason,
         "perspective": "probed from service-manager backend",
     }
-    # 证书无效/过期/主机名不符都是「完成检查得到的观测」→ check_status=success
+    # 非 HTTPS 入口：证书检查**不适用**，不是失败。
+    # check_status=never（没查过），别记成 error——否则列表页会把它当异常行打红条。
     if result.error_code == "not_https":
         return CheckOutcome(
-            check_status=CheckStatus.ERROR,
+            check_status=CheckStatus.NEVER,
             current_state=result.state.value,
             payload=payload,
             error_code=result.error_code,

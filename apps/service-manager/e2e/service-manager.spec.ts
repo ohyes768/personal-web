@@ -306,3 +306,37 @@ test("失败可重试：后端不可达时给出错误提示而非白屏", async
   await expect(page.getByRole("heading", { name: "服务", exact: true })).toBeVisible();
   await page.unroute("**/api/services/summary*");
 });
+
+test("非 HTTPS 入口不标异常：证书列写明「不查证书」的原因", async ({ page }) => {
+  await openApp(page);
+  const name = `e2e-http入口-${Date.now()}`;
+  const created = await page.request.post("/api/services/services", {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { name, description: "http 入口，不查证书" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const serviceId = ((await created.json()) as { id: string }).id;
+  createdServiceIds.push(serviceId);
+
+  // 主入口登记成 http：后端按 URL 判定「不查证书」（不适用，不是异常）
+  const endpoint = await page.request.put(
+    `/api/services/services/${serviceId}/primary-endpoint`,
+    {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { url: "http://192.168.31.73:9876/" },
+    },
+  );
+  expect(endpoint.ok()).toBeTruthy();
+
+  await page.goto("/services");
+  await page.getByLabel("搜索服务").fill(name);
+  const row = page.locator(`tr[data-service-id="${serviceId}"]`);
+  await expect(row).toBeVisible();
+
+  // 不适用不是异常：行首没有红色异常标记
+  await expect(row).not.toHaveClass(/row-anomaly/);
+
+  // 证书列写清原因，别只留一个破折号让人猜
+  const certIndex = await columnIndex(page, "证书");
+  await expect(row.locator("td").nth(certIndex)).toContainText("证书检查");
+});

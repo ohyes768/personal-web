@@ -214,6 +214,41 @@ def test_projects_by_service_reads_compose_project(registry: Registry, store) ->
     assert loose.id not in projects
 
 
+def test_legacy_not_https_error_is_normalized_to_never(store, registry: Registry) -> None:
+    """老版本把非 HTTPS 入口记成 error，列表页据此打红条。
+
+    读取时要归一化成 never：存量数据立刻消掉误报，不用等下一轮检查（间隔 12 小时）。
+    """
+    from src.checks.common import CheckOutcome, CheckStore
+    from src.models import CheckStatus
+
+    service = registry.create_service(ServiceCreate(name="DDNS"))
+    endpoint = registry.add_endpoint(
+        service.id,
+        EndpointInput(
+            url="http://192.168.31.73:9876/", label="ddns", tls_check=False
+        ),
+    )
+    CheckStore(store).record(
+        target_type="endpoint",
+        target_id=endpoint.id,
+        check_kind="tls",
+        outcome=CheckOutcome(
+            check_status=CheckStatus.ERROR,
+            current_state="unknown",
+            payload={"state": "unknown"},
+            error_code="not_https",
+            error_message="非 HTTPS 入口不做证书检查",
+        ),
+        interval_seconds=43200,
+    )
+    view = registry.primary_endpoint_views()[service.id]
+    assert view.tls_check is False
+    assert view.tls_check_status == "never"
+    # 原因照旧透出：证书列要写清「为什么不查证书」
+    assert view.tls_check_error == "非 HTTPS 入口不做证书检查"
+
+
 def test_project_from_source_key() -> None:
     from src.docker_reader import project_from_source_key
 

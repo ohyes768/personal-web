@@ -61,6 +61,12 @@
   证书本身的问题一律由 TLS 维度单独报（`invalid` + 原因 + 到期日）——URL 维度只回答「能不能进去」。
   跳过校验后仍连不上才算 `unreachable`。
 - 证书从**登记 URL 的原始 host+port** 检查（不从 probe_url、不从最终跳转站点），同 host 不同端口分别检查。
+- **非 HTTPS 入口不做证书检查，是「不适用」不是「失败」**：这类入口的 TLS 检查记
+  `check_status=never`（`error_code=not_https`），刷新统计里算 skipped 而不是 failed；
+  列表页也不给它打「异常」行标记（红条只留给真失败）。
+  入口显式关掉证书检查（`tls_check=false`）同理：`error_code=tls_check_disabled`。
+  **读取时要归一化存量旧数据**（老版本把非 HTTPS 入口记成 `error`）——归一化放在
+  `registry.tls_check_status()`，否则行首红条要等 12 小时后的下一轮检查才消。
 - `invalid` 要带原因（`self_signed`/`hostname_mismatch`/`expired_chain`/`untrusted_ca`）：
   自签证书没过期 ≠ 坏证书，页面要能区分。验证失败后允许单独取公开叶证书展示到期时间，**状态仍是 invalid**。
 

@@ -256,6 +256,64 @@ def test_all_kind_runs_url_tls_releases(store, registry, monkeypatch) -> None:
     assert "releases" not in str(counts.get("failed"))
 
 
+def test_tls_check_on_http_endpoint_is_skipped_not_failed(store, registry) -> None:
+    """非 HTTPS 入口没有证书可查：记 never，刷新算 skipped，不算 failed。
+
+    记成 error 会让列表页给这类行打「异常」红条——那是误报。
+    """
+    checker, _jobs, _ = build(store, registry, FakeReader([]))
+    service = registry.create_service(ServiceCreate(name="DDNS"))
+    endpoint = registry.add_endpoint(
+        service.id,
+        EndpointInput(
+            url="http://192.168.31.73:9876/", label="ddns", tls_check=False
+        ),
+    )
+    outcome = asyncio.run(checker.run_tls(endpoint.id))
+    assert outcome.check_status.value == "never"
+    assert outcome.error_code == "not_https"
+    counts = asyncio.run(
+        checker.run_kind(RefreshKind.TLS, None, JobContext("j", RefreshKind.TLS, None))
+    )
+    assert counts["failed"] == 0
+    assert counts["skipped"] == 1
+
+
+def test_tls_check_disabled_endpoint_is_never(store, registry) -> None:
+    """入口显式关掉证书检查：同样是不适用（never），不是失败。"""
+    checker, _jobs, _ = build(store, registry, FakeReader([]))
+    service = registry.create_service(ServiceCreate(name="web"))
+    endpoint = registry.add_endpoint(
+        service.id,
+        EndpointInput(url="https://x.duomi77.cn/", tls_check=False),
+    )
+    outcome = asyncio.run(checker.run_tls(endpoint.id))
+    assert outcome.check_status.value == "never"
+    assert outcome.error_code == "tls_check_disabled"
+
+
+def test_real_tls_failure_still_counts_as_failed(store, registry) -> None:
+    """真失败仍算 failed：只把「不适用」挪出失败口径，别把真故障一起放过。"""
+    from src.checks.tls_probe import TlsResult
+    from src.models import TlsState
+
+    checker, _jobs, _ = build(store, registry, FakeReader([]))
+    service = registry.create_service(ServiceCreate(name="web"))
+    registry.add_endpoint(service.id, EndpointInput(url="https://x.duomi77.cn/"))
+    checker._tls_runner = lambda url: TlsResult(
+        state=TlsState.UNKNOWN,
+        host="x.duomi77.cn",
+        port=443,
+        error_code="tls_unreachable",
+        error_message="无法连接: connection refused",
+    )
+    counts = asyncio.run(
+        checker.run_kind(RefreshKind.TLS, None, JobContext("j", RefreshKind.TLS, None))
+    )
+    assert counts["failed"] == 1
+    assert counts["skipped"] == 0
+
+
 def test_cancelled_context_skips_targets(store, registry) -> None:
     checker, _, _ = build(store, registry, FakeReader([]))
     service = registry.create_service(ServiceCreate(name="a"))
