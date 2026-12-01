@@ -53,9 +53,9 @@ test("台账条目：搜索命中、弹窗改名称与用途、移除", async ({
   await page.getByLabel("搜索服务").fill(name);
   await expect(page.getByText("初始用途")).toBeVisible();
 
-  // 编辑走弹窗：名称 + 用途
+  // 编辑走弹窗：名称 + 用途（行内「编辑」按钮的 aria-label 是「编辑「<名称>」」）
   const row = page.locator(`tr[data-service-id="${serviceId}"]`);
-  await row.getByRole("button", { name: /的名称与用途$/ }).click();
+  await row.getByRole("button", { name: `编辑「${name}」` }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("名称").fill(`${name}-改`);
@@ -119,11 +119,11 @@ test("标签可维护：弹窗里勾选已有标签 + 新建一个，保存后�
   await dialog.getByLabel("新标签").press("Enter");
   await expect(dialog.getByText("该标签已勾选")).toBeVisible();
 
-  // 保存 → 列表行立即出现这个标签
+  // 保存 → 列表行立即出现这个标签（行内标签是只读展示，不是按钮）
   await dialog.getByRole("button", { name: "保存" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const row = page.locator("tbody tr", { hasText: name });
-  await expect(row.getByRole("button", { name: "e2e-标签", exact: true })).toBeVisible();
+  await expect(row.getByText("e2e-标签", { exact: true })).toBeVisible();
 
 });
 
@@ -223,7 +223,7 @@ test("主入口在编辑弹窗里登记，列表列只读，证书列出现状�
   await expect(row.getByRole("button", { name: /^改$/ })).toHaveCount(0);
 
   // 登记走编辑弹窗
-  await row.getByRole("button", { name: /的名称与用途$/ }).click();
+  await row.getByRole("button", { name: `编辑「${name}」` }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("主入口 URL").fill("https://web.duomi77.cn:9443/e2e");
   await dialog.getByRole("button", { name: "保存" }).click();
