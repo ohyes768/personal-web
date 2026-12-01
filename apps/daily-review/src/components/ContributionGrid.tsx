@@ -11,7 +11,7 @@
 import { useMemo } from "react";
 import { usageByMachine } from "@/lib/api";
 import { useUsageDays } from "@/lib/hooks";
-import { fmtCost, fmtTokens } from "@/components/UsageRow";
+import { fmtTokens } from "@/components/UsageRow";
 
 const DAYS = 364; // 52 周（近一年），起点对齐当周周一
 const THRESHOLDS = [150_000, 1_000_000, 4_000_000]; // v1 ≤150k，v2 ≤1M，v3 ≤4M，>4M 为 v4
@@ -102,7 +102,6 @@ export function ContributionGrid({
 
   const totals = data?.totals;
   const totalInOut = totals ? totals.input_tokens + totals.output_tokens : 0;
-
   // 月份标签：每个月取其覆盖的第一个周列（同月只标一次）
   const monthLabels = useMemo(() => {
     const seen = new Map<string, number>(); // "YYYY-MM" -> week index
@@ -123,7 +122,7 @@ export function ContributionGrid({
   return (
     <div className="mb-6 max-w-[1000px] mx-auto">
       <div className="text-xs text-gray-400 mb-2 tabular-nums">
-        近一年 · {totals.calls} 次 · {fmtTokens(totalInOut)} tokens
+        近一年 · {fmtTokens(totalInOut)} tokens
       </div>
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col">
@@ -163,9 +162,9 @@ export function ContributionGrid({
                       key={c.date}
                       onClick={() => onSelect(c.date)}
                       aria-label={`${c.date} ${c.calls} 次${rep ? " · 已生成日报" : ""}`}
-                      title={`${c.date} · ${c.calls} 次 · in+out ${fmtTokens(c.inOut)}${
+                      title={`${c.date} · in+out ${fmtTokens(c.inOut)}${
                         both > 0 ? `（win ${fmtTokens(c.win)} / nas ${fmtTokens(c.nas)}）` : ""
-                      } · ${fmtCost(c.cost)}${rep ? " · 已生成日报" : ""}`}
+                      }${rep ? " · 已生成日报" : ""}`}
                       className={`relative w-[15px] h-[15px] rounded-[3px] ${LEVEL_CLASS[lv]} cursor-pointer ${
                         sel ? "ring-2 ring-orange-400 ring-offset-0" : "hover:ring-1 hover:ring-gray-400"
                       }`}
