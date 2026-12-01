@@ -233,7 +233,7 @@ function DiscoveryView() {
           </label>
           <label
             className="small"
-            style={{ display: "inline-flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }}
+            style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
           >
             <input
               type="checkbox"
@@ -242,27 +242,27 @@ function DiscoveryView() {
             />
             显示一次性 / 已退出容器
           </label>
-        </div>
-        <div className="btn-row end">
-          {data?.last_success_at ? (
-            <span className="scan-caption">上次扫描 {formatRelative(data.last_success_at)}</span>
-          ) : null}
-          <button
-            className="btn primary"
-            type="button"
-            disabled={scanning}
-            aria-busy={scanning}
-            onClick={() => void scan()}
-          >
-            {scanning ? (
-              <>
-                <Spinner />
-                扫描中…
-              </>
-            ) : (
-              "扫描容器"
-            )}
-          </button>
+          <div className="scan-group">
+            {data?.last_success_at ? (
+              <span className="scan-caption">上次扫描 {formatRelative(data.last_success_at)}</span>
+            ) : null}
+            <button
+              className="btn primary"
+              type="button"
+              disabled={scanning}
+              aria-busy={scanning}
+              onClick={() => void scan()}
+            >
+              {scanning ? (
+                <>
+                  <Spinner />
+                  扫描中…
+                </>
+              ) : (
+                "扫描容器"
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
