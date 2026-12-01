@@ -514,7 +514,7 @@ def _period_range(report_type: str, period_start: str | None, period_end: str | 
 
 
 def _usage_prompt_lines(start: str, end: str) -> str:
-    """period 内两机 usage 汇总文本；无数据返回空串。"""
+    """period 内两机 usage 汇总文本（机器×工具分类 + 缓存率，与前端用量行同口径）；无数据返回空串。"""
     rows = db.get_conn().execute(
         "SELECT * FROM usage_daily WHERE date >= ? AND date <= ?", (start, end)
     ).fetchall()
@@ -522,17 +522,34 @@ def _usage_prompt_lines(start: str, end: str) -> str:
         return ""
     resp = _usage_summary_response([dict(r) for r in rows], start, end)
     t = resp["totals"]
-    per_machine = "；".join(
-        f"{d['machine']} ${d['cost']}（{d['calls']} 次）" for d in resp["by_day_machine"]
-    )
-    models = "；".join(f"{m['provider']}/{m['model']}" for m in resp["by_model"])
+    total = t["input_tokens"] + t["output_tokens"]
+    total_input = t["input_tokens"] + t["cache_read_tokens"]
+    total_rate = f"{t['cache_read_tokens'] / total_input * 100:.1f}%" if total_input > 0 else "-"
+
+    # 按 机器×工具 分类（与前端用量行一致）：provider=claude-code→claude，codex*/→codex，其余→dsh
+    cats: dict = {}
+    for r in resp["by_model"]:
+        machine = "win" if r["machine"] == "windows" else r["machine"]
+        provider = r["provider"]
+        tool = "claude" if provider == "claude-code" else (
+            "codex" if provider.startswith("codex") else "dsh"
+        )
+        cur = cats.setdefault(f"{machine}-{tool}", {"tokens": 0, "cache_read": 0, "input": 0})
+        cur["tokens"] += r["input_tokens"] + r["output_tokens"]
+        cur["cache_read"] += r["cache_read_tokens"]
+        cur["input"] += r["input_tokens"]
+
+    def _cat_text(c: dict) -> str:
+        denom = c["input"] + c["cache_read"]
+        rate = f"{c['cache_read'] / denom * 100:.1f}%" if denom > 0 else "-"
+        return f"{c['tokens']} tokens · 缓存率 {rate}"
+
+    cat_lines = "；".join(f"{k} {_cat_text(v)}" for k, v in sorted(cats.items()))
     return (
         f"\n## LLM 用量（{start}~{end}，两机合计）\n"
-        f"input {t['input_tokens']}、output {t['output_tokens']}、"
-        f"cache_read {t['cache_read_tokens']}、cache_write {t['cache_write_tokens']}、"
-        f"reasoning {t['reasoning_tokens']} tokens；调用 {t['calls']} 次；成本 ${t['cost']}。"
-        f"分机器：{per_machine}。模型：{models}。"
-        "\n请在报告末尾加一节 \"## LLM 消耗\" 概述上述用量与成本。\n"
+        f"总 {total} tokens · 缓存率 {total_rate}；分类：{cat_lines}。\n"
+        "\n请在报告末尾加一节 \"## LLM 消耗\"，只保留一行，按「总 X tokens · 缓存率 Y%；"
+        "win-dsh A tokens · 缓存率 B%；…」的格式原样输出上述汇总，不要出现调用次数、成本和模型名。\n"
     )
 
 

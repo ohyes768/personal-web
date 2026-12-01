@@ -141,8 +141,11 @@ class TestGenerateWithUsage:
         assert r.status_code == 200
         prompt = calls[0]["json"]["messages"][1]["content"]
         assert "LLM 用量" in prompt
-        assert "deepseek-flash" in prompt
-        assert "$1.5" in prompt
+        # 新口径：分类 token + 缓存率，不含次数/成本/模型名
+        assert "nas-dsh 300 tokens · 缓存率" in prompt
+        assert "deepseek-flash" not in prompt
+        assert "$1.5" not in prompt
+        assert "10 次" not in prompt
 
     def test_prompt_without_usage_data(self, client, monkeypatch):
         calls = []
