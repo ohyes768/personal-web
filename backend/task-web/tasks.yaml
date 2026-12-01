@@ -483,7 +483,7 @@ tasks:
     skills: [a-share-macro-impact-skill]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
-    cron: "0 18 * * mon"
+    cron: "0 20 * * mon"
     timeout: 3600
 
   - id: hermes-bond-macro-impact
@@ -499,7 +499,7 @@ tasks:
     skills: [bond-market-macro-impact-skill]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
-    cron: "5 18 * * mon"
+    cron: "5 20 * * mon"
     timeout: 3600
 
   - id: hermes-waytoagi-tracker
