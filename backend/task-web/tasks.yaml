@@ -925,3 +925,57 @@ tasks:
     network: nginx_nginx-bridge
     cron: "0 23 * * mon,thu"
     timeout: 1800
+
+  # ---- DSH 插件涨星榜（skill: dsh-plugin-rank）----
+  # 每周五 23:30 跑周报：全 23 类目近 7 天涨星，出趋势榜 + 口碑榜，推 RSS dshplugin 频道。
+  # skill 自带 scripts（dsh_rank.py / dsh_push.py），GitHub token 在 scripts/.gh-token。
+  - id: dsh-plugin-weekly
+    name: DSH 插件涨星榜（周报）
+    group: ai
+    description: dsh-plugin-rank skill。每周五出插件生态涨星周报：趋势榜（近7天涨星）+ 口碑榜（总星标），推 RSS dshplugin 频道
+    targets: [rss]
+    engine: docker
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    prompt: |-
+      使用 dsh-plugin-rank skill 生成今天的 DSH 插件涨星周报并推送到 RSS。
+
+      ## 工作流程
+
+      1. 读 skill 说明（`~/.hermes/skills/dsh-plugin-rank/SKILL.md`），了解榜单参数和输出格式
+      2. 生成榜单（全 23 类目，每类取前 20 个候选，同时出趋势榜和口碑榜）：
+         ```bash
+         python3 /hermes-home/skills/dsh-plugin-rank/scripts/dsh_rank.py --cats all --per-cat 20 --both --limit 12 --jobs 10 > /tmp/dsh-weekly.md
+         ```
+         通常 35-60 秒。若超过 300 秒未完成，说明 GitHub 端抖动，重跑一次即可。
+      3. 推送 RSS：
+         ```bash
+         python3 /hermes-home/skills/dsh-plugin-rank/scripts/dsh_push.py
+         ```
+         脚本自动抓取、整理成手机友好的列表、推到 dshplugin 频道。
+         幂等：dedupe-key 按日期，同一天重跑返回 duplicate 不会重复发。
+         看输出里的 `status`：published 成功（附 detail_url）、duplicate 今天已推、failed 需查原因。
+
+      ## 你的 final response
+
+      必须包含三部分，总长 1500 字以内：
+
+      **一、榜单摘要**：趋势榜前 5 + 口碑榜前 5，每条一行「名称 · 涨星 · 一句话说明」。
+      说明要完整，不要用省略号截断——用户明确要求过完整信息。
+
+      **二、观察**：2-3 句话说清本次数据里值得注意的变化。重点找「星标不多但在冒头」的项目
+      （标准：7 天涨星占自身总星标 30% 以上）。只基于本次数据说话，不要编造、不要回忆历史。
+
+      **三、推送结果**：一行，说明 RSS 是否推送成功及链接。
+
+      ## 硬规则
+
+      - 不要调用交互式工具（定时场景无用户在场）
+      - 不要编造数据：涨星数、总星标、插件名都必须来自脚本输出
+      - 🔐 标记表示权限敏感（能读密钥又能联网等），**不是停止更新**；提到时要说清原因
+      - 工具调用预算 ≤ 10 次
+    skills: [dsh-plugin-rank]
+    env_file: /hermes-home/gw-8642.env
+    network: nginx_nginx-bridge
+    cron: "30 23 * * fri"
+    timeout: 1200
