@@ -10,10 +10,13 @@ import { formatTime } from '@/lib/hooks';
 type DetailStatus = 'loading' | 'ready' | 'notfound' | 'error';
 
 function PostDetailClient() {
-  // 静态导出：id 优先取 query（?id=xxx，nginx 把 /view/xxx 重写到这），兼容原路由参数
+  // 静态导出：nginx 内部 rewrite 不会改浏览器地址栏，/rss/view/<id> 时 query 里没有 id，
+  // 需从 pathname 兜底解析；原 ?id=xxx 与旧路由参数也兼容
   const qp = useSearchParams();
-  
-  const id = qp.get("id") || "";
+
+  const id = qp.get("id") || (typeof window !== "undefined"
+    ? (window.location.pathname.match(/\/view\/([^/?#]+)/)?.[1] ?? "")
+    : "");
   const [post, setPost] = useState<PostInfo | null>(null);
   const [status, setStatus] = useState<DetailStatus>('loading');
 
