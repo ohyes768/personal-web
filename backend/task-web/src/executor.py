@@ -139,6 +139,26 @@ def _task_volumes(task: dict) -> dict[str, dict[str, str]]:
     return result
 
 
+def _container_name(run_id: str) -> str:
+    """一次性容器的可读名：`task-web-<任务id>-<yyyymmdd-HHMMSS>-<随机6位>`。
+
+    run_id 由 new_run_id 生成，天然含任务 id、启动时刻与唯一后缀，直接复用，
+    服务发现 / docker ps 一眼看出是哪个任务在跑（不再出现 confident_goldwasser
+    这类随机名）。Docker 容器名上限 63 字符，超长时压缩任务 id 段，
+    启动时刻与唯一后缀保持完整。
+    """
+    prefix = "task-web-"
+    name = f"{prefix}{run_id}"
+    if len(name) <= 63:
+        return name
+    parts = run_id.rsplit("-", 3)
+    if len(parts) != 4:
+        return name[:63]
+    head, ymd, hms, suffix = parts
+    keep = 63 - len(prefix) - len(ymd) - len(hms) - len(suffix) - 3
+    return f"{prefix}{head[:max(keep, 0)]}-{ymd}-{hms}-{suffix}"
+
+
 def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
     """docker 引擎：一次性容器执行（方案 B）。状态语义与 shell 引擎一致。
     超时用看门狗线程杀容器（logs 流会阻塞到容器退出，无法用 wait(timeout) 实现）。"""
@@ -159,6 +179,7 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
             image,
             task["command"],
             detach=True,
+            name=_container_name(run_id),
             environment=_task_env(task),
             working_dir=workdir,
             volumes=_task_volumes(task),
