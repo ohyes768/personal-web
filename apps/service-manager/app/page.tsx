@@ -392,9 +392,7 @@ function ServiceList() {
 
       {summary ? (
         <div className="status-line" role="status">
-          <span className="item neutral">
-            台账 <b>{summary.services}</b> 项
-          </span>
+          {/* 「台账 N 项」不重复：总数 KPI 卡已有，status-line 只给 KPI 表达不了的语义 */}
           {/* 需关注项独立于 Docker 可用性：证书检查结果是台账数据，断连时照样可见 */}
           <span
             className={`item${needsAttention > 0 ? " alert" : " ok"}`}
