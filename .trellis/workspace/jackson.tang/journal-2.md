@@ -1390,3 +1390,26 @@ index-trends 改注册表驱动多指数，新增创业板50（399673）：无�
 ### Next Steps
 
 - 创业板50 进 Hermes 周报投递另开任务（不在本任务范围）
+
+
+## Session 85: 滨江二手房全览
+<!-- trellis-session: v=2 fp=6090ff8052800643 -->
+
+**Date**: 2026-12-03
+**Task**: 滨江二手房全览
+**Package**: backend/douyin-processor
+**Branch**: `feature/housing-second-hand-overview`
+
+### Summary
+
+按西兴、长河、浦沿新增同月成交参考与逐小区环比、签约套数、月租售比。前端 207 项通过；后端全量 1377 项通过、一项租赁刷新进度等待超时，隔离复测 27 项全过。无部署。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cd5f5299` | feat(housing-map): add Binjiang second-hand overview |
+
+### Status
+
+[OK] **Completed**
