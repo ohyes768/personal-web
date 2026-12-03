@@ -16,7 +16,7 @@ from src.services.rental_reference.providers import active_sources, same_source
 from src.services.rental_reference.statistics import group_stats, is_stale, select_valid
 from src.services.rental_reference.storage import load_current
 
-STREETS = ('西兴', '长河', '浦沿')
+STREETS = ('西兴', '长河', '浦沿', '滨盛')
 _STREET_IN_ADDRESS = re.compile(r'(西兴|长河|浦沿)街道')
 _MONTH_KEY = re.compile(r'[0-9]{4}-[0-9]{2}')
 
@@ -28,15 +28,12 @@ def _street(community, records):
     if address_evidence:
         return next(iter(address_evidence)) if len(address_evidence) == 1 else None
     evidence = set()
-    for record in records:
-        if (record.get('district') or '').removesuffix('区') == '滨江':
-            evidence.update(_STREET_IN_ADDRESS.findall(record.get('address') or ''))
-    if evidence:
-        return next(iter(evidence)) if len(evidence) == 1 else None
     for record in (community, *records):
         label = (record.get('subdistrict') or '').strip().removesuffix('街道')
         if label in STREETS:
             evidence.add(label)
+    # TMSF's 滨盛 area label is a portal grouping, not an administrative street;
+    # treat it as a first-class group so riverside communities stop showing 待确认.
     return next(iter(evidence)) if len(evidence) == 1 else None
 
 

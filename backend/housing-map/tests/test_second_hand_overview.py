@@ -82,12 +82,16 @@ def test_street_cards_use_one_month_and_count_each_master_once(overview):
         {'name': '西兴', 'avg_price': 30_000, 'community_count': 2},
         {'name': '长河', 'avg_price': None, 'community_count': 0},
         {'name': '浦沿', 'avg_price': None, 'community_count': 0},
+        {'name': '滨盛', 'avg_price': 20_000, 'community_count': 1},
     ]
     rows = {r['community_id']: r for r in data['rows']}
     assert set(rows) == {'a', 'b', 'c', 'd', 'h'}
     assert rows['a']['deal_avg_price'] == 40_000
     assert rows['a']['mom_percent'] == pytest.approx(100 / 3)
-    assert rows['d']['street'] is None and rows['d']['deal_month'] == '2026-12'
+    # b's directory address carries an explicit street, so it joins 西兴 not 滨盛.
+    assert rows['b']['street'] == '西兴'
+    # d has no street evidence in its address; the TMSF 滨盛 area label groups it.
+    assert rows['d']['street'] == '滨盛' and rows['d']['deal_month'] == '2026-12'
     assert rows['h']['deal_avg_price'] is None
 
 
@@ -181,5 +185,5 @@ def test_rental_ratio_reuses_only_matching_fresh_qualified_samples(overview):
 def test_empty_directory_keeps_three_empty_cards(overview):
     _, query, _ = overview
     assert query() == {'month': None, 'rows': [], 'streets': [
-        {'name': street, 'avg_price': None, 'community_count': 0} for street in ('西兴', '长河', '浦沿')
+        {'name': street, 'avg_price': None, 'community_count': 0} for street in ('西兴', '长河', '浦沿', '滨盛')
     ]}
