@@ -11,7 +11,7 @@ const AppTabs = require('../src/components/AppTabs.tsx').default;
 test('review and maintenance sit beside the map view as top-level tabs', () => {
   const html = renderToStaticMarkup(React.createElement(AppTabs, { active: 'map', onChange() {} }));
   assert.equal((html.match(/class="tab-btn/g) || []).length, 6);
-  for (const label of ['地图查看', '数据看板', '市场行情', '法拍数据', '小区收录审核', '小区数据维护']) {
+  for (const label of ['地图查看', '数据看板', '滨江二手房全览', '法拍数据', '小区收录审核', '小区数据维护']) {
     assert.match(html, new RegExp(`>${label}</button>`));
   }
   // 原来的"小区数据管理"总页签已被两个独立页签取代。

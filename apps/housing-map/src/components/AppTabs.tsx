@@ -6,7 +6,7 @@ export type AppTab = 'map' | 'dashboard' | 'market' | 'auction' | 'review' | 'ma
 const tabs: { key: AppTab; label: string }[] = [
   { key: 'map', label: '地图查看' },
   { key: 'dashboard', label: '数据看板' },
-  { key: 'market', label: '市场行情' },
+  { key: 'market', label: '滨江二手房全览' },
   { key: 'auction', label: '法拍数据' },
   { key: 'review', label: '小区收录审核' },
   { key: 'maintenance', label: '小区数据维护' },

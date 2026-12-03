@@ -16,6 +16,7 @@ Module._resolveFilename = function (request, ...args) {
   if (request.startsWith('@/')) request = path.join(__dirname, '..', 'src', request.slice(2));
   return originalResolve.call(this, request, ...args);
 };
+require.extensions['.css'] = module => { module.exports = { default: {} }; };
 const { DashboardPage } = require('../src/app/page.tsx');
 
 function makeCommunity(id, overrides = {}) {
