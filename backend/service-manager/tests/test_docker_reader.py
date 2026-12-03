@@ -52,6 +52,51 @@ def test_oneoff_flag_detected() -> None:
     assert oneoff is True
 
 
+def test_taskweb_oneoff_keyed_by_id_not_by_inherited_compose_labels() -> None:
+    """task-web 一次性容器继承镜像里的 compose 标签，不能冒用常驻服务身份。
+
+    否则它会和 `stock-info-image` 抢同一个 source_key，消失后还因为
+    project 非空被永久保留成 missing 候选。
+    """
+    key, oneoff = compute_source_key(
+        labels={
+            "com.docker.compose.project": "personal-web",
+            "com.docker.compose.service": "stock-info-image",
+            "com.docker.compose.container-number": "1",
+            "com.personal-web.task-web.oneoff": "1",
+        },
+        container_id="0123456789ab" + "f" * 52,
+    )
+    assert key == "nas:container:0123456789ab"
+    assert oneoff is True
+
+
+def test_without_taskweb_label_compose_identity_is_kept() -> None:
+    key, oneoff = compute_source_key(
+        labels={
+            "com.docker.compose.project": "personal-web",
+            "com.docker.compose.service": "stock-info-image",
+        },
+        container_id="a" * 64,
+    )
+    assert key == "nas:compose:personal-web:stock-info-image:1"
+    assert oneoff is False
+
+
+def test_project_container_marks_taskweb_oneoff() -> None:
+    projected = project_container(
+        container_payload(
+            service="stock-info-image",
+            container_id="c" * 64,
+            name="task-web-demo-20261203-090000-abc123",
+            image="stock-info:latest",
+            extra_labels={"com.personal-web.task-web.oneoff": "1"},
+        )
+    )
+    assert projected["oneoff"] is True
+    assert projected["source_key"] == "nas:container:" + "c" * 12
+
+
 def test_rebuild_keeps_same_source_key() -> None:
     labels = {
         "com.docker.compose.project": "p",

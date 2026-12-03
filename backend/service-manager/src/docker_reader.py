@@ -26,6 +26,15 @@ _SERVICE_LABEL = "com.docker.compose.service"
 _WORKDIR_LABEL = "com.docker.compose.project.working_dir"
 _CONFIGFILES_LABEL = "com.docker.compose.project.config_files"
 _CONTAINER_NUMBER_LABEL = "com.docker.compose.container-number"
+# task-web 按次拉起的一次性容器自带的身份标签（见 backend/task-web/src/executor.py）。
+# 与 com.docker.compose.oneoff 的区别：那个是 `compose run` 打的，这个是调度器打的；
+# 两者都表示「跑完就删」，不参与台账。
+_TASKWEB_ONEOFF_LABEL = "com.personal-web.task-web.oneoff"
+_FLAG_VALUES = {"1", "true", "yes", "on"}
+
+
+def _flag(value: str | None) -> bool:
+    return (value or "").strip().lower() in _FLAG_VALUES
 
 
 class DockerUnavailable(RuntimeError):
@@ -106,21 +115,26 @@ def compute_source_key(
     labels: dict[str, str],
     container_id: str,
 ) -> tuple[str, bool]:
-    """稳定身份（design §3）。
+    """稳定身份（design §3 + 临时容器口径）。
 
     Compose 常驻容器：nas:compose:{project}:{service}:{number}
     oneoff（`com.docker.compose.oneoff=true`）不自动并入常驻组件。
+    task-web 调度的一次性容器（`com.personal-web.task-web.oneoff`）按容器 id 记账：
+    这类容器的 compose 标签是从镜像继承来的构建来源，若沿用
+    `nas:compose:{project}:{service}:{number}` 会冒用常驻组件的身份。
     缺标签容器：nas:container:{id}——重建后需人工重新关联。
     返回 (source_key, oneoff)。
     """
-    oneoff = (labels.get(_ONEOFF_LABEL) or "").strip().lower() == "true"
+    short_id = container_id[:12] if container_id else "unknown"
+    if _flag(labels.get(_TASKWEB_ONEOFF_LABEL)):
+        return f"nas:container:{short_id}", True
+    oneoff = _flag(labels.get(_ONEOFF_LABEL))
     project = _nested_label(labels, _PROJECT_LABEL)
     service = _nested_label(labels, _SERVICE_LABEL)
     number = _nested_label(labels, _CONTAINER_NUMBER_LABEL) or "1"
     if project and service:
         key = f"nas:compose:{project}:{service}:{number}"
         return key, oneoff
-    short_id = container_id[:12] if container_id else "unknown"
     return f"nas:container:{short_id}", oneoff
 
 

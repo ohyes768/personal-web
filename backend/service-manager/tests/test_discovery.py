@@ -299,6 +299,41 @@ def test_loose_missing_rows_are_deleted(store, registry) -> None:
     assert "nas:container:" + "c" * 12 not in components
 
 
+def test_taskweb_oneoff_missing_rows_are_deleted(store, registry) -> None:
+    """task-web 拉起的临时容器：跑完消失后不留 missing 幽灵行。
+
+    这类容器继承了镜像里的 compose project/service 标签，若按普通 compose 组件
+    保留，发现页会一直挂着「部署路径未知」的陌生行。
+    """
+    reader = FakeReader(
+        [
+            container_payload(service="a", container_id="a" * 64),
+            container_payload(
+                service="stock-info-image",
+                container_id="c" * 64,
+                name="task-web-demo-20261203-090000-abc123",
+                image="stock-info:latest",
+                working_dir=None,
+                config_files=None,
+                extra_labels={"com.personal-web.task-web.oneoff": "1"},
+            ),
+        ]
+    )
+    service = DiscoveryService(store, registry, reader)
+    service.run_scan()
+    key = "nas:container:" + "c" * 12
+    assert service.components()[key]["state"] == "running"
+    # 一次性容器不进默认候选（include_ephemeral 才看得到）
+    assert [row.service_name for row in service.candidates()] == ["a"]
+    assert len(service.candidates(include_ephemeral=True)) == 2
+
+    # 容器跑完即删：观测行随之删除，常驻组件的 missing 语义不受影响
+    reader.payloads = [container_payload(service="a", container_id="a" * 64)]
+    service.run_scan()
+    assert key not in service.components()
+    assert service.components()["nas:compose:personal-web:a:1"]["state"] == "running"
+
+
 def test_loose_running_container_hidden_within_grace(store, registry) -> None:
     """游离运行容器在首见宽限期内不作为候选展示，宽限期过后出现。"""
     from datetime import datetime, timedelta, timezone

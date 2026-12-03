@@ -26,6 +26,11 @@
 - Compose 容器：`nas:compose:{project}:{service}:{container-number}`，重建（换 container id）后关联不变。
 - 缺 compose 标签：`nas:container:{id 前 12 位}`，重建后需人工重新关联。**不要试图猜名字合并**。
 - `com.docker.compose.oneoff=true` 的容器不进候选、不可导入。
+- `com.personal-web.task-web.oneoff`（task-web 调度器给一次性容器打的标，见
+  `backend/task-web/src/executor.py`）= 临时容器：按 `nas:container:{id}` 记账
+  （镜像自带的 compose project/service 只是构建来源，**不能**让它冒用常驻服务身份），
+  同样不进候选、不可入账，并且**消失后直接删观测行**——否则每跑一次任务就在发现页
+  留一条「部署路径未知」的陌生 missing 行。
 - `source_key` 在 `service_components` 上 UNIQUE：一个组件只能属于一个业务服务。
 
 ### 2.3 状态维度不许合并

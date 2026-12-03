@@ -176,7 +176,9 @@ class DiscoveryService:
                 )
             # 本轮成功扫描中未出现的组件：
             # - compose 项目 / 已绑定 / 已忽略 → 保留台账，标 missing（design §3）
-            # - 游离且无归属的一次性容器 → 直接删除，避免 missing 候选永久堆积
+            # - 一次性容器（oneoff=1）→ 直接删除：它跑完就被调度器删掉，留着只会
+            #   变成永远清不掉的 missing 候选（task-web 每次运行都会命中一次）
+            # - 游离且无归属的非一次性容器 → 也直接删除，避免 missing 候选永久堆积
             placeholders = ",".join("?" for _ in seen) or "''"
             keep_keys = bound_keys | ignored_keys
             keep_placeholders = ",".join("?" for _ in keep_keys) or "''"
@@ -188,7 +190,8 @@ class DiscoveryService:
             )
             conn.execute(
                 f"DELETE FROM docker_components WHERE source_key NOT IN ({placeholders}) "
-                f"AND project IS NULL AND source_key NOT IN ({keep_placeholders})",
+                f"AND (project IS NULL OR oneoff = 1) "
+                f"AND source_key NOT IN ({keep_placeholders})",
                 [*seen, *keep_keys],
             )
             Store._set_state(conn, "docker_scan_generation", str(result.scan_id))
