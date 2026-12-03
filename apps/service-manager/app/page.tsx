@@ -145,6 +145,12 @@ function ServiceList() {
     [tabItems],
   );
 
+  // 首屏状态摘要：打开页面的第一问是「有东西要管吗」，一行回答（task-web 同款）
+  const needsAttention = useMemo(
+    () => items.filter((item) => item.primary_endpoint?.tls_check_status === "error").length,
+    [items],
+  );
+
   // 证书重查在跑的服务（按钮转圈防连点）
   const [tlsChecking, setTlsChecking] = useState<Set<string>>(() => new Set());
   async function recheckTls(item: ServiceListItem) {
@@ -381,6 +387,42 @@ function ServiceList() {
             </div>
             <div className="lbl">未入账 →</div>
           </Link>
+        </div>
+      ) : null}
+
+      {summary ? (
+        <div className="status-line" role="status">
+          <span className="item neutral">
+            台账 <b>{summary.services}</b> 项
+          </span>
+          {/* 需关注项独立于 Docker 可用性：证书检查结果是台账数据，断连时照样可见 */}
+          <span
+            className={`item${needsAttention > 0 ? " alert" : " ok"}`}
+            title={
+              needsAttention > 0
+                ? "主入口证书检查失败的服务数：点开该行看人话原因，或点「重查」重试"
+                : "所有已检查的主入口证书都正常"
+            }
+          >
+            <i
+              className="dot"
+              style={{ background: needsAttention > 0 ? "#dc2626" : "#16a34a" }}
+            />
+            需关注 <b>{needsAttention}</b>
+          </span>
+          {summary.docker_available ? null : (
+            <span
+              className="item neutral"
+              title="本机连不上 Docker：容器数与资源是上次成功扫描的缓存，点「扫描容器」重试"
+            >
+              容器为缓存（Docker 未连通）
+            </span>
+          )}
+          {summary.unregistered_components - summary.ignored_components > 0 ? (
+            <span className="item neutral">
+              未入账 <b>{summary.unregistered_components - summary.ignored_components}</b> 待导入 →
+            </span>
+          ) : null}
         </div>
       ) : null}
 

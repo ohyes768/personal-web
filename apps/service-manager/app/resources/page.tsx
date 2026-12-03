@@ -85,6 +85,25 @@ function ResourcesView() {
           {!ports.docker_available ? (
             <DockerNotice error={ports.docker_error} />
           ) : null}
+          <div className="status-line" role="status">
+            <span className="item neutral">
+              端口记录 <b>{ports.items.length}</b>
+            </span>
+            <span
+              className={`item${ports.overlaps.length > 0 ? " alert" : " ok"}`}
+              title={
+                ports.overlaps.length > 0
+                  ? "检测到可能绑到同一主机的重叠端口：见下方提示，需人工核查"
+                  : "没有检测到同主机的重叠端口"
+              }
+            >
+              <i
+                className="dot"
+                style={{ background: ports.overlaps.length > 0 ? "#dc2626" : "#16a34a" }}
+              />
+              重叠 <b>{ports.overlaps.length}</b>
+            </span>
+          </div>
           <div className="notice info">
             <span>{ports.scope_note}</span>
           </div>

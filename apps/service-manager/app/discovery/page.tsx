@@ -216,6 +216,31 @@ function DiscoveryView() {
       <h1>容器</h1>
       <p className="lead">扫描到的容器与台账的对应关系。</p>
 
+      {data?.counts ? (
+        <div className="status-line" role="status">
+          <span className="item neutral">
+            容器 <b>{data.counts.total}</b>
+          </span>
+          <span className="item neutral">
+            已入账 <b>{data.counts.bound}</b>
+          </span>
+          <span
+            className={`item${data.counts.unbound - data.counts.ignored > 0 ? " alert" : " ok"}`}
+            title={
+              data.counts.unbound - data.counts.ignored > 0
+                ? "扫描到但还没关联到台账的容器数：勾选后点「导入」入账"
+                : "没有待入账的容器"
+            }
+          >
+            <i
+              className="dot"
+              style={{ background: data.counts.unbound - data.counts.ignored > 0 ? "#dc2626" : "#16a34a" }}
+            />
+            待导入 <b>{data.counts.unbound - data.counts.ignored}</b>
+          </span>
+        </div>
+      ) : null}
+
       {data && !data.docker_available ? <DockerNotice error={data.docker_error} /> : null}
 
       <div className="card tight">
