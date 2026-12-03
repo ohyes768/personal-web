@@ -150,7 +150,10 @@ def _build_slots(t: dict, runs: list[dict], d: date_cls, today: date_cls,
             if enabled:
                 slots.append({"at": f_str, "kind": "planned"})
         else:
-            slots.append({"at": f_str, "kind": "pending"})
+            # 停用任务永远不会触发，不进「待漏执行判定」叙事（与 scheduler._detect_missed
+            # 跳过停用任务一致）；已有 run 的时刻走上面的 run 槽，不受影响
+            if enabled:
+                slots.append({"at": f_str, "kind": "pending"})
     # cron 改过导致不落在枚举点上的历史触发，补进槽列表（同刻去重）
     existing = {s["at"] for s in slots}
     for r in past_runs:

@@ -1,9 +1,14 @@
 """排期日历测试：月度聚合口径 + 单日计划/实际槽来源规则（design.md §7）。"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from src import db
+
+
+def _future_date(days: int = 30) -> str:
+    """动态未来日期：测试不得硬编码「未来」，否则随真实日期推进而腐化。"""
+    return (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
 
 
 def _mk_run(task_id, *, scheduled_at=None, started_at=None, finished_at=None,
@@ -114,35 +119,38 @@ def test_day_past_uses_runs(client):
 
 def test_day_future_uses_cron(client):
     """未来日期：以 cron 推算为准；未启用任务保留行但无计划槽。"""
+    fut = _future_date()
     r = client.put("/api/tasks/demo-success/schedule", json={"enabled": True})
     assert r.status_code == 200
 
-    r = client.get("/api/schedule/day", params={"date": "2026-12-01"})
+    r = client.get("/api/schedule/day", params={"date": fut})
     tasks = {t["id"]: t for t in r.json()["tasks"]}
     s = tasks["demo-success"]
     assert s["enabled"] is True
     assert [(x["at"], x["kind"]) for x in s["slots"]] == [
-        ("2026-12-01T09:00:00", "planned")]
+        (f"{fut}T09:00:00", "planned")]
     f = tasks["demo-failure"]
     assert f["enabled"] is False
     assert f["slots"] == []
 
 
 def test_day_future_multiple_fires(client):
+    fut = _future_date()
     client.put("/api/tasks/demo-success/schedule",
                json={"enabled": True, "cron": "0 9,22 * * *"})
-    r = client.get("/api/schedule/day", params={"date": "2026-12-01"})
+    r = client.get("/api/schedule/day", params={"date": fut})
     s = next(t for t in r.json()["tasks"] if t["id"] == "demo-success")
     assert [(x["at"], x["kind"]) for x in s["slots"]] == [
-        ("2026-12-01T09:00:00", "planned"),
-        ("2026-12-01T22:00:00", "planned"),
+        (f"{fut}T09:00:00", "planned"),
+        (f"{fut}T22:00:00", "planned"),
     ]
 
 
 def test_day_invalid_cron_marked(client):
     """绕过 API 校验直接写库，模拟历史遗留非法 cron：无未来槽并标记。"""
+    fut = _future_date()
     db.update_schedule("demo-success", cron="bad-cron", enabled=True)
-    r = client.get("/api/schedule/day", params={"date": "2026-12-01"})
+    r = client.get("/api/schedule/day", params={"date": fut})
     s = next(t for t in r.json()["tasks"] if t["id"] == "demo-success")
     assert s["cron_valid"] is False
     assert s["slots"] == []
@@ -174,6 +182,13 @@ def test_day_today_pending_before_miss_detection(client):
     s = _day_tasks("2026-11-07", now=datetime(2026, 11, 7, 21, 0, 30))["demo-success"]
     assert [(x["at"], x["kind"]) for x in s["slots"]] == [
         ("2026-11-07T21:00:00", "pending")]
+
+
+def test_day_today_disabled_no_pending_slots(client):
+    """停用任务：已过触发点不出现 pending 槽（永不会触发，不进漏执行叙事）。"""
+    db.update_schedule("demo-success", cron="0 9,21 * * *", enabled=False)
+    s = _day_tasks("2026-11-07", now=datetime(2026, 11, 7, 21, 0, 30))["demo-success"]
+    assert s["slots"] == []
 
 
 def test_day_manual_runs_separate(client):
@@ -250,10 +265,11 @@ def test_miss_detection_stops_at_now(client):
 
 def test_day_future_ignores_legacy_missed_rows(client):
     """回归：修复前误补记到未来时刻的漏执行行，不得出现在未来日视图。"""
+    fut = _future_date()
     db.update_schedule("demo-success", cron="0 9 * * *", enabled=True)
     _mk_run("demo-success", status="interrupted",
-            missed_schedule_at="2026-12-01T09:00:00+08:00",
+            missed_schedule_at=f"{fut}T09:00:00+08:00",
             finished_at="2026-11-07T21:14:00")
-    s = _day_tasks("2026-12-01")["demo-success"]
+    s = _day_tasks(fut)["demo-success"]
     assert [(x["at"], x["kind"]) for x in s["slots"]] == [
-        ("2026-12-01T09:00:00", "planned")]
+        (f"{fut}T09:00:00", "planned")]

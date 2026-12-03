@@ -36,7 +36,7 @@ interface Props {
 
 /**
  * 月历总览：每格 = 当日状态计数（绿=成功、红=失败/超时/中断、紫=漏执行）。
- * 底色优先级：异常红 > 漏执行紫 > 全成功绿；未来灰。底色语义与 prd.md 一致。
+ * 底色优先级：异常红 > 漏执行紫 > 全成功绿；未来灰。
  */
 export default function MonthCalendar({
   viewYear, viewMonth, selectedDate, days, todayStr, onSelectDate, onShiftMonth,
@@ -85,9 +85,6 @@ export default function MonthCalendar({
           );
         })}
       </div>
-      <p className="muted" style={{ marginTop: 8, marginBottom: 0 }}>
-        绿=全部成功 红=有失败 紫=有漏执行 灰=未来计划
-      </p>
     </div>
   );
 }

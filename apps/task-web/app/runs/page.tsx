@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { apiGet, Run, statusColor, statusLabel } from "@/lib/api";
+import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -19,6 +19,14 @@ function RunDetailClient({ runId }: { runId: string }) {
   const [stdout, setStdout] = useState("");
   const [stderr, setStderr] = useState("");
   const [error, setError] = useState("");
+  const [taskNames, setTaskNames] = useState<Record<string, string>>({});
+
+  // 任务身份统一「名 + id」双层：列表与详情同一套写法（上一轮 P2-2）
+  useEffect(() => {
+    apiGet<{ tasks: { id: string; name: string }[] }>("/tasks")
+      .then((d) => setTaskNames(Object.fromEntries(d.tasks.map((t) => [t.id, t.name]))))
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -48,7 +56,23 @@ function RunDetailClient({ runId }: { runId: string }) {
     return () => clearInterval(t);
   }, [isRunning, load]);
 
-  if (error) return <p className="error-text">{error}</p>;
+  if (error) {
+    // 404 深链（书签/IM 分享的旧 runId）不能是死胡同：给出口 + 人话（上一轮 P0）
+    // 与 api.ts 的 NOT_FOUND_MSG 精确比对，不再正则匹配文案（改一处文案不会断）
+    const notFound = error === NOT_FOUND_MSG;
+    return (
+      <div>
+        <p className="muted" style={{ marginBottom: 12 }}>
+          <Link href="/runs">← 返回运行记录列表</Link>
+        </p>
+        {notFound ? (
+          <p className="error-text">该运行记录不存在或已被清理。</p>
+        ) : (
+          <p className="error-text">{error}</p>
+        )}
+      </div>
+    );
+  }
   if (!run) return <p className="muted">加载中…</p>;
 
   return (
@@ -59,7 +83,13 @@ function RunDetailClient({ runId }: { runId: string }) {
       <table style={{ marginBottom: 16 }}>
         <tbody>
           <tr><th>run_id</th><td className="mono">{run.run_id}</td></tr>
-          <tr><th>任务</th><td className="mono">{run.task_id}</td></tr>
+          <tr>
+            <th>任务</th>
+            <td>
+              <strong>{taskNames[run.task_id] ? taskDisplayName(taskNames[run.task_id]) : run.task_id}</strong>
+              <div className="mono muted truncate" title={run.task_id}>{run.task_id}</div>
+            </td>
+          </tr>
           <tr>
             <th>状态</th>
             <td>
@@ -67,13 +97,19 @@ function RunDetailClient({ runId }: { runId: string }) {
                 {statusLabel(run.status)}
               </span>
               {run.missed_schedule_at && (
-                <span className="muted"> （漏执行：{run.missed_schedule_at}）</span>
+                <span className="muted" title={run.missed_schedule_at}>（漏执行补记：{fmtTime(run.missed_schedule_at)}）</span>
               )}
             </td>
           </tr>
           <tr><th>触发</th><td>{run.trigger === "manual" ? "手动" : "定时"}</td></tr>
-          <tr><th>计划 / 开始 / 结束</th>
-            <td className="muted">{run.scheduled_at || "-"} / {run.started_at || "-"} / {run.finished_at || "-"}</td></tr>
+          <tr>
+            <th>计划 / 开始 / 结束</th>
+            <td className="muted">
+              <span title={run.scheduled_at || undefined}>{fmtTime(run.scheduled_at)}</span> /{" "}
+              <span title={run.started_at || undefined}>{fmtTime(run.started_at)}</span> /{" "}
+              <span title={run.finished_at || undefined}>{fmtTime(run.finished_at)}</span>
+            </td>
+          </tr>
           <tr><th>耗时 / 退出码</th>
             <td>
               {run.duration_ms != null ? `${(run.duration_ms / 1000).toFixed(1)}s` : "-"} /{" "}
@@ -83,7 +119,9 @@ function RunDetailClient({ runId }: { runId: string }) {
         </tbody>
       </table>
 
-      <h3>stdout {isRunning && <span className="muted">（运行中，3s 自动刷新）</span>}</h3>
+      <h3>stdout {isRunning
+        ? <span className="muted">（运行中，3s 自动刷新）</span>
+        : <span className="muted">（该运行已结束，页面不再刷新）</span>}</h3>
       <pre className="log-box">{stdout || "（无输出）"}</pre>
 
       <h3>stderr</h3>
@@ -106,14 +144,13 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
       const params = new URLSearchParams();
       if (taskId) params.set("task_id", taskId);
       if (status) params.set("status", status);
+      // 日期过滤走后端 from/to（上一轮 P2：前端 startsWith 兜底在数据超 100 条时会静默漏结果）
+      if (date) {
+        params.set("from", `${date}T00:00:00`);
+        params.set("to", `${date}T23:59:59`);
+      }
       const data = await apiGet<{ runs: Run[] }>(`/runs?${params}`);
-      // 计划时间倒序 + 可选按日期前缀过滤（后端不支持日期参数时兜底）
-      const filtered = date
-        ? data.runs.filter((r) => (r.scheduled_at || r.started_at || "").startsWith(date))
-        : data.runs;
-      filtered.sort((a, b) =>
-        (b.scheduled_at || b.started_at || "").localeCompare(a.scheduled_at || a.started_at || ""));
-      setRuns(filtered);
+      setRuns(data.runs);
       setError("");
     } catch (e) {
       setError(String(e));
@@ -138,8 +175,9 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
       <div className="filters">
         <select value={taskId} onChange={(e) => setTaskId(e.target.value)} title="选择任务">
           <option value="">全部任务</option>
+          {/* 名 + id：同名任务靠 id 消歧义，与任务表/时间轴「名+id」口径一致（第 5 轮 P3） */}
           {tasks.map((t) => (
-            <option key={t.id} value={t.id}>{taskDisplayName(t.name)}</option>
+            <option key={t.id} value={t.id}>{taskDisplayName(t.name)}（{t.id}）</option>
           ))}
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -152,6 +190,8 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
         <span className="muted">共 {runs.length} 条</span>
       </div>
       {error && <p className="error-text">{error}</p>}
+      {/* 9 列表窄屏兜底：外层横向滚动容器（时间列 nowrap 后容器不再兜底会撑破布局） */}
+      <div className="table-wrap">
       <table>
         <thead>
           <tr>
@@ -163,16 +203,26 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
           {runs.map((r) => (
             <tr key={r.run_id}>
               <td><Link href={`/runs?runId=${encodeURIComponent(r.run_id)}`} className="mono">{r.run_id}</Link></td>
-              <td className="mono">{r.task_id}</td>
+              <td>
+                <strong>{tasks.find((t) => t.id === r.task_id)
+                  ? taskDisplayName(tasks.find((t) => t.id === r.task_id)!.name)
+                  : r.task_id}</strong>
+                <div className="mono muted truncate" title={r.task_id}>{r.task_id}</div>
+              </td>
               <td>
                 <span
                   className="badge"
                   style={{ background: statusColor(r.status) }}
-                  title={r.missed_schedule_at ? `漏执行：${r.missed_schedule_at}` : undefined}
+                  title={r.missed_schedule_at ? `漏执行补记：${r.missed_schedule_at}` : undefined}
                 >
                   {statusLabel(r.status)}
                 </span>
-                {r.missed_schedule_at && <span style={{ color: "#7c3aed", fontSize: 11, marginLeft: 4 }}>漏</span>}
+                {r.missed_schedule_at && (
+                  // 漏执行形状编码，与任务列表一致（不占紫色文字位）
+                  <span title={`漏执行补记：${r.missed_schedule_at}`}
+                    style={{ display: "inline-block", width: 8, height: 8, marginLeft: 5,
+                             border: "2px dashed #6d28d9", borderRadius: "50%", verticalAlign: "middle" }} />
+                )}
               </td>
               <td>{r.trigger === "manual" ? "手动" : "定时"}</td>
               <td className="muted" title={r.scheduled_at || undefined}>{fmtTime(r.scheduled_at)}</td>
@@ -183,10 +233,17 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
             </tr>
           ))}
           {runs.length === 0 && (
-            <tr><td colSpan={9} className="muted">暂无运行记录</td></tr>
+            <tr><td colSpan={9} className="muted">
+              暂无运行记录
+              {!taskId && !status && !date && (
+                <span>——任务启用后定时触发会自动产生记录，也可以到 <Link href="/">任务页</Link> 手动执行一次</span>
+              )}
+              {(taskId || status || date) && <span>（当前筛选条件下无结果，可清除筛选）</span>}
+            </td></tr>
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

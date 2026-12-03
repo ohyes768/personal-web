@@ -82,14 +82,19 @@ export default function DayTimeline({ tasks, date, todayStr }: {
       );
     }
     if (s.kind === "pending") {
+      // 停用任务永不触发：不画 pending 圆（后端已不返回；此处兜底旧缓存/旧接口）
+      if (!t.enabled) return null;
       return (
         <span key={key} className="slot-dot pending-dot" style={left}
           title={`${t.name} · ${hhmm(s.at)} · 已到计划时刻，暂无记录（待漏执行判定）`} />
       );
     }
+    // 停用任务永不执行：空心「未来计划」圆降透明度，避免每行一个假「将发生」（视觉编码自洽）
+    const faded = !t.enabled;
     return (
-      <span key={key} className="slot-dot hollow" style={left}
-        title={`${t.name} · ${hhmm(s.at)} · 计划`} />
+      <span key={key} className="slot-dot hollow"
+        style={{ ...left, borderColor: faded ? "rgba(148,163,184,.35)" : undefined }}
+        title={`${t.name} · ${hhmm(s.at)} · 计划${faded ? "（已停用）" : ""}`} />
     );
   }
 
@@ -113,22 +118,20 @@ export default function DayTimeline({ tasks, date, todayStr }: {
       {tasks.length === 0 && <p className="muted">该筛选条件下无任务</p>}
       {tasks.map((t) => (
         <div className={`slot-row${t.id === nextUpId ? " row-next-up" : ""}`} key={t.id}>
-          <div className="slot-lbl" title={t.cron ? `${t.name}（${t.cron}）` : t.name}>
+          {/* tooltip 与 runs「名 + id」口径一致：名 + id + cron（跨页对照不再靠记忆） */}
+          <div className="slot-lbl" title={`${taskDisplayName(t.name)}（${t.id}${t.cron ? ` · ${t.cron}` : ""}）`}>
             <strong style={{ fontSize: 12 }}>{taskDisplayName(t.name)}</strong>
-            {t.group === "ai" && (
-              <span className="badge" style={{ background: "#7c3aed", marginLeft: 4, fontSize: 10 }}>AI</span>
-            )}
             {t.id === nextUpId && (
-              <span className="badge" style={{ background: "#ea580c", marginLeft: 4, fontSize: 10 }}
+              <span className="badge" style={{ background: "#c2410c", marginLeft: 4, fontSize: 11 }}
                 title="这是下一个即将执行的任务">
                 即将执行
               </span>
             )}
             {!t.enabled && (
-              <span className="badge" style={{ background: "#6b7280", marginLeft: 4, fontSize: 10 }}>停用</span>
+              <span className="badge" style={{ background: "#4b5563", marginLeft: 4, fontSize: 11 }}>停用</span>
             )}
             {!t.cron_valid && (
-              <span className="badge" style={{ background: "#dc2626", marginLeft: 4, fontSize: 10 }}>cron 非法</span>
+              <span className="badge" style={{ background: "#b91c1c", marginLeft: 4, fontSize: 11 }}>cron 非法</span>
             )}
           </div>
           <div className="slot-track">
