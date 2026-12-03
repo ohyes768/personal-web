@@ -6,7 +6,9 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 for (const ext of ['.ts', '.tsx']) require.extensions[ext] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  // target 必须显式给 ES2019+: 默认 ES5 的 __spreadArray polyfill 对 Set 返回 []（Set 无 length）,
+  // 会让 [...new Set(...)] 变空数组, 走势图月份轴全 NaN。生产构建不受影响。
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2019 },
 }).outputText, filename);
 require.extensions['.css'] = module => { module.exports = { default: {} }; };
 
@@ -48,16 +50,18 @@ test('street and search compose; missing values always sort last', () => {
   }
 });
 
-test('region trend chart renders above the list; sparkline column renders per row', () => {
+test('multi-street trend chart renders four lines with legend; sparkline per row', () => {
   // 折线几何: 两点归一化到 [0,height], 高点在上(y 小)。
   assert.equal(trendPath([10, 20], 100, 50), 'M0.0,50.0 L100.0,0.0');
   assert.equal(trendPath([7], 100, 50), '');
+  const streetTrends = [
+    { name: '西兴', points: [{ month: '2026-10', avg_price: 30000, community_count: 1 }, { month: '2026-11', avg_price: 36000, community_count: 1 }] },
+    { name: '长河', points: [{ month: '2026-11', avg_price: 60000, community_count: 1 }] },
+    { name: '浦沿', points: [] },
+  ];
   const withCharts = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    region_trend: [
-      { month: '2026-10', avg_price: 30000, community_count: 1 },
-      { month: '2026-11', avg_price: 48000, community_count: 2 },
-    ],
+    street_trends: streetTrends,
     rows: [{ ...rows[0], price_trend: [
       { month: '2026-10', avg_price: 30000 },
       { month: '2026-11', avg_price: 36000 },
@@ -65,13 +69,15 @@ test('region trend chart renders above the list; sparkline column renders per ro
   } }));
   assert.match(withCharts, /区域月度均价走势/);
   assert.match(withCharts, /均价走势/);
-  assert.match(withCharts, /2026-10/);
-  assert.match(withCharts, /48,000/);
-  assert.match(withCharts, /aria-label="2 个月均价走势/);
-  // 单点 price_trend: sparkline 列显示 —; region_trend 缺失显示空态。
+  // 图例: 有足够点的街道才出现, 带最新均价/月份/参与数。
+  assert.match(withCharts, /西兴 36,000 元\/㎡ · 2026-11 · 1 个小区/);
+  // 长河只有 1 个点(不足画线)不进图例; 也不渲染 NaN 路径。
+  assert.doesNotMatch(withCharts, /长河 60,000/);
+  assert.doesNotMatch(withCharts, /NaN/);
+  // 单点 price_trend: sparkline 列显示 —; street_trends 全空显示空态。
   const noTrend = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    region_trend: [],
+    street_trends: [{ name: '西兴', points: [] }],
     rows: [{ ...rows[0], price_trend: [{ month: '2026-11', avg_price: 36000 }] }],
   } }));
   assert.match(noTrend, /暂无区域月度均价数据/);

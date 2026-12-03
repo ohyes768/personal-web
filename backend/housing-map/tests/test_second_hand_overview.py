@@ -112,6 +112,13 @@ def test_region_trend_aggregates_equal_weight_per_month(overview):
         {'month': '2026-10', 'avg_price': 30_000, 'community_count': 1},
         {'month': '2026-11', 'avg_price': 48_000, 'community_count': 2},
     ]
+    # 四条街道线: 只含有该月数据的小区, 空街道为空序列。
+    trends = {t['name']: t['points'] for t in data['street_trends']}
+    assert trends['西兴'] == [{'month': '2026-10', 'avg_price': 30_000, 'community_count': 1},
+                             {'month': '2026-11', 'avg_price': 36_000, 'community_count': 1}]
+    assert trends['长河'] == [{'month': '2026-11', 'avg_price': 60_000, 'community_count': 1}]
+    assert trends['浦沿'] == [] and trends['滨盛'] == []
+    assert {t['name'] for t in data['street_trends']} == {'西兴', '长河', '浦沿', '滨盛'}
 
 
 def test_street_mom_uses_only_communities_present_in_both_months(overview):
@@ -276,4 +283,6 @@ def test_empty_directory_keeps_four_empty_cards(overview):
     _, query, _ = overview
     assert query() == {'month': None, 'rows': [], 'streets': [
         {'name': street, 'avg_price': None, 'community_count': 0, 'mom_percent': None} for street in ('西兴', '长河', '浦沿', '滨盛')
-    ], 'latest_signings': None, 'region_trend': []}
+    ], 'latest_signings': None, 'region_trend': [], 'street_trends': [
+        {'name': street, 'points': []} for street in ('西兴', '长河', '浦沿', '滨盛')
+    ]}

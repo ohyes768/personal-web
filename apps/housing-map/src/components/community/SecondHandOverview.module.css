@@ -16,6 +16,9 @@
 .sparkline { color: #17664e; display: block; }
 .trendEmpty { color: var(--muted); }
 .regionChart svg { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: .45rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; padding: .45rem .1rem 0; font-size: .78rem; color: var(--ink); }
+.legendItem { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
+.legendItem i { width: .85rem; height: 3px; border-radius: 2px; display: inline-block; }
 .regionAxis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-size: .78rem; color: var(--muted); padding: .35rem .1rem 0; }
 .note { margin: .65rem 0 1.5rem; }
 .list { border-block: 1px solid var(--line); }

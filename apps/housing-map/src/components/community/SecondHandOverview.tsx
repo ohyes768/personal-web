@@ -17,6 +17,7 @@ type Overview = {
   rows: Row[];
   latest_signings?: { month: string; total: number; mom_percent: number | null; captured_date: string | null } | null;
   region_trend?: { month: string; avg_price: number; community_count: number }[];
+  street_trends?: { name: string; points: { month: string; avg_price: number; community_count: number }[] }[];
 };
 type SortKey = 'deal_avg_price' | 'mom_percent' | 'deal_count' | 'rent_to_sale_ratio';
 type Direction = 'asc' | 'desc';
@@ -59,25 +60,50 @@ function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] })
   </svg>;
 }
 
-// 区域走势图: 同月收录小区等权平均; 每月参与小区数不同, 只作趋势参考。
-function RegionTrendChart({ trend }: { trend: { month: string; avg_price: number; community_count: number }[] }) {
+// 区域走势图: 每条线一个街道, 同月收录小区等权平均; 参与小区数逐月不同, 只作趋势参考。
+const STREET_COLORS: Record<string, string> = {
+  西兴: '#17664e', 长河: '#3B76D2', 浦沿: '#D94F7E', 滨盛: '#DE8F0E',
+};
+
+function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { month: string; avg_price: number; community_count: number }[] }[] }) {
   const width = 720;
   const height = 160;
-  const points = trend.filter(point => point.avg_price > 0);
-  const path = trendPath(points.map(point => point.avg_price), width, height);
-  if (!path) return <p className={styles.empty}>暂无区域月度均价数据</p>;
-  const min = Math.min(...points.map(point => point.avg_price));
-  const max = Math.max(...points.map(point => point.avg_price));
+  const active = trends.filter(t => t.points.length >= 2);
+  if (!active.length) return <p className={styles.empty}>暂无区域月度均价数据</p>;
+  // 所有线共用一个价格标尺, 保证线与线之间的高低可比较。
+  const allPrices = active.flatMap(t => t.points.map(point => point.avg_price));
+  const min = Math.min(...allPrices);
+  const max = Math.max(...allPrices);
+  const span = max - min || 1;
+  // 各线月份不对齐(小区断更月份不同), x 按全局月索引定位保证时间轴一致。
+  // Array.from 而非 [...new Set]: 测试环境的 TS ES5 降级 polyfill 对 Set 展开会得到空数组。
+  const months = Array.from(new Set(active.flatMap(t => t.points.map(point => point.month)))).sort();
+  const monthIndex = new Map(months.map((m, i) => [m, i]));
+  const toX = (month: string) => (monthIndex.get(month)! / (months.length - 1)) * width;
+  const toY = (price: number) => height - ((price - min) / span) * height;
   return <div className={styles.regionChart}>
     <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img"
-      aria-label={`区域月度均价走势，共 ${points.length} 个月`}>
-      <path d={path} fill="none" stroke="#17664e" strokeWidth="2" />
-      <circle cx={width} cy={height - ((points[points.length - 1].avg_price - min) / ((max - min) || 1)) * height} r="3.5" fill="#17664e" />
+      aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}>
+      {active.map(t => {
+        if (t.points.length < 2) return null;
+        const coords = t.points.map(p => `${toX(p.month).toFixed(1)},${toY(p.avg_price).toFixed(1)}`);
+        return <path key={t.name} d={`M${coords.join(' L')}`} fill="none"
+          stroke={STREET_COLORS[t.name] ?? '#17664e'} strokeWidth="2" />;
+      })}
     </svg>
+    <div className={styles.legend}>
+      {active.map(t => {
+        const last = t.points[t.points.length - 1];
+        return <span key={t.name} className={styles.legendItem}>
+          <i style={{ background: STREET_COLORS[t.name] ?? '#17664e' }} />
+          {t.name} {number.format(last.avg_price)} 元/㎡ · {last.month} · {last.community_count} 个小区
+        </span>;
+      })}
+    </div>
     <div className={styles.regionAxis}>
-      <span>{points[0].month}</span>
+      <span>{months[0]}</span>
       <span>{min.toLocaleString('zh-CN')} ~ {max.toLocaleString('zh-CN')} 元/㎡</span>
-      <span>{points[points.length - 1].month} · {number.format(points[points.length - 1].avg_price)} 元/㎡ · {points[points.length - 1].community_count} 个小区</span>
+      <span>{months[months.length - 1]}</span>
     </div>
     <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。</p>
   </div>;
@@ -133,8 +159,8 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
     </section>
     <section aria-label="区域月度均价走势" className={styles.monthly}>
       <h2>区域月度均价走势</h2>
-      {(data.region_trend ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (
-        <RegionTrendChart trend={data.region_trend ?? []} />
+      {(data.street_trends ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (
+        <MultiStreetTrendChart trends={data.street_trends ?? []} />
       )}
     </section>
     <section aria-label="二手房小区列表" className={styles.list}>

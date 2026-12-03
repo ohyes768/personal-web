@@ -178,7 +178,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             ratio = price / unit_rent if price is not None and _positive(unit_rent) else None
             price_series = sorted((month, value) for month, (_, value) in prices[cid].items())
             for series_month, series_price in price_series:
-                region_months[series_month].append(series_price)
+                region_months[series_month].append((street, series_price))
             rows.append(dict(community_id=cid, community_name=community['community_name'], street=street,
                              deal_avg_price=price, deal_month=deal_month, mom_percent=mom,
                              deal_count=count, counts_captured_at=counts_captured,
@@ -228,9 +228,19 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         monthly = {'month': latest_month, 'total': total, 'mom_percent': mom,
                    'captured_date': max(captures)[:10] if captures else None}
     # Region-level monthly average: equal-weight mean of communities priced in that
-    # month. Membership varies month to month (crawls and deal activity differ),
-    # so the caller must present this as a trend reference, not exact YoY data.
-    region_trend = [{'month': m, 'avg_price': int(mean(v)), 'community_count': len(v)}
-                    for m, v in sorted(region_months.items())]
+    # month, split per street for the four-line chart and overall for the summary.
+    # Membership varies month to month (crawls and deal activity differ), so the
+    # caller must present this as a trend reference, not exact YoY data.
+    region_trend = []
+    street_trends = {street: [] for street in STREETS}
+    for m, entries in sorted(region_months.items()):
+        region_trend.append({'month': m, 'avg_price': int(mean(v for _, v in entries)),
+                             'community_count': len(entries)})
+        for street in STREETS:
+            values = [v for s, v in entries if s == street]
+            if values:
+                street_trends[street].append({'month': m, 'avg_price': int(mean(values)),
+                                              'community_count': len(values)})
     return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly,
-            'region_trend': region_trend}
+            'region_trend': region_trend,
+            'street_trends': [{'name': s, 'points': street_trends[s]} for s in STREETS]}
