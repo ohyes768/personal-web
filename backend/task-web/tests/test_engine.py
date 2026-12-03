@@ -196,6 +196,32 @@ def test_docker_run_success(env, fake_db_run, monkeypatch):
     assert fc.container.removed
 
 
+def test_docker_run_container_name(env, fake_db_run, monkeypatch):
+    """容器带可读名 task-web-<run_id>（任务 id + 启动时刻 + 唯一后缀），不再随机命名。"""
+    fc = FakeClient(FakeContainer(exit_code=0))
+    monkeypatch.setattr(executor, "_get_docker_client", lambda: fc)
+    task = {"id": "demo", "command": "python x.py", "engine": "docker",
+            "image": "stock-info:latest", "timeout_seconds": 30}
+    run_id = fake_db_run()
+    executor.execute_docker_run(run_id, task, 30)
+    assert fc.last_kwargs["name"] == f"task-web-{run_id}"
+    assert len(fc.last_kwargs["name"]) <= 63
+
+
+def test_container_name_caps_at_docker_limit():
+    """Docker 名字上限 63 字符：超长任务 id 压缩 id 段，时刻与唯一后缀保留完整。"""
+    # 32 字符 id + 完整 run_id 拼名会超 63，需压缩任务 id 段
+    long_run = "hermes-macro-money-supply-weekly-20261202-143000-a1b2c3"
+    name = executor._container_name(long_run)
+    assert len(name) <= 63
+    assert name.startswith("task-web-")
+    assert name.endswith("-20261202-143000-a1b2c3")
+    # 短 id 原样拼全
+    assert executor._container_name("demo-20261202-090000-abc123") == (
+        "task-web-demo-20261202-090000-abc123"
+    )
+
+
 def test_docker_run_failure_exit_code(env, fake_db_run, monkeypatch):
     fc = FakeClient(FakeContainer(exit_code=3))
     monkeypatch.setattr(executor, "_get_docker_client", lambda: fc)

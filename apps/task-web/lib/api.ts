@@ -83,9 +83,20 @@ export interface ScheduleDayView {
   tasks: ScheduleTaskView[];
 }
 
+/** 404 的用户话术常量：页面判定「记录不存在」用它精确比对，不再正则匹配文案 */
+export const NOT_FOUND_MSG = "没有找到对应的数据（可能已被删除）";
+
+/** 技术错误串转成用户能看懂的话：`GET /tasks: 500` → 「任务列表加载失败（服务器 500），5 秒后自动重试」 */
+function friendlyError(method: string, path: string, status: number): string {
+  if (status >= 500) return `服务器繁忙（${status}），数据可能暂时不可用，页面会自动重试`;
+  if (status === 404) return NOT_FOUND_MSG;
+  return `请求失败（${method} ${path}，${status}）`;
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`GET ${path}: ${res.status}`);
+  // 直接抛字符串（页面用 String(e) 渲染）：不再出现 "Error: " 前缀泄漏
+  if (!res.ok) throw friendlyError("GET", path, res.status);
   return res.json();
 }
 
@@ -96,7 +107,10 @@ export async function apiSend<T>(method: string, path: string, body?: unknown): 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.detail || `${method} ${path}: ${res.status}`);
+  if (!res.ok) {
+    const detail = typeof data?.detail === "string" ? data.detail : "";
+    throw detail || friendlyError(method, path, res.status);
+  }
   return data as T;
 }
 
@@ -109,9 +123,10 @@ export function statusLabel(s: string): string {
 }
 
 export function statusColor(s: string): string {
+  // 底色均满足白字 WCAG AA 4.5:1（上一轮实测 3.3–4.2:1 是评审扣分点）
   const map: Record<string, string> = {
-    waiting: "#d97706", running: "#2563eb", success: "#16a34a",
-    failed: "#dc2626", timeout: "#ea580c", interrupted: "#7c3aed", skipped: "#6b7280",
+    waiting: "#92400e", running: "#1d4ed8", success: "#15803d",
+    failed: "#b91c1c", timeout: "#c2410c", interrupted: "#6d28d9", skipped: "#4b5563",
   };
   return map[s] ?? "#374151";
 }

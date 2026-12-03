@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { apiGet, apiSend, statusColor, statusLabel, ProfileInfo, TaskView } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
+// 输出徽标底色均满足白字 WCAG AA 4.5:1（上一轮实测 3.3–4.2:1）
 const TARGET_LABELS: Record<string, { label: string; color: string }> = {
-  dingtalk: { label: "钉钉", color: "#2563eb" },
-  wechat: { label: "微信", color: "#16a34a" },
-  rss: { label: "RSS", color: "#ea580c" },
-  web: { label: "Web", color: "#0d9488" },
+  dingtalk: { label: "钉钉", color: "#1d4ed8" },
+  wechat: { label: "微信", color: "#15803d" },
+  rss: { label: "RSS", color: "#c2410c" },
+  web: { label: "Web", color: "#0f766e" },
 };
 
 const GROUP_TABS: { key: "script" | "ai"; label: string }[] = [
@@ -28,6 +29,11 @@ export default function TasksPage() {
   const [pwdTarget, setPwdTarget] = useState<TaskView | null>(null);
   const [groupTab, setGroupTab] = useState<"script" | "ai">("script");
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [query, setQuery] = useState("");
+  const [onlyEnabled, setOnlyEnabled] = useState(false);
+  const [runInFlight, setRunInFlight] = useState(false);
+  const [confirmEnable, setConfirmEnable] = useState<TaskView | null>(null);
+  const [pwdError, setPwdError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -49,7 +55,16 @@ export default function TasksPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  async function toggleEnabled(t: TaskView) {
+  // 暂停始终安全直接执行；启用会重新武装真实外发推送，走一步确认（不要求密码）
+  function toggleEnabled(t: TaskView) {
+    if (!t.enabled) {
+      setConfirmEnable(t);
+      return;
+    }
+    doToggle(t);
+  }
+
+  async function doToggle(t: TaskView) {
     try {
       await apiSend("PUT", `/tasks/${t.id}/schedule`, { enabled: !t.enabled });
       load();
@@ -58,49 +73,123 @@ export default function TasksPage() {
     }
   }
 
+  function confirmEnableClick() {
+    if (!confirmEnable) return;
+    const t = confirmEnable;
+    setConfirmEnable(null);
+    doToggle(t);
+  }
+
   async function manualRun(password: string) {
-    if (!pwdTarget) return;
+    if (!pwdTarget || runInFlight) return;
+    setRunInFlight(true);
     try {
-      await apiSend("POST", `/tasks/${pwdTarget.id}/run`, { password });
+      const data = await apiSend<{ run_id: string }>("POST", `/tasks/${pwdTarget.id}/run`, { password });
       setPwdTarget(null);
+      setPwdError("");
       setError("");
+      // 立即执行后直接跳转该次运行详情（最高风险动作必须有可见回执，而不是干等 5s 轮询）
+      if (data?.run_id) {
+        window.location.href = `/runs?runId=${encodeURIComponent(data.run_id)}`;
+        return;
+      }
       setTimeout(load, 500);
     } catch (e) {
-      setError(String(e));
+      // 失败提示必须显示在弹窗内部：页面顶部的 .error-text 会被 fixed 的
+      // dialog-backdrop 盖住，用户会看不见「到底发没发出去」（第 5 轮 P1）
+      setPwdError(String(e));
+      setError("");
+    } finally {
+      setRunInFlight(false);
     }
   }
 
-  // 「涉及 Skill」「生效 Profile」列只在 AI 任务 tab 下出现（脚本任务没有这两个概念，避免整列都是「-」）
+  // 「涉及 Skill / 生效 Profile」列只在 AI 任务 tab 下出现（脚本任务没有这两个概念，避免整列都是「-」）
   const showAiCols = groupTab === "ai";
   const stale = lastRefresh != null && Date.now() - lastRefresh.getTime() > 15000;
 
+  // 首屏状态汇总：值班人打开页面的第一问是「今天坏了吗 / 启用率」，一行回答，异常非零才着色
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const enabledCount = tasks.filter((t) => t.enabled).length;
+  const todayRuns = tasks.filter((t) => t.last_run?.started_at?.startsWith(todayStr));
+  const todayFailed = todayRuns.filter((t) =>
+    ["failed", "timeout", "interrupted"].includes(t.last_run!.status)).length;
+  const todayRunning = tasks.filter((t) => t.active_run).length;
+  const todayMissed = tasks.filter(
+    (t) => t.last_run?.missed_schedule_at?.startsWith(todayStr)).length;
+
   // 按下次执行时间升序：第一行就是马上要执行的任务；已禁用（无下次时间）沉底
-  const groupTasks = tasks
+  const groupSorted = tasks
     .filter((t) => t.group === groupTab)
     .sort((a, b) => {
       const ka = a.enabled && a.next_fire_time ? a.next_fire_time : "9999";
       const kb = b.enabled && b.next_fire_time ? b.next_fire_time : "9999";
       return ka < kb ? -1 : ka > kb ? 1 : 0;
     });
-  const nextUpId = groupTasks[0]?.enabled ? groupTasks[0].id : null;
+  // 「即将执行」基于全组排序（不受过滤影响），过滤只裁剪显示行
+  const nextUpId = groupSorted[0]?.enabled ? groupSorted[0].id : null;
+  const q = query.trim().toLowerCase();
+  // 快筛：全启用过渡期在 36 行里找「哪些已启用」要肉眼扫启停列（第 5 轮 P2）
+  const groupTasks = groupSorted.filter((t) =>
+    (onlyEnabled ? t.enabled : true) &&
+    (!q ||
+      t.name.toLowerCase().includes(q) ||
+      t.id.toLowerCase().includes(q) ||
+      (t.description || "").toLowerCase().includes(q)));
+
+  function onTabKey(e: React.KeyboardEvent) {
+    // 真 tab 语义：←/→ 在两个分组间切换（上一轮 P3：role=tablist 但没有 tab 行为）
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const i = GROUP_TABS.findIndex((g) => g.key === groupTab);
+    const n = GROUP_TABS.length;
+    setGroupTab(GROUP_TABS[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].key);
+  }
 
   return (
     <div>
+      {/* 两行核心语义已在下方常驻状态说明行里，这里只留增量：「中断」的构成 + Profile 切换机制 */}
       <details className="notice">
-        <summary>状态含义说明 <span className="muted">（退出码 0 ≠ 业务投递成功；中断含漏执行补记；AI 任务 Profile 可直接切换）</span></summary>
+        <summary>更多说明</summary>
         <div style={{ marginTop: 6 }}>
-          结果含义：退出码 0 只代表进程正常退出，不代表业务投递（如钉钉推送）成功；
-          「中断」含漏执行补记（不自动补跑，可手动触发）。
-          <br />
+          「中断」含漏执行补记。
           AI 任务的「生效 Profile」可在页面直接切换：执行时一并换掉凭证 env_file、HERMES_PROFILE
           与 jobs.json 来源，设置存库（不写 tasks.yaml，重新登记不会冲掉）。
         </div>
       </details>
       {error && <p className="error-text">{error}</p>}
-      <div className="filters" role="tablist">
+      {tasks.length > 0 && (
+        <div className="status-line" role="status">
+          <span className="item neutral">启用 <b>{enabledCount}</b>/{tasks.length}</span>
+          <span className="item neutral">今日执行 <b>{todayRuns.length}</b></span>
+          {/* 绿=被监测且无异常；异常=红；0 启用时无人可监测，整项（点+字）转中性灰，不给虚假安心 */}
+          <span className={`item${todayFailed > 0 ? " alert" : enabledCount > 0 ? " ok" : " neutral"}`}>
+            <i className="dot" style={{ background: todayFailed > 0 ? "#dc2626" : enabledCount > 0 ? "#16a34a" : "#9ca3af" }} />
+            今日异常 <b>{todayFailed}</b>
+          </span>
+          {todayRunning > 0 && (
+            <span className="item neutral">运行中 <b>{todayRunning}</b></span>
+          )}
+          {todayMissed > 0 && (
+            <span className="item alert">漏执行 <b>{todayMissed}</b></span>
+          )}
+        </div>
+      )}
+      {tasks.length > 0 && enabledCount === 0 && (
+        // 0 启用时首屏没有任何「下一步」：给一行 onboarding（runs 页空态同款口径）
+        <p className="muted" style={{ fontSize: 12, marginTop: -6 }}>
+          0 启用：先点某行的「启用」让它按计划真实执行，或点「立即执行」试跑验证（会产生一次真实外发）。
+        </p>
+      )}
+      <div className="filters" role="tablist" aria-label="任务分组" onKeyDown={onTabKey}>
         {GROUP_TABS.map((g) => (
           <button
             key={g.key}
+            id={`tab-${g.key}`}
+            role="tab"
+            aria-selected={groupTab === g.key}
+            aria-controls="tasks-table"
+            tabIndex={groupTab === g.key ? 0 : -1}
             className={`btn${groupTab === g.key ? " tab-active" : ""}`}
             onClick={() => setGroupTab(g.key)}
           >
@@ -110,21 +199,50 @@ export default function TasksPage() {
             </span>
           </button>
         ))}
+        <input
+          placeholder="过滤任务名 / ID"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          title="按任务名或 ID 实时过滤（纯前端，不请求服务器）"
+        />
+        <label className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
+          <input
+            type="checkbox"
+            checked={onlyEnabled}
+            onChange={(e) => setOnlyEnabled(e.target.checked)}
+            style={{ accentColor: "#2563eb" }}
+          />
+          只看启用
+        </label>
         <span className={`refresh-chip${stale ? " stale" : ""}`} title="每 5 秒自动刷新">
           {lastRefresh ? `上次刷新 ${fmtTime(lastRefresh.toISOString())} · 自动` : "加载中…"}
         </span>
       </div>
-      <table>
+      {tasks.length > 0 && (
+        // 最关键的运维语义常驻一行（上一轮 P2：藏在默认折叠的 details 里没人会点开）；
+        // 完整说明仍在下方 details 里
+        <p className="muted" style={{ fontSize: 12, marginTop: -6, marginBottom: 10 }}>
+          状态说明：退出码 0 ≠ 投递成功 · 漏执行不自动补跑（可手动触发）
+        </p>
+      )}
+      {/* AI tab 8 列（含 nowrap 时间列）窄窗口下横向滚动兜底，与 runs 页同款（第 5 轮 P2） */}
+      <div className="table-wrap">
+      <table id="tasks-table" role="tabpanel" aria-label="任务列表">
         <thead>
           <tr>
             <th>任务</th><th>输出</th>
-            {showAiCols && <th>涉及 Skill</th>}
-            {showAiCols && <th>生效 Profile（可切换）</th>}
+            {showAiCols && <th>Skill / Profile</th>}
             <th>cron（可编辑）</th><th>启停</th>
             <th>上次执行</th><th>下次计划</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
+          {groupTasks.length === 0 && (
+            <tr><td colSpan={8} className="muted">
+              {q ? `没有匹配「${query}」的任务` : "当前分组没有已启用的任务"}
+              <button className="btn btn-mini" onClick={() => { setQuery(""); setOnlyEnabled(false); }}>清除过滤</button>
+            </td></tr>
+          )}
           {groupTasks.map((t) => {
             const missed = t.last_run?.missed_schedule_at;
             const isNextUp = t.id === nextUpId;
@@ -133,17 +251,11 @@ export default function TasksPage() {
                 <td>
                   <strong title={t.description}>{taskDisplayName(t.name)}</strong>
                   {isNextUp && (
-                    <span className="badge" style={{ background: "#ea580c", marginLeft: 6, verticalAlign: "middle" }}
+                    <span className="badge" style={{ background: "#c2410c", marginLeft: 6, verticalAlign: "middle" }}
                       title="这是下一个即将执行的任务">
                       即将执行
                     </span>
                   )}
-                  <span className="badge" style={{
-                    background: t.group === "ai" ? "#7c3aed" : "#0284c7",
-                    marginLeft: 6, verticalAlign: "middle",
-                  }}>
-                    {t.group === "ai" ? "AI" : "脚本"}
-                  </span>
                   <div className="mono muted truncate" title={t.id}>
                     {t.id}
                   </div>
@@ -161,24 +273,24 @@ export default function TasksPage() {
                   )}
                 </td>
                 {showAiCols && (
-                  <td style={{ maxWidth: 180 }}>
-                    {(t.skills || []).length > 0 ? (
-                      <span className="badge-stack">
-                        {(t.skills || []).map((s) => (
-                          // 同域直跳 skill 管理台（nginx 下 /skills），?q= 打开即过滤出该 skill
-                          <a key={s} className="badge badge-skill" style={{ color: "#9d174d", textDecoration: "none" }}
-                            href={`/skills/?q=${encodeURIComponent(s)}`} target="_blank" rel="noreferrer"
-                            title={`在 Skill 管理台查看 ${s}`}
-                          >{s}</a>
-                        ))}
-                      </span>
-                    ) : (
-                      <span className="muted" style={{ fontSize: 12 }}>无（纯 prompt）</span>
-                    )}
-                  </td>
-                )}
-                {showAiCols && (
-                  <td>
+                  // Skill 与 Profile 合并为一列（上一轮 P1-2：10 列把时间列挤到 74px）：
+                  // 浏览信息（skill 直跳 chip）在上，编辑信息（可切换 Profile）在下
+                  <td style={{ maxWidth: 200 }}>
+                    <div style={{ marginBottom: 4 }}>
+                      {(t.skills || []).length > 0 ? (
+                        <span className="badge-stack">
+                          {(t.skills || []).map((s) => (
+                            // 同域直跳 skill 管理台（nginx 下 /skills），?q= 打开即过滤出该 skill
+                            <a key={s} className="badge badge-skill" style={{ color: "#9d174d", textDecoration: "none" }}
+                              href={`/skills/?q=${encodeURIComponent(s)}`} target="_blank" rel="noreferrer"
+                              title={`在 Skill 管理台查看 ${s}`}
+                            >{s}</a>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="muted" style={{ fontSize: 12 }}>无（纯 prompt）</span>
+                      )}
+                    </div>
                     <ProfileCell task={t} profiles={profiles} onChanged={load} onError={setError} />
                   </td>
                 )}
@@ -194,7 +306,7 @@ export default function TasksPage() {
                     {t.enabled ? "暂停" : "启用"}
                   </button>
                 </td>
-                <td>
+                <td className="time-col">
                   {t.last_run ? (
                     <>
                       <span
@@ -207,16 +319,22 @@ export default function TasksPage() {
                       <span className="muted" style={{ marginLeft: 4 }}>
                         {fmtTime(t.last_run.started_at || t.last_run.scheduled_at)}
                       </span>
-                      {missed && <span style={{ color: "#7c3aed", fontSize: 11, marginLeft: 4 }}>漏</span>}
+                      {missed && (
+                        // 漏执行改用形状编码（上一轮 P1-1：紫色与 AI 类型/中断撞色）
+                        <span title={`漏执行补记：${missed}`}
+                          style={{ display: "inline-block", width: 8, height: 8, marginLeft: 5,
+                                   border: "2px dashed #6d28d9", borderRadius: "50%", verticalAlign: "middle" }} />
+                      )}
                     </>
                   ) : <span className="muted">从未执行</span>}
                 </td>
-                <td className="muted" title={t.next_fire_time || undefined}>
+                <td className="time-col muted" title={t.next_fire_time || undefined}>
                   {t.next_fire_time ? fmtTime(t.next_fire_time) : "-"}
                 </td>
                 <td>
                   <span className="cell-actions">
-                    <button className="btn btn-primary" onClick={() => setPwdTarget(t)}>立即执行</button>
+                    {/* 请求在途时禁用，防连点双推（上一轮 P0：Alex 连点导致重复外发） */}
+                    <button className="btn btn-primary" disabled={runInFlight} onClick={() => setPwdTarget(t)}>立即执行</button>
                     <Link href={`/runs?task_id=${t.id}`} className="muted" title="查看该任务的运行记录">记录</Link>
                   </span>
                 </td>
@@ -225,13 +343,33 @@ export default function TasksPage() {
           })}
         </tbody>
       </table>
+      </div>
 
       {pwdTarget && (
         <PasswordDialog
           taskName={taskDisplayName(pwdTarget.name)}
-          onCancel={() => setPwdTarget(null)}
+          error={pwdError}
+          onCancel={() => { setPwdTarget(null); setPwdError(""); }}
           onSubmit={manualRun}
+          busy={runInFlight}
         />
+      )}
+      {confirmEnable && (
+        <div className="dialog-backdrop" onClick={() => setConfirmEnable(null)}>
+          <div className="dialog" role="dialog" aria-modal="true" aria-label={`确认启用 ${taskDisplayName(confirmEnable.name)}`}
+            onClick={(e) => e.stopPropagation()}>
+            <h3>启用「{taskDisplayName(confirmEnable.name)}」？</h3>
+            <p className="muted">
+              启用后该任务会按计划真实执行（含外发推送）。
+              {(confirmEnable.targets || []).length > 0 &&
+                `涉及输出：${confirmEnable.targets.map((x) => TARGET_LABELS[x]?.label ?? x).join("、")}。`}
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button className="btn" onClick={() => setConfirmEnable(null)}>取消</button>
+              <button className="btn btn-primary" onClick={confirmEnableClick}>确认启用</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -244,6 +382,7 @@ function CronCell({ task, onChanged, onError }: {
   onError: (msg: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [savedNext, setSavedNext] = useState<string | null>(null);
   const value = draft ?? task.cron;
   const dirty = draft !== null && draft.trim() !== task.cron;
   const invalid = dirty && !CRON_RE.test(value.trim());
@@ -255,7 +394,9 @@ function CronCell({ task, onChanged, onError }: {
     setDraft(null);
     if (cron === task.cron) return;
     try {
-      await apiSend("PUT", `/tasks/${task.id}/schedule`, { cron });
+      // 后端返回更新后的任务视图：保存回执直接带上「下次执行」，零额外请求
+      const data = await apiSend<TaskView>("PUT", `/tasks/${task.id}/schedule`, { cron });
+      if (task.enabled && data.next_fire_time) setSavedNext(fmtTime(data.next_fire_time));
       onChanged();
     } catch (e) {
       onError(String(e));
@@ -263,13 +404,19 @@ function CronCell({ task, onChanged, onError }: {
     }
   }
 
+  useEffect(() => {
+    if (!savedNext) return;
+    const t = setTimeout(() => setSavedNext(null), 4000);
+    return () => clearTimeout(t);
+  }, [savedNext]);
+
   return (
     <span style={{ whiteSpace: "nowrap" }}>
       <input
         className={`mono${invalid ? " input-invalid" : ""}`}
         value={value}
         style={{ width: 110 }}
-        title={`超时 ${task.timeout_seconds}s；修改后需点「存」才生效`}
+        title="修改后需点「存」才生效"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") save();
@@ -277,12 +424,15 @@ function CronCell({ task, onChanged, onError }: {
         }}
       />
       <span className="muted" style={{ fontSize: 11, marginLeft: 4 }}>{task.timeout_seconds}s</span>
-      {dirty && (
+      {dirty ? (
         <span className="dirty-actions">
           <button className="btn btn-mini save" disabled={invalid} title={invalid ? "cron 需为 5 个空格分隔字段" : "保存修改"}
             onClick={save}>存</button>
           <button className="btn btn-mini" title="放弃修改" onClick={() => setDraft(null)}>撤</button>
         </span>
+      ) : savedNext && (
+        // 保存回执（上一轮 P1：改完 cron 没有任何「已生效」反馈）
+        <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>已保存，下次 {savedNext}</span>
       )}
     </span>
   );
@@ -346,31 +496,56 @@ function ProfileCell({ task, profiles, onChanged, onError }: {
   );
 }
 
-function PasswordDialog({ taskName, onCancel, onSubmit }: {
+function PasswordDialog({ taskName, error, onCancel, onSubmit, busy }: {
   taskName: string;
+  error?: string;
   onCancel: () => void;
   onSubmit: (password: string) => void;
+  busy?: boolean;
 }) {
   const [pwd, setPwd] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+      if (e.key === "Tab") {
+        // focus trap：Tab 在弹窗内循环，不逃逸到背景（上一轮 Sam 红线）
+        const root = dialogRef.current;
+        if (!root) return;
+        const focusables = root.querySelectorAll<HTMLElement>(
+          "button, input, select, [tabindex]:not([tabindex='-1'])");
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onCancel]);
   return (
     <div className="dialog-backdrop" onClick={onCancel}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={`手动执行 ${taskName}`}
+        ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>手动执行「{taskName}」</h3>
         <p className="muted">该操作会真实执行任务命令，请输入管理密码确认。</p>
         <input
           type="password" autoFocus value={pwd}
           placeholder="管理密码"
+          disabled={busy}
           onChange={(e) => setPwd(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onSubmit(pwd)}
+          onKeyDown={(e) => e.key === "Enter" && !busy && onSubmit(pwd)}
         />
+        {error && <p className="error-text" role="alert">{error}</p>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button className="btn" onClick={onCancel}>取消</button>
-          <button className="btn btn-primary" onClick={() => onSubmit(pwd)}>确认执行</button>
+          <button className="btn" disabled={busy} onClick={onCancel}>取消</button>
+          <button className="btn btn-primary" disabled={busy} onClick={() => onSubmit(pwd)}>
+            {busy ? "提交中…" : "确认执行"}
+          </button>
         </div>
       </div>
     </div>

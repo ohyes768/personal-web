@@ -108,6 +108,36 @@ function ScheduleInner() {
 
   const weekday = WEEKDAY_NAMES[new Date(`${date}T00:00:00`).getDay()];
 
+  // legend 按当日实际出现的状态渲染（空态下 36 行只有空心圆时，不再列 5 个用不到的状态项）
+  const legend = useMemo(() => {
+    const items: { key: string; node: React.ReactNode }[] = [];
+    let success = false, bad = false, missed = false, pending = false,
+      running = false, planned = false, manual = false;
+    for (const t of visibleTasks) {
+      if (t.manual.length) manual = true;
+      for (const s of t.slots) {
+        if (s.kind === "planned") planned = true;
+        else if (s.kind === "pending") pending = true;
+        else if (s.run) {
+          const st = s.run.status;
+          if (st === "success") success = true;
+          else if (st === "failed" || st === "timeout") bad = true;
+          else if (st === "interrupted") missed = true;
+          else if (st === "running" || st === "waiting") running = true;
+        }
+      }
+    }
+    if (success) items.push({ key: "success", node: <><i style={{ background: "#15803d" }} />成功</> });
+    if (bad) items.push({ key: "bad", node: <><i style={{ background: "#b91c1c" }} />失败/超时</> });
+    if (missed) items.push({ key: "missed", node: <><i style={{ background: "#6d28d9" }} />漏执行（中断补记）</> });
+    if (pending) items.push({ key: "pending", node: <><i className="pending-dot" />待判定</> });
+    if (running) items.push({ key: "running", node: <><i style={{ background: "#1d4ed8" }} />运行中/等待</> });
+    if (planned) items.push({ key: "planned", node: <><i className="hollow" />未来计划</> });
+    if (manual) items.push({ key: "manual", node: <><i className="sq" />手动触发</> });
+    if (date === todayStr) items.push({ key: "now", node: <>红线=现在</> });
+    return items;
+  }, [visibleTasks, date, todayStr]);
+
   return (
     <div>
       <div className="filters">
@@ -136,14 +166,8 @@ function ScheduleInner() {
           </div>
           <DayTimeline tasks={visibleTasks} date={date} todayStr={todayStr} />
           <div className="legend">
-            <span><i style={{ background: "#16a34a" }} />成功</span>
-            <span><i style={{ background: "#dc2626" }} />失败</span>
-            <span><i style={{ background: "#7c3aed" }} />漏执行</span>
-            <span><i style={{ background: "#2563eb" }} />运行中/等待</span>
-            <span><i className="hollow" />未来计划</span>
-            <span><i className="pending-dot" />待判定</span>
-            <span><i className="sq" />手动触发</span>
-            <span>红线=现在</span>
+            {legend.map((it) => <span key={it.key}>{it.node}</span>)}
+            {legend.length === 0 && <span>该筛选条件下无任务</span>}
           </div>
         </div>
       </div>

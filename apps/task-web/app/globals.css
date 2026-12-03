@@ -29,21 +29,26 @@ body {
 .site-header nav { margin-left: auto; display: flex; gap: 12px; }
 .site-header nav a { color: var(--text); text-decoration: none; padding: 4px 8px; border-radius: 6px; }
 .site-header nav a:hover { background: var(--bg); }
+/* 当前子页 active 态（与 .btn.tab-active 同色系，用户可从顶栏确认所在位置） */
+.site-header nav a.nav-active { background: #2563eb; color: #fff; }
+.site-header nav a.nav-active:hover { background: #1d4ed8; }
 
 .container { max-width: 1400px; margin: 0 auto; padding: 20px 16px; }
 
+/* 宽表横向滚动兜底（runs 9 列窄屏时不撑破布局） */
+.table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
-th, td { vertical-align: top; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
 th { background: var(--bg); color: var(--muted); font-weight: 500; white-space: nowrap; }
 tr:last-child td { border-bottom: none; }
 
-/* 下一个即将执行的任务：整行淡橙底标注 */
+/* 下一个即将执行的任务：整行淡橙底 + 行内「即将执行」badge（删了 3px 彩边与橙字，双编码） */
 tr.row-next-up td { background: #fff7ed; }
-tr.row-next-up td:first-child { border-left: 3px solid #ea580c; }
 /* 时间轴（排期日历）里的同款标注 */
 .slot-row.row-next-up { background: #fff7ed; border-radius: 6px; }
 .slot-row.row-next-up .slot-lbl strong { color: #c2410c; }
+/* 上次执行 / 下次计划：扫读主列，宽度保底不被编辑列挤扁 */
+td.time-col { white-space: nowrap; }
 
 .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; color: #fff; white-space: nowrap; }
 .badge-stack { display: inline-flex; flex-direction: row; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -76,6 +81,14 @@ tr.row-next-up td:first-child { border-left: 3px solid #ea580c; }
   font-family: ui-monospace, Consolas, monospace;
   white-space: normal; overflow-wrap: break-word; text-align: left;
 }
+/* 首屏状态汇总行：只回答「今天坏了吗 / 启用率」，异常非零才着色 */
+.status-line { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; margin-bottom: 10px; }
+.status-line .item { display: inline-flex; align-items: center; gap: 5px; }
+.status-line .item b { font-size: 14px; }
+.status-line .item.alert { color: #b91c1c; }
+.status-line .item.ok { color: #15803d; }
+.status-line .item.neutral { color: #374151; }
+.status-line .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .muted { color: var(--muted); font-size: 13px; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 
@@ -115,17 +128,21 @@ tr.row-next-up td:first-child { border-left: 3px solid #ea580c; }
 .cal-cell.sel { outline: 2px solid #2563eb; outline-offset: 1px; }
 .cal-n { font-weight: 600; font-size: 12px; }
 .chips { display: flex; gap: 2px; flex-wrap: wrap; }
-.chip { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 6px; color: #fff; font-style: normal; }
+.chip { font-size: 11px; line-height: 15px; padding: 0 4px; border-radius: 6px; color: #fff; font-style: normal; font-weight: 600; }
 .chip.g { background: #16a34a; }
 .chip.r { background: #dc2626; }
-.chip.p { background: #7c3aed; }
+.chip.p { background: #6d28d9; } /* 与漏执行形状编码/图例/runs/任务表同紫（第 5 轮 P3：原 #7c3aed 双口径） */
 .chip.empty { background: transparent; color: var(--muted); }
-.ruler { position: relative; height: 16px; margin-left: 150px; font-size: 11px; color: var(--muted); }
+/* margin-left = .slot-lbl 180px + .slot-row gap 8px，与时间轴左边界对齐；
+   sticky：36 行长列表滚动时 0/6/12/18/24 标尺不滚出视野 */
+.ruler { position: sticky; top: 0; height: 16px; margin-left: 188px; font-size: 11px; color: var(--muted); background: #fff; }
 .ruler span { position: absolute; transform: translateX(-50%); }
 .ruler span:first-child { transform: none; }
 .ruler span:last-child { transform: translateX(-100%); }
 .slot-row { display: flex; align-items: center; height: 30px; gap: 8px; }
-.slot-lbl { width: 142px; flex: none; font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 142px 会把「新闻联播摘要RSS推送」这类长名截掉识别位（上一轮 B 评估唯一布局问题）；
+   180px ≈ 14 个 CJK 字符，覆盖绝大多数登记名，完整值仍在 title */
+.slot-lbl { width: 180px; flex: none; font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot-track { position: relative; flex: 1; height: 16px; border-left: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1;
   background: repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), var(--border) calc(25% - 1px), var(--border) 25%); }
 .slot-dot { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #fff; cursor: pointer; }
@@ -138,7 +155,7 @@ tr.row-next-up td:first-child { border-left: 3px solid #ea580c; }
 .slot-band { position: absolute; top: -6px; bottom: -6px; width: 4%; transform: translateX(-50%); background: rgba(245,158,11,.15);
   border-left: 1px solid rgba(245,158,11,.5); border-right: 1px solid rgba(245,158,11,.5); pointer-events: none; }
 .slot-now { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(220,38,38,.45); pointer-events: none; }
-.cluster-note { margin: 10px 0 8px 150px; font-size: 12px; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 6px; padding: 4px 8px; display: inline-block; }
+.cluster-note { margin: 10px 0 8px 188px; font-size: 12px; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 6px; padding: 4px 8px; display: inline-block; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; align-items: center; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .legend i.hollow { background: #fff; border: 2px solid #94a3b8; }
