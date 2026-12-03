@@ -10,7 +10,12 @@ type Row = {
   deal_count: number | null; counts_captured_at: string | null;
   rent_to_sale_ratio: number | null; rent_sample_count: number | null; rent_captured_at: string | null;
 };
-type Overview = { month: string | null; streets: { name: string; avg_price: number | null; community_count: number }[]; rows: Row[] };
+type Overview = {
+  month: string | null;
+  streets: { name: string; avg_price: number | null; community_count: number; mom_percent?: number | null }[];
+  rows: Row[];
+  monthly_totals?: { month: string; total: number; mom_percent: number | null }[];
+};
 type SortKey = 'deal_avg_price' | 'mom_percent' | 'deal_count' | 'rent_to_sale_ratio';
 type Direction = 'asc' | 'desc';
 const columns: { key: SortKey; name: string }[] = [
@@ -51,9 +56,29 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
           <span>{item.name}</span>
           <strong>{item.avg_price === null ? '—' : <>{number.format(item.avg_price)} <small>元/㎡</small></>}</strong>
           <span>{item.community_count} 个小区参与统计</span>
+          {item.mom_percent != null && item.avg_price !== null && (
+            <span className={styles.mom}>环比 {percent.format(item.mom_percent)}%</span>
+          )}
         </button>)}
       </div>
-      <p className={styles.note}>同月收录小区成交均价的等权平均，非街道全量网签均价。</p>
+      <p className={styles.note}>同月收录小区成交均价的等权平均，非街道全量网签均价。环比只对比两个月都有成交价的小区。</p>
+    </section>
+    <section aria-label="区域月度签约" className={styles.monthly}>
+      <h2>区域月度签约</h2>
+      {(data.monthly_totals ?? []).length === 0 ? <p className={styles.empty}>暂无签约采集数据</p> : (
+        <>
+          <div className={styles.cards}>
+            {(data.monthly_totals ?? []).map(item => <div key={item.month} className={styles.card}>
+              <span>{item.month}</span>
+              <strong>{number.format(item.total)} <small>套</small></strong>
+              {item.mom_percent != null && (
+                <span className={styles.mom}>环比 {percent.format(item.mom_percent)}%</span>
+              )}
+            </div>)}
+          </div>
+          <p className={styles.note}>已收录小区近 30 日签约套数之和，按采集月份归组、每小区每月取最新一次观测，非官方全量网签。</p>
+        </>
+      )}
     </section>
     <section aria-label="二手房小区列表" className={styles.list}>
       <div className={styles.toolbar}>

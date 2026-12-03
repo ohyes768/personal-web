@@ -61,6 +61,7 @@ def _record_points(record):
 def _price_metrics(path, source_owners, today):
     prices = defaultdict(dict)
     counts = {}
+    observations = defaultdict(dict)  # cid -> capture month (YYYY-MM) -> (rank, count, captured_at)
     for record in read_second_hand_price_records(path):
         cid = source_owners.get(str(record['community_id']))
         if cid is None or record.get('source') not in ('tmsf', None):
@@ -70,6 +71,15 @@ def _price_metrics(path, source_owners, today):
             rank, captured_at = price_policy.snapshot_capture(observation)
             if cid not in counts or rank > counts[cid][0]:
                 counts[cid] = (rank, observation['deal_count'], captured_at)
+            # Group signed counts by the month they were OBSERVED in, keeping only
+            # the latest observation per community per month: a community crawled
+            # twice in one month must not contribute its deal_count twice.
+            if captured_at:
+                observed_month = captured_at[:7]
+                if _MONTH_KEY.fullmatch(observed_month):
+                    slot = observations[cid].get(observed_month)
+                    if slot is None or rank > slot[0]:
+                        observations[cid][observed_month] = (rank, observation['deal_count'], captured_at)
         if record['price_type'] != price_policy.PRICE_KIND_DEAL:
             continue
         rank, _ = price_policy.snapshot_capture(record)
@@ -80,7 +90,7 @@ def _price_metrics(path, source_owners, today):
             gap = price_policy.month_gap_from_today(month, today=today)
             if gap is not None and gap >= 0 and (month not in series or rank > series[month][0]):
                 series[month] = (rank, price)
-    return prices, counts
+    return prices, counts, observations
 
 
 def _rent_metrics(data_dir, registry, community_ids, now):
@@ -127,6 +137,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     rows = []
     month = None
     street_prices = defaultdict(list)
+    street_previous = defaultdict(list)
     if registry:
         communities = [community for community in community_views(registry, data_dir, coordinates={})
                        if community['admission_state'] == 'admitted'
@@ -142,7 +153,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                     and record['source'] == 'tmsf' and record['source_kind'] == 'community'):
                 source_owners[record['source_id']] = cid
                 sources[cid].append(record)
-        prices, counts = _price_metrics(price_path, source_owners, today)
+        prices, counts, count_observations = _price_metrics(price_path, source_owners, today)
         rents = _rent_metrics(data_dir, registry, community_ids, now)
         for community in communities:
             cid = community['community_id']
@@ -172,8 +183,35 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         for row in rows:
             if row['street'] and row['deal_month'] == month and month is not None:
                 street_prices[row['street']].append(row['deal_avg_price'])
-    return {'month': month, 'rows': rows, 'streets': [
-        {'name': street, 'avg_price': mean(street_prices[street]) if street_prices[street] else None,
-         'community_count': len(street_prices[street])}
-        for street in STREETS
-    ]}
+                previous = prices[row['community_id']].get(_previous_month(month))
+                if previous:
+                    street_previous[row['street']].append(previous[1])
+        streets = []
+    for street in STREETS:
+        current_prices = street_prices[street]
+        entry = {'name': street, 'avg_price': mean(current_prices) if current_prices else None,
+                 'community_count': len(current_prices)}
+        # Fixed-sample comparison: only communities priced in BOTH months count,
+        # so a changing membership never fabricates a rise or a fall.
+        pairs = list(zip(current_prices, street_previous[street]))
+        if pairs:
+            entry['mom_percent'] = (mean(current for current, _ in pairs)
+                                    / mean(previous for _, previous in pairs) - 1) * 100
+        else:
+            entry['mom_percent'] = None
+        streets.append(entry)
+    # Monthly signed-count totals: per month, each community contributes its latest
+    # observation captured in that month (0 counts as a real zero, missing is absent).
+    # The mom compares month totals; months with no observations are skipped entirely
+    # (a month nobody crawled cannot be a zero-sales month).
+    month_totals = defaultdict(int)
+    for per_month in count_observations.values():
+        for observed_month, (_, count, _) in per_month.items():
+            month_totals[observed_month] += count
+    monthly = []
+    for observed_month in sorted(month_totals):
+        total = month_totals[observed_month]
+        previous_total = month_totals.get(_previous_month(observed_month))
+        mom = (total / previous_total - 1) * 100 if previous_total else None
+        monthly.append({'month': observed_month, 'total': total, 'mom_percent': mom})
+    return {'month': month, 'rows': rows, 'streets': streets, 'monthly_totals': monthly}
