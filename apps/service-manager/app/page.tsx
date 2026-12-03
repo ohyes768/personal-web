@@ -494,15 +494,7 @@ function ServiceList() {
             </thead>
             <tbody>
               {tabItems.map((item) => (
-                <tr
-                  key={item.id}
-                  data-service-id={item.id}
-                  className={
-                    item.primary_endpoint?.tls_check_status === "error"
-                      ? "row-anomaly"
-                      : undefined
-                  }
-                >
+                <tr key={item.id} data-service-id={item.id}>
                   <td>
                     <span className="service-name">{item.name}</span>
                     {item.description ? (
