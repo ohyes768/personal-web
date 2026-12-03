@@ -48,30 +48,28 @@ test('street and search compose; missing values always sort last', () => {
   }
 });
 
-test('monthly totals section renders totals and mom, or empty state', () => {
-  const withMonthly = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+test('latest signings section renders the newest snapshot only, or empty state', () => {
+  const withSignings = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    monthly_totals: [
-      { month: '2026-09', total: 141, mom_percent: null, captured_date: '2026-09-20' },
-      { month: '2026-10', total: 431, mom_percent: 205.7, captured_date: '2026-10-18' },
-    ],
+    latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: '2026-12-03' },
   } }));
-  assert.match(withMonthly, /区域近30日签约/);
-  assert.match(withMonthly, /141/);
-  assert.match(withMonthly, /采集于 2026-09-20/);
-  assert.match(withMonthly, /431/);
-  assert.match(withMonthly, /采集于 2026-10-18/);
-  assert.match(withMonthly, /环比 \+205\.7%/);
-  // 卡片突出「套数 + 采集日期」, 月份仅作无日期时的回退展示。
-  const noMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+  assert.match(withSignings, /区域近30日签约/);
+  assert.match(withSignings, /164/);
+  assert.match(withSignings, /采集于 2026-12-03/);
+  // 历史月份(如 9 月 3 套)不再展示: 输入里给多少个月都只渲染最新一次截面。
+  assert.doesNotMatch(withSignings, /2026-09/);
+  const withMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    monthly_totals: [{ month: '2026-09', total: 141, mom_percent: null, captured_date: null }],
+    latest_signings: { month: '2026-12', total: 164, mom_percent: 133.33, captured_date: '2026-12-03' },
   } }));
-  const monthlySection = noMom.slice(noMom.indexOf('区域近30日签约'), noMom.indexOf('二手房小区列表'));
-  assert.match(monthlySection, /141/);
-  assert.match(monthlySection, /2026-09/);
-  assert.doesNotMatch(monthlySection, /环比 \+/);
-  // 缺字段或空列表: 整块显示空态文案。
+  assert.match(withMom, /环比 \+133\.33%/);
+  // 缺采集日期时兜底展示观测月份。
+  const fallbackMonth = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: null },
+  } }));
+  assert.match(fallbackMonth, /2026-12/);
+  // 空对象或 null: 整块显示空态文案。
   const empty = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
   assert.match(empty, /暂无签约采集数据/);
 });

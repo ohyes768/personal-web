@@ -218,13 +218,10 @@ def test_monthly_totals_group_by_capture_month_and_compute_mom(overview):
         trend('a', [('2026-11', 42_000)], captured='2026-11-10T10:00:00+00:00', deal_count=3),
         trend('b', [('2026-11', 50_000)], captured='2026-11-11T10:00:00+00:00', deal_count=0),
     )
-    assert data['monthly_totals'] == [
-        # 2026-10: a 的最新一次 10 月观测是 8 套(20 日覆盖 15 日), b 没有观测
-        {'month': '2026-10', 'total': 8, 'mom_percent': None, 'captured_date': '2026-10-20'},
-        # 2026-11: a 的 3 套 + b 的 0 套 = 3 套; 环比 3/8-1
-        {'month': '2026-11', 'total': 3, 'mom_percent': pytest.approx((3 / 8 - 1) * 100),
-         'captured_date': '2026-11-11'},
-    ]
+    # 只有最新观测月出现在 latest_signings; 10 月只作为环比基数, 不再单独展示
+    assert data['latest_signings'] == {'month': '2026-11', 'total': 3,
+                                       'mom_percent': pytest.approx((3 / 8 - 1) * 100),
+                                       'captured_date': '2026-11-11'}
 
 
 def test_monthly_totals_retained_counts_and_gap_months(overview):
@@ -240,17 +237,15 @@ def test_monthly_totals_retained_counts_and_gap_months(overview):
         *published,
         trend('b', [('2026-11', 50_000)], captured='2026-11-20T10:00:00+00:00', deal_count=4),
     )
-    assert data['monthly_totals'] == [
-        {'month': '2026-09', 'total': 12, 'mom_percent': None, 'captured_date': '2026-09-20'},
-        # 10 月没有任何观测: 跳过, 不产出 0 套的假月份
-        {'month': '2026-11', 'total': 4, 'mom_percent': None, 'captured_date': '2026-11-20'},
-    ]
+    # 只有最新观测月出现在 latest_signings; 9 月只作为环比基数(此处无相邻观测, 环比为空)
+    assert data['latest_signings'] == {'month': '2026-11', 'total': 4, 'mom_percent': None,
+                                       'captured_date': '2026-11-20'}
 
 
-def test_empty_directory_has_no_monthly_totals(overview):
+def test_empty_directory_has_no_latest_signings(overview):
     _, query, _ = overview
     data = query()
-    assert data['monthly_totals'] == []
+    assert data['latest_signings'] is None
     assert data['rows'] == [] and data['month'] is None
 
 
@@ -258,4 +253,4 @@ def test_empty_directory_keeps_four_empty_cards(overview):
     _, query, _ = overview
     assert query() == {'month': None, 'rows': [], 'streets': [
         {'name': street, 'avg_price': None, 'community_count': 0, 'mom_percent': None} for street in ('西兴', '长河', '浦沿', '滨盛')
-    ], 'monthly_totals': []}
+    ], 'latest_signings': None}

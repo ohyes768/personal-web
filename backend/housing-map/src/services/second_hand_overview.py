@@ -200,10 +200,12 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         else:
             entry['mom_percent'] = None
         streets.append(entry)
-    # Monthly signed-count totals: per month, each community contributes its latest
+    # Latest signed-count snapshot: per month, each community contributes its latest
     # observation captured in that month (0 counts as a real zero, missing is absent).
-    # The mom compares month totals; months with no observations are skipped entirely
-    # (a month nobody crawled cannot be a zero-sales month).
+    # Only the newest observation month is surfaced — earlier months had sparse
+    # crawl coverage and their totals would mislead more than inform. The mom
+    # compares the latest total with the previous observed month's total; months
+    # nobody crawled are skipped (not zero-sales months).
     month_totals = defaultdict(int)
     month_captures = defaultdict(list)
     for per_month in count_observations.values():
@@ -211,13 +213,13 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             month_totals[observed_month] += count
             if captured_at:
                 month_captures[observed_month].append(captured_at)
-    monthly = []
-    for observed_month in sorted(month_totals):
-        total = month_totals[observed_month]
-        previous_total = month_totals.get(_previous_month(observed_month))
+    monthly = None
+    if month_totals:
+        latest_month = max(month_totals)
+        total = month_totals[latest_month]
+        previous_total = month_totals.get(_previous_month(latest_month))
         mom = (total / previous_total - 1) * 100 if previous_total else None
-        captures = month_captures[observed_month]
-        captured_date = max(captures)[:10] if captures else None
-        monthly.append({'month': observed_month, 'total': total, 'mom_percent': mom,
-                        'captured_date': captured_date})
-    return {'month': month, 'rows': rows, 'streets': streets, 'monthly_totals': monthly}
+        captures = month_captures[latest_month]
+        monthly = {'month': latest_month, 'total': total, 'mom_percent': mom,
+                   'captured_date': max(captures)[:10] if captures else None}
+    return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly}

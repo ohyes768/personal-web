@@ -14,7 +14,7 @@ type Overview = {
   month: string | null;
   streets: { name: string; avg_price: number | null; community_count: number; mom_percent?: number | null }[];
   rows: Row[];
-  monthly_totals?: { month: string; total: number; mom_percent: number | null; captured_date: string | null }[];
+  latest_signings?: { month: string; total: number; mom_percent: number | null; captured_date: string | null } | null;
 };
 type SortKey = 'deal_avg_price' | 'mom_percent' | 'deal_count' | 'rent_to_sale_ratio';
 type Direction = 'asc' | 'desc';
@@ -65,18 +65,18 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
     </section>
     <section aria-label="区域近30日签约" className={styles.monthly}>
       <h2>区域近30日签约</h2>
-      {(data.monthly_totals ?? []).length === 0 ? <p className={styles.empty}>暂无签约采集数据</p> : (
+      {!data.latest_signings ? <p className={styles.empty}>暂无签约采集数据</p> : (
         <>
           <div className={styles.cards}>
-            {(data.monthly_totals ?? []).map(item => <div key={item.month} className={styles.card}>
-              <strong>{number.format(item.total)} <small>套</small></strong>
-              <span>{item.captured_date ? `采集于 ${item.captured_date}` : item.month}</span>
-              {item.mom_percent != null && (
-                <span className={styles.mom}>环比 {percent.format(item.mom_percent)}%</span>
+            <div className={styles.card}>
+              <strong>{number.format(data.latest_signings.total)} <small>套</small></strong>
+              <span>{data.latest_signings.captured_date ? `采集于 ${data.latest_signings.captured_date}` : data.latest_signings.month}</span>
+              {data.latest_signings.mom_percent != null && (
+                <span className={styles.mom}>环比 {percent.format(data.latest_signings.mom_percent)}%</span>
               )}
-            </div>)}
+            </div>
           </div>
-          <p className={styles.note}>已收录小区「近 30 日签约」套数之和，为采集当日的网站截面值（非自然月成交），每小区每月取最新一次观测，非官方全量网签。</p>
+          <p className={styles.note}>已收录小区「近 30 日签约」套数之和，为最近一次采集当日的网站截面值（非自然月成交），每小区取最新一次观测，非官方全量网签。</p>
         </>
       )}
     </section>
