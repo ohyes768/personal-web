@@ -10,7 +10,7 @@ for (const ext of ['.ts', '.tsx']) require.extensions[ext] = (module, filename) 
 }).outputText, filename);
 require.extensions['.css'] = module => { module.exports = { default: {} }; };
 
-const { SecondHandOverviewView, filterOverviewRows } = require('../src/components/community/SecondHandOverview.tsx');
+const { SecondHandOverviewView, filterOverviewRows, trendPath } = require('../src/components/community/SecondHandOverview.tsx');
 const rows = [
   { community_id: 'a', community_name: '风雅花园', street: '西兴', deal_avg_price: 30000, deal_month: '2026-10', mom_percent: 1.2, deal_count: 0, counts_captured_at: '2026-11-29T16:00:00+00:00', rent_to_sale_ratio: 450, rent_sample_count: 4, rent_captured_at: '2026-11-01' },
   { community_id: 'b', community_name: '滨江花园', street: null, deal_avg_price: null, deal_month: null, mom_percent: null, deal_count: null, counts_captured_at: null, rent_to_sale_ratio: null, rent_sample_count: null, rent_captured_at: null },
@@ -46,6 +46,35 @@ test('street and search compose; missing values always sort last', () => {
   for (const direction of ['asc', 'desc']) {
     assert.deepEqual(filterOverviewRows([...rows].reverse(), '', null, 'deal_count', direction).map(r => r.community_id), ['a', 'b']);
   }
+});
+
+test('region trend chart renders above the list; sparkline column renders per row', () => {
+  // 折线几何: 两点归一化到 [0,height], 高点在上(y 小)。
+  assert.equal(trendPath([10, 20], 100, 50), 'M0.0,50.0 L100.0,0.0');
+  assert.equal(trendPath([7], 100, 50), '');
+  const withCharts = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    region_trend: [
+      { month: '2026-10', avg_price: 30000, community_count: 1 },
+      { month: '2026-11', avg_price: 48000, community_count: 2 },
+    ],
+    rows: [{ ...rows[0], price_trend: [
+      { month: '2026-10', avg_price: 30000 },
+      { month: '2026-11', avg_price: 36000 },
+    ] }],
+  } }));
+  assert.match(withCharts, /区域月度均价走势/);
+  assert.match(withCharts, /均价走势/);
+  assert.match(withCharts, /2026-10/);
+  assert.match(withCharts, /48,000/);
+  assert.match(withCharts, /aria-label="2 个月均价走势/);
+  // 单点 price_trend: sparkline 列显示 —; region_trend 缺失显示空态。
+  const noTrend = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    region_trend: [],
+    rows: [{ ...rows[0], price_trend: [{ month: '2026-11', avg_price: 36000 }] }],
+  } }));
+  assert.match(noTrend, /暂无区域月度均价数据/);
 });
 
 test('latest signings section renders the newest snapshot only, or empty state', () => {

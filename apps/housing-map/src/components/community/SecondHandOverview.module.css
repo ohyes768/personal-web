@@ -13,6 +13,10 @@
 .monthly .card { cursor: default; }
 .monthly .card:hover { background: #fff; border-color: var(--line); }
 .monthly .note { margin-bottom: 0; }
+.sparkline { color: #17664e; display: block; }
+.trendEmpty { color: var(--muted); }
+.regionChart svg { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: .45rem; }
+.regionAxis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-size: .78rem; color: var(--muted); padding: .35rem .1rem 0; }
 .note { margin: .65rem 0 1.5rem; }
 .list { border-block: 1px solid var(--line); }
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .8rem 0; }

@@ -138,6 +138,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     month = None
     street_prices = defaultdict(list)
     street_previous = defaultdict(list)
+    region_months = defaultdict(list)
     if registry:
         communities = [community for community in community_views(registry, data_dir, coordinates={})
                        if community['admission_state'] == 'admitted'
@@ -175,11 +176,15 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             _, count, counts_captured = counts.get(cid, (None, None, None))
             unit_rent, sample_count, rent_captured = rents.get(cid, (None, None, None))
             ratio = price / unit_rent if price is not None and _positive(unit_rent) else None
+            price_series = sorted((month, value) for month, (_, value) in prices[cid].items())
+            for series_month, series_price in price_series:
+                region_months[series_month].append(series_price)
             rows.append(dict(community_id=cid, community_name=community['community_name'], street=street,
                              deal_avg_price=price, deal_month=deal_month, mom_percent=mom,
                              deal_count=count, counts_captured_at=counts_captured,
                              rent_to_sale_ratio=ratio if _positive(ratio) else None,
-                             rent_sample_count=sample_count, rent_captured_at=rent_captured))
+                             rent_sample_count=sample_count, rent_captured_at=rent_captured,
+                             price_trend=[{'month': m, 'avg_price': p} for m, p in price_series]))
         for row in rows:
             if row['street'] and row['deal_month'] == month and month is not None:
                 street_prices[row['street']].append(row['deal_avg_price'])
@@ -222,4 +227,10 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         captures = month_captures[latest_month]
         monthly = {'month': latest_month, 'total': total, 'mom_percent': mom,
                    'captured_date': max(captures)[:10] if captures else None}
-    return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly}
+    # Region-level monthly average: equal-weight mean of communities priced in that
+    # month. Membership varies month to month (crawls and deal activity differ),
+    # so the caller must present this as a trend reference, not exact YoY data.
+    region_trend = [{'month': m, 'avg_price': int(mean(v)), 'community_count': len(v)}
+                    for m, v in sorted(region_months.items())]
+    return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly,
+            'region_trend': region_trend}

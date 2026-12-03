@@ -93,6 +93,25 @@ def test_street_cards_use_one_month_and_count_each_master_once(overview):
     # d has no street evidence in its address; the TMSF 滨盛 area label groups it.
     assert rows['d']['street'] == '滨盛' and rows['d']['deal_month'] == '2026-11'
     assert rows['h']['deal_avg_price'] is None
+    # 小区级历史走势: a 有 10 月/11 月两个点, h 无价格则无走势。
+    assert rows['a']['price_trend'] == [{'month': '2026-10', 'avg_price': 30_000},
+                                        {'month': '2026-11', 'avg_price': 40_000}]
+    assert rows['h']['price_trend'] == []
+
+
+def test_region_trend_aggregates_equal_weight_per_month(overview):
+    add, query, _ = overview
+    add('a', '西兴')
+    add('b', '长河')
+    data = query(
+        trend('a', [('2026-10', 30_000), ('2026-11', 36_000)]),
+        trend('b', [('2026-11', 60_000)]),
+    )
+    # 10 月只有 a: 均价 30000; 11 月 a+b 等权: (36000+60000)/2 = 48000
+    assert data['region_trend'] == [
+        {'month': '2026-10', 'avg_price': 30_000, 'community_count': 1},
+        {'month': '2026-11', 'avg_price': 48_000, 'community_count': 2},
+    ]
 
 
 def test_street_mom_uses_only_communities_present_in_both_months(overview):
@@ -136,7 +155,11 @@ def test_month_gaps_invalid_dates_and_independent_signed_counts(overview):
     assert rows['a'] == dict(community_id='a', community_name='住宅a', street='长河',
                              deal_avg_price=40_000, deal_month='2026-11', mom_percent=None,
                              deal_count=0, counts_captured_at='2026-11-29T16:00:00+00:00',
-                             rent_to_sale_ratio=None, rent_sample_count=None, rent_captured_at=None)
+                             rent_to_sale_ratio=None, rent_sample_count=None, rent_captured_at=None,
+                             # 0 价与非法月份(2026-10 的 0, "2026-12-01", "2026-13")被剔除;
+                             # 未来月 2027-01 因 month_gap<0 不入序列。
+                             price_trend=[{'month': '2026-09', 'avg_price': 30_000},
+                                          {'month': '2026-11', 'avg_price': 40_000}])
     assert rows['b']['deal_month'] is None and rows['b']['deal_count'] is None
     assert rows['c']['deal_month'] == '2026-06' and rows['c']['mom_percent'] == pytest.approx(20)
 
@@ -253,4 +276,4 @@ def test_empty_directory_keeps_four_empty_cards(overview):
     _, query, _ = overview
     assert query() == {'month': None, 'rows': [], 'streets': [
         {'name': street, 'avg_price': None, 'community_count': 0, 'mom_percent': None} for street in ('西兴', '长河', '浦沿', '滨盛')
-    ], 'latest_signings': None}
+    ], 'latest_signings': None, 'region_trend': []}
