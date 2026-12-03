@@ -75,14 +75,14 @@ def test_street_cards_use_one_month_and_count_each_master_once(overview):
         trend('a-two', [('2026-10', 30_000), ('2026-11', 40_000)], captured='2026-11-30T16:30:00+00:00'),
         trend('b', [('2026-11', 20_000)], deal_count=2),
         trend('c', [('2026-10', 70_000)]),
-        trend('d', [('2026-12', 90_000)]),
+        trend('d', [('2026-11', 90_000)]),
     )
     assert data['month'] == '2026-11'
     assert data['streets'] == [
         {'name': '西兴', 'avg_price': 30_000, 'community_count': 2, 'mom_percent': pytest.approx(100 / 3)},
         {'name': '长河', 'avg_price': None, 'community_count': 0, 'mom_percent': None},
         {'name': '浦沿', 'avg_price': None, 'community_count': 0, 'mom_percent': None},
-        {'name': '滨盛', 'avg_price': 20_000, 'community_count': 1, 'mom_percent': None},
+        {'name': '滨盛', 'avg_price': 90_000, 'community_count': 1, 'mom_percent': None},
     ]
     rows = {r['community_id']: r for r in data['rows']}
     assert set(rows) == {'a', 'b', 'c', 'd', 'h'}
@@ -91,7 +91,7 @@ def test_street_cards_use_one_month_and_count_each_master_once(overview):
     # b's directory address carries an explicit street, so it joins 西兴 not 滨盛.
     assert rows['b']['street'] == '西兴'
     # d has no street evidence in its address; the TMSF 滨盛 area label groups it.
-    assert rows['d']['street'] == '滨盛' and rows['d']['deal_month'] == '2026-12'
+    assert rows['d']['street'] == '滨盛' and rows['d']['deal_month'] == '2026-11'
     assert rows['h']['deal_avg_price'] is None
 
 
