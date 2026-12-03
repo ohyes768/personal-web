@@ -13,6 +13,7 @@ from src.api.routes import router
 from src.config import get_settings
 from src.core.indexes import index_codes
 from src.services.scheduler import JOB_DAILY, JOB_VALUATION, RefreshScheduler
+from src.services.star50_service import Star50Service
 from src.services.store import Store
 from src.services.trend_service import WeeklyTrendService
 from src.services.valuation_service import ValuationService
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     store = Store(settings.data_dir / "index-trends.db")
     trend_service = WeeklyTrendService(store)
+    star50_service = Star50Service(store, trend_service.trading_calendar)
     valuation_service = ValuationService(
         store,
         token=settings.lixinger_token.get_secret_value(),
@@ -79,6 +81,7 @@ def create_app() -> FastAPI:
         daily_cron=settings.daily_refresh_cron,
         valuation_fn=jobs[JOB_VALUATION],
         valuation_cron=settings.valuation_refresh_cron,
+        star50_fn=star50_service.collect,
     )
 
     @asynccontextmanager
@@ -87,18 +90,20 @@ def create_app() -> FastAPI:
         app.state.scheduler = scheduler
         app.state.trend_service = trend_service
         app.state.valuation_service = valuation_service
+        app.state.star50_service = star50_service
         # 启动估值初始化；简报调度与投递由 Hermes 负责。
         valuation_init = asyncio.create_task(_refresh_valuation(valuation_service))
+        star50_init = asyncio.create_task(scheduler.run_star50())
         logger.info("index-trends %s 启动，数据目录 %s", __version__, settings.data_dir)
-        yield
-        valuation_init.cancel()
         try:
-            await valuation_init
-        except asyncio.CancelledError:
-            pass
-        await scheduler.shutdown()
-        store.close()
-        logger.info("index-trends 已关闭")
+            yield
+        finally:
+            valuation_init.cancel()
+            star50_init.cancel()
+            await asyncio.gather(valuation_init, star50_init, return_exceptions=True)
+            await scheduler.shutdown()
+            store.close()
+            logger.info("index-trends 已关闭")
 
     app = FastAPI(title="Index Trends API", version=__version__, lifespan=lifespan)
     app.include_router(router)
@@ -108,8 +113,13 @@ def create_app() -> FastAPI:
 async def _refresh_valuation(valuation_service: ValuationService) -> None:
     """采集全部指数的估值（尽力而为）：异常只记录，不影响行情。"""
     for code in index_codes():
+        worker = asyncio.create_task(asyncio.to_thread(valuation_service.refresh, index_code=code))
         try:
-            await asyncio.to_thread(valuation_service.refresh, index_code=code)
+            await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            # 取消等待无法停止已经在读写 SQLite 的线程，退出前先等本次调用落地。
+            await asyncio.gather(worker, return_exceptions=True)
+            raise
         except Exception as exc:  # noqa: BLE001 — 估值问题不阻断其他链路
             logger.warning("估值采集失败 %s: %s", code, exc)
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -344,6 +345,7 @@ class Store:
         self._apply_migration("004_weekly_bars_is_partial", self._add_is_partial_column)
         self._apply_migration("005_valuation_tables", self._add_valuation_tables)
         self._apply_migration("006_multi_index", self._migrate_multi_index)
+        self._apply_migration("007_strategy_implied_volatility", self._add_strategy_iv_table)
         self._seed_index_rows()
         if self._has_weekly_models():
             # 已切到周线管线的库（周线快照已发布过）：补做 kind 映射
@@ -351,6 +353,30 @@ class Store:
                 "002_report_settings_weekly_kind", self._migrate_report_settings
             )
         self._conn.commit()
+
+    def _add_strategy_iv_table(self) -> None:
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS strategy_iv ("
+            "index_code TEXT NOT NULL, date TEXT NOT NULL, iv REAL NOT NULL, "
+            "PRIMARY KEY (index_code, date))"
+        )
+
+    def upsert_strategy_iv(self, index_code: str, values: list[tuple[str, float]]) -> None:
+        # 隐波后台任务与估值线程并行，分开连接以避免共享事务。
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
+            connection.executemany(
+                "INSERT INTO strategy_iv (index_code, date, iv) VALUES (?, ?, ?) "
+                "ON CONFLICT(index_code, date) DO UPDATE SET iv=excluded.iv",
+                [(index_code, day, iv) for day, iv in values],
+            )
+
+    def load_strategy_iv(self, index_code: str, start: str, end: str) -> dict[str, float]:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            rows = connection.execute(
+                "SELECT date, iv FROM strategy_iv WHERE index_code=? AND date BETWEEN ? AND ?",
+                (index_code, start, end),
+            ).fetchall()
+        return dict(rows)
 
     def _table_columns(self, table: str) -> set[str]:
         """表的列名集合；表不存在时返回空集。"""

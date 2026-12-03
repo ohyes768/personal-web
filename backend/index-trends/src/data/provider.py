@@ -74,13 +74,15 @@ def fetch_kline(
     period: str,
     count: int,
     client: httpx.Client,
+    *,
+    adjustment: str = "qfq",
 ) -> list[KlineBar]:
     """拉取指定周期的K线。period: "month" | "week" | "day"。
 
     周K 返回的行按周聚合，date 为该周实际最后交易日（进行中的周为最近
     一个已收盘交易日）——具体判定由 src/data/validate.py 按交易日历完成。
     """
-    params = {"param": f"{symbol},{period},,,{count},qfq"}
+    params = {"param": f"{symbol},{period},,,{count},{adjustment}"}
     try:
         resp = client.get(TENCENT_KLINE_URL, params=params)
     except httpx.HTTPError as e:

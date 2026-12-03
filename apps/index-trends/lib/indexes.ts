@@ -7,6 +7,7 @@ export const INDEX_OPTIONS = [
   { code: "000300", name: "沪深300", hasChannel: true },
   // 创业板50 有行情走势与估值分位，但不拟合回归通道
   { code: "399673", name: "创业板50", hasChannel: false },
+  { code: "000688", name: "科创50", hasChannel: false },
 ] as const;
 
 export type IndexCode = (typeof INDEX_OPTIONS)[number]["code"];

@@ -7,6 +7,7 @@ import type {
   IndicesOverview,
   PriceSeries,
   RefreshResult,
+  Star50Strategy,
   ValuationHistory,
   ValuationMetric,
 } from "./types";
@@ -38,6 +39,8 @@ export const api = {
   status: (code: string, model: CurrentModelKind) =>
     fetchJSON<CurrentStatus>(`/indices/${code}/status?model=${model}`),
   valuation: (code: string) => fetchJSON<Valuation>(`/indices/${code}/valuation`),
+  star50Strategy: (signal: AbortSignal) =>
+    fetchJSON<Star50Strategy>("/indices/000688/strategy", { signal }),
   prices: (code: string, weeks = 260) =>
     fetchJSON<PriceSeries>(`/indices/${code}/prices?weeks=${weeks}`),
   valuationHistory: (code: string, metric: ValuationMetric, window?: string) =>
