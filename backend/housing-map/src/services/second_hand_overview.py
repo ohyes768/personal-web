@@ -205,13 +205,19 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     # The mom compares month totals; months with no observations are skipped entirely
     # (a month nobody crawled cannot be a zero-sales month).
     month_totals = defaultdict(int)
+    month_captures = defaultdict(list)
     for per_month in count_observations.values():
-        for observed_month, (_, count, _) in per_month.items():
+        for observed_month, (_, count, captured_at) in per_month.items():
             month_totals[observed_month] += count
+            if captured_at:
+                month_captures[observed_month].append(captured_at)
     monthly = []
     for observed_month in sorted(month_totals):
         total = month_totals[observed_month]
         previous_total = month_totals.get(_previous_month(observed_month))
         mom = (total / previous_total - 1) * 100 if previous_total else None
-        monthly.append({'month': observed_month, 'total': total, 'mom_percent': mom})
+        captures = month_captures[observed_month]
+        captured_date = max(captures)[:10] if captures else None
+        monthly.append({'month': observed_month, 'total': total, 'mom_percent': mom,
+                        'captured_date': captured_date})
     return {'month': month, 'rows': rows, 'streets': streets, 'monthly_totals': monthly}

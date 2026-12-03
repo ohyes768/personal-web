@@ -52,22 +52,24 @@ test('monthly totals section renders totals and mom, or empty state', () => {
   const withMonthly = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     monthly_totals: [
-      { month: '2026-09', total: 141, mom_percent: null },
-      { month: '2026-10', total: 431, mom_percent: 205.7 },
+      { month: '2026-09', total: 141, mom_percent: null, captured_date: '2026-09-20' },
+      { month: '2026-10', total: 431, mom_percent: 205.7, captured_date: '2026-10-18' },
     ],
   } }));
-  assert.match(withMonthly, /区域月度签约/);
-  assert.match(withMonthly, /2026-09/);
+  assert.match(withMonthly, /区域近30日签约/);
   assert.match(withMonthly, /141/);
+  assert.match(withMonthly, /采集于 2026-09-20/);
   assert.match(withMonthly, /431/);
+  assert.match(withMonthly, /采集于 2026-10-18/);
   assert.match(withMonthly, /环比 \+205\.7%/);
-  // 无环比的月份不渲染月度环比 span（街道卡片的环比在别的 section, 不受影响）。
+  // 卡片突出「套数 + 采集日期」, 月份仅作无日期时的回退展示。
   const noMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    monthly_totals: [{ month: '2026-09', total: 141, mom_percent: null }],
+    monthly_totals: [{ month: '2026-09', total: 141, mom_percent: null, captured_date: null }],
   } }));
-  const monthlySection = noMom.slice(noMom.indexOf('区域月度签约'), noMom.indexOf('二手房小区列表'));
+  const monthlySection = noMom.slice(noMom.indexOf('区域近30日签约'), noMom.indexOf('二手房小区列表'));
   assert.match(monthlySection, /141/);
+  assert.match(monthlySection, /2026-09/);
   assert.doesNotMatch(monthlySection, /环比 \+/);
   // 缺字段或空列表: 整块显示空态文案。
   const empty = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));

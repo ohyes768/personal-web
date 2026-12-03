@@ -220,9 +220,10 @@ def test_monthly_totals_group_by_capture_month_and_compute_mom(overview):
     )
     assert data['monthly_totals'] == [
         # 2026-10: a 的最新一次 10 月观测是 8 套(20 日覆盖 15 日), b 没有观测
-        {'month': '2026-10', 'total': 8, 'mom_percent': None},
+        {'month': '2026-10', 'total': 8, 'mom_percent': None, 'captured_date': '2026-10-20'},
         # 2026-11: a 的 3 套 + b 的 0 套 = 3 套; 环比 3/8-1
-        {'month': '2026-11', 'total': 3, 'mom_percent': pytest.approx((3 / 8 - 1) * 100)},
+        {'month': '2026-11', 'total': 3, 'mom_percent': pytest.approx((3 / 8 - 1) * 100),
+         'captured_date': '2026-11-11'},
     ]
 
 
@@ -240,9 +241,9 @@ def test_monthly_totals_retained_counts_and_gap_months(overview):
         trend('b', [('2026-11', 50_000)], captured='2026-11-20T10:00:00+00:00', deal_count=4),
     )
     assert data['monthly_totals'] == [
-        {'month': '2026-09', 'total': 12, 'mom_percent': None},
+        {'month': '2026-09', 'total': 12, 'mom_percent': None, 'captured_date': '2026-09-20'},
         # 10 月没有任何观测: 跳过, 不产出 0 套的假月份
-        {'month': '2026-11', 'total': 4, 'mom_percent': None},
+        {'month': '2026-11', 'total': 4, 'mom_percent': None, 'captured_date': '2026-11-20'},
     ]
 
 
