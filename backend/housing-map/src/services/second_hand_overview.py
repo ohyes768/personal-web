@@ -115,9 +115,10 @@ def _rent_metrics(data_dir, registry, community_ids, now):
         valid, _ = select_valid([sample for sample in entry['samples'] if isinstance(sample, dict)])
         stats = group_stats(valid, bedrooms=None, band=None)
         reference = stats['rent_reference']
-        unit_rent = (reference['median_unit_rent_yuan_m2_month']
-                     if reference and not is_stale(captured, now=now) else None)
-        metrics[cid] = (unit_rent, stats['sample_count'], captured)
+        # 过期样本仍给出参考值, 由 rent_stale 标注让前端明示「旧数据」,
+        # 而不是整列消失; is_stale 只决定标注, 不决定有无。
+        unit_rent = reference['median_unit_rent_yuan_m2_month'] if reference else None
+        metrics[cid] = (unit_rent, stats['sample_count'], captured, is_stale(captured, now=now))
     return metrics
 
 
@@ -136,9 +137,13 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     registry = existing_registry(data_dir, read_only=True)
     rows = []
     month = None
+    streets = []
     street_prices = defaultdict(list)
     street_previous = defaultdict(list)
     region_months = defaultdict(list)
+    # Per-street, per-month signed-count totals for the card's dual-month display.
+    street_counts = defaultdict(lambda: defaultdict(int))
+    street_count_months = defaultdict(lambda: defaultdict(list))
     if registry:
         communities = [community for community in community_views(registry, data_dir, coordinates={})
                        if community['admission_state'] == 'admitted'
@@ -174,7 +179,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                 if street and (month is None or deal_month > month):
                     month = deal_month
             _, count, counts_captured = counts.get(cid, (None, None, None))
-            unit_rent, sample_count, rent_captured = rents.get(cid, (None, None, None))
+            unit_rent, sample_count, rent_captured, rent_stale = rents.get(cid, (None, None, None, False))
             ratio = price / unit_rent if price is not None and _positive(unit_rent) else None
             price_series = sorted((month, value) for month, (_, value) in prices[cid].items())
             for series_month, series_price in price_series:
@@ -184,6 +189,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                              deal_count=count, counts_captured_at=counts_captured,
                              rent_to_sale_ratio=ratio if _positive(ratio) else None,
                              rent_sample_count=sample_count, rent_captured_at=rent_captured,
+                             rent_stale=rent_stale,
                              price_trend=[{'month': m, 'avg_price': p} for m, p in price_series]))
         for row in rows:
             if row['street'] and row['deal_month'] == month and month is not None:
@@ -191,11 +197,57 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                 previous = prices[row['community_id']].get(_previous_month(month))
                 if previous:
                     street_previous[row['street']].append(previous[1])
-        streets = []
+
+    # Signed-count aggregation runs BEFORE the card loop: street_counts feeds the
+    # cards' 当月/上月 columns. Month keys are CAPTURE months (30-day-window
+    # snapshots; the deal month is unknown to us), aligned with latest_signings.
+    month_totals = defaultdict(int)
+    month_captures = defaultdict(list)
+    for cid, per_month in count_observations.items():
+        cid_street = next((row['street'] for row in rows if row['community_id'] == cid), None)
+        for observed_month, (_, count, captured_at) in per_month.items():
+            month_totals[observed_month] += count
+            if captured_at:
+                month_captures[observed_month].append(captured_at)
+            if cid_street:
+                street_counts[cid_street][observed_month] += count
+                if captured_at:
+                    street_count_months[cid_street][observed_month].append(captured_at)
+
+    def _month_counts(street: str, target: str | None) -> int | None:
+        """Signed-count total for a street in one capture month; None when no observation.
+
+        Signed counts are 30-day-window snapshots keyed by CAPTURE month (the deal
+        month is unknown to us), so the card's 当月/上月 columns mean "the latest
+        capture month's window" and "the capture month before that" — aligned with
+        latest_signings, not with the deal-price month axis.
+        """
+        if target is None or target not in street_counts[street]:
+            return None
+        return street_counts[street][target]
+
+    def _month_capture(street: str, target: str | None) -> str | None:
+        captures = street_count_months[street].get(target or '', [])
+        return max(captures)[:10] if captures else None
+
     for street in STREETS:
         current_prices = street_prices[street]
-        entry = {'name': street, 'avg_price': mean(current_prices) if current_prices else None,
-                 'community_count': len(current_prices)}
+        current_month = month
+        previous_month = _previous_month(month) if month else None
+        # 均价口径: 该街道当月有价小区等权平均; 上月取各小区走势里的上月价(有价才算)。
+        current = {'avg_price': mean(current_prices) if current_prices else None,
+                   'community_count': len(current_prices),
+                   'deal_count': _month_counts(street, current_month),
+                   'captured_date': _month_capture(street, current_month)}
+        previous_prices = [prices[row['community_id']][previous_month][1]
+                           for row in rows if row['street'] == street
+                           and previous_month in prices[row['community_id']]]
+        previous = {'avg_price': mean(previous_prices) if previous_prices else None,
+                    'community_count': len(previous_prices),
+                    'deal_count': _month_counts(street, previous_month),
+                    'captured_date': _month_capture(street, previous_month)}
+        entry = {'name': street, 'month': current_month, 'previous_month': previous_month,
+                 'current': current, 'previous': previous}
         # Fixed-sample comparison: only communities priced in BOTH months count,
         # so a changing membership never fabricates a rise or a fall.
         pairs = list(zip(current_prices, street_previous[street]))
@@ -205,19 +257,6 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         else:
             entry['mom_percent'] = None
         streets.append(entry)
-    # Latest signed-count snapshot: per month, each community contributes its latest
-    # observation captured in that month (0 counts as a real zero, missing is absent).
-    # Only the newest observation month is surfaced — earlier months had sparse
-    # crawl coverage and their totals would mislead more than inform. The mom
-    # compares the latest total with the previous observed month's total; months
-    # nobody crawled are skipped (not zero-sales months).
-    month_totals = defaultdict(int)
-    month_captures = defaultdict(list)
-    for per_month in count_observations.values():
-        for observed_month, (_, count, captured_at) in per_month.items():
-            month_totals[observed_month] += count
-            if captured_at:
-                month_captures[observed_month].append(captured_at)
     monthly = None
     if month_totals:
         latest_month = max(month_totals)

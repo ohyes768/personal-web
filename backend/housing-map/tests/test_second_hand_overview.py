@@ -79,10 +79,24 @@ def test_street_cards_use_one_month_and_count_each_master_once(overview):
     )
     assert data['month'] == '2026-11'
     assert data['streets'] == [
-        {'name': '西兴', 'avg_price': 30_000, 'community_count': 2, 'mom_percent': pytest.approx(100 / 3)},
-        {'name': '长河', 'avg_price': None, 'community_count': 0, 'mom_percent': None},
-        {'name': '浦沿', 'avg_price': None, 'community_count': 0, 'mom_percent': None},
-        {'name': '滨盛', 'avg_price': 90_000, 'community_count': 1, 'mom_percent': None},
+        {'name': '西兴', 'month': '2026-11', 'previous_month': '2026-10',
+         # 西兴签约 = a-one 100 套 + b 2 套 (b 地址含"西兴街道", 归西兴), captured 取最新 11-29。
+         'current': {'avg_price': 30_000, 'community_count': 2, 'deal_count': 102, 'captured_date': '2026-11-29'},
+         'previous': {'avg_price': 30_000, 'community_count': 1, 'deal_count': None, 'captured_date': None},
+         'mom_percent': pytest.approx(100 / 3)},
+        {'name': '长河', 'month': '2026-11', 'previous_month': '2026-10',
+         'current': {'avg_price': None, 'community_count': 0, 'deal_count': None, 'captured_date': None},
+         'previous': {'avg_price': 70_000, 'community_count': 1, 'deal_count': None, 'captured_date': None},
+         'mom_percent': None},
+        {'name': '浦沿', 'month': '2026-11', 'previous_month': '2026-10',
+         'current': {'avg_price': None, 'community_count': 0, 'deal_count': None, 'captured_date': None},
+         'previous': {'avg_price': None, 'community_count': 0, 'deal_count': None, 'captured_date': None},
+         'mom_percent': None},
+        {'name': '滨盛', 'month': '2026-11', 'previous_month': '2026-10',
+         # b 的地址证据把它归入西兴, 所以滨盛无签约观测。
+         'current': {'avg_price': 90_000, 'community_count': 1, 'deal_count': None, 'captured_date': None},
+         'previous': {'avg_price': None, 'community_count': 0, 'deal_count': None, 'captured_date': None},
+         'mom_percent': None},
     ]
     rows = {r['community_id']: r for r in data['rows']}
     assert set(rows) == {'a', 'b', 'c', 'd', 'h'}
@@ -138,11 +152,15 @@ def test_street_mom_uses_only_communities_present_in_both_months(overview):
     streets = {s['name']: s for s in data['streets']}
     assert data['month'] == '2026-11'
     # 等权均价含所有本月小区：(36000+60000+90000)/3 = 62000
-    assert streets['西兴']['avg_price'] == 62_000
-    assert streets['西兴']['community_count'] == 3
+    assert streets['西兴']['current']['avg_price'] == 62_000
+    assert streets['西兴']['current']['community_count'] == 3
+    # 上月对照: a/b 两个月都有价, new 只在本月。
+    assert streets['西兴']['previous']['avg_price'] == 40_000
+    assert streets['西兴']['previous']['community_count'] == 2
     # 环比只用固定样本：(36000+60000)/(30000+50000)-1 = 20%
     assert streets['西兴']['mom_percent'] == pytest.approx(20.0)
-    assert streets['长河'] == {'name': '长河', 'avg_price': None, 'community_count': 0, 'mom_percent': None}
+    assert streets['长河']['current']['avg_price'] is None
+    assert streets['长河']['previous']['avg_price'] == 70_000
 
 
 def test_month_gaps_invalid_dates_and_independent_signed_counts(overview):
@@ -163,6 +181,7 @@ def test_month_gaps_invalid_dates_and_independent_signed_counts(overview):
                              deal_avg_price=40_000, deal_month='2026-11', mom_percent=None,
                              deal_count=0, counts_captured_at='2026-11-29T16:00:00+00:00',
                              rent_to_sale_ratio=None, rent_sample_count=None, rent_captured_at=None,
+                             rent_stale=False,
                              # 0 价与非法月份(2026-10 的 0, "2026-12-01", "2026-13")被剔除;
                              # 未来月 2027-01 因 month_gap<0 不入序列。
                              price_trend=[{'month': '2026-09', 'avg_price': 30_000},
@@ -230,10 +249,15 @@ def test_rental_ratio_reuses_only_matching_fresh_qualified_samples(overview):
     rows = {r['community_id']: r for r in data['rows']}
     assert rows['a']['rent_to_sale_ratio'] == 800
     assert rows['a']['rent_sample_count'] == 3 and rows['a']['rent_captured_at'] == recent
-    for cid, count, captured in [('b', 3, stale), ('c', 2, recent), ('d', 3, recent), ('e', None, None)]:
+    assert rows['a']['rent_stale'] is False
+    # 过期样本仍计算租售比, 只标注 rent_stale=True 让前端明示旧数据。
+    assert rows['b']['rent_to_sale_ratio'] == 800
+    assert rows['b']['rent_stale'] is True
+    for cid, count, captured, stale in [('c', 2, recent, False), ('d', 3, recent, False), ('e', None, None, False)]:
         assert rows[cid]['rent_to_sale_ratio'] is None
         assert rows[cid]['rent_sample_count'] == count
         assert rows[cid]['rent_captured_at'] == captured
+        assert rows[cid]['rent_stale'] is stale
 
 
 def test_monthly_totals_group_by_capture_month_and_compute_mom(overview):
@@ -281,8 +305,11 @@ def test_empty_directory_has_no_latest_signings(overview):
 
 def test_empty_directory_keeps_four_empty_cards(overview):
     _, query, _ = overview
+    empty_month = {'avg_price': None, 'community_count': 0, 'deal_count': None, 'captured_date': None}
     assert query() == {'month': None, 'rows': [], 'streets': [
-        {'name': street, 'avg_price': None, 'community_count': 0, 'mom_percent': None} for street in ('西兴', '长河', '浦沿', '滨盛')
+        {'name': street, 'month': None, 'previous_month': None,
+         'current': dict(empty_month), 'previous': dict(empty_month), 'mom_percent': None}
+        for street in ('西兴', '长河', '浦沿', '滨盛')
     ], 'latest_signings': None, 'region_trend': [], 'street_trends': [
         {'name': street, 'points': []} for street in ('西兴', '长河', '浦沿', '滨盛')
     ]}

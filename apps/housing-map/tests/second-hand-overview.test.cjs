@@ -17,7 +17,45 @@ const rows = [
   { community_id: 'a', community_name: '风雅花园', street: '西兴', deal_avg_price: 30000, deal_month: '2026-10', mom_percent: 1.2, deal_count: 0, counts_captured_at: '2026-11-29T16:00:00+00:00', rent_to_sale_ratio: 450, rent_sample_count: 4, rent_captured_at: '2026-11-01' },
   { community_id: 'b', community_name: '滨江花园', street: null, deal_avg_price: null, deal_month: null, mom_percent: null, deal_count: null, counts_captured_at: null, rent_to_sale_ratio: null, rent_sample_count: null, rent_captured_at: null },
 ];
-const data = { month: '2026-10', streets: ['西兴', '长河', '浦沿'].map((name, i) => ({ name, avg_price: i ? null : 30000, community_count: i ? 0 : 1, mom_percent: i ? null : 2.5 })), rows };
+const data = {
+  month: '2026-10',
+  streets: ['西兴', '长河', '浦沿'].map((name, i) => ({
+    name, month: '2026-10', previous_month: '2026-09',
+    current: { avg_price: i ? null : 30000, community_count: i ? 0 : 1, deal_count: i ? null : 3, captured_date: i ? null : '2026-12-03' },
+    previous: { avg_price: null, community_count: 0, deal_count: null, captured_date: null },
+    mom_percent: i ? null : 2.5,
+  })),
+  rows,
+};
+
+test('street cards render dual-month comparison with prices, counts, signings and mom', () => {
+  const empty = { avg_price: null, community_count: 0, deal_count: null, captured_date: null };
+  const dual = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    streets: [{ name: '西兴', month: '2026-11', previous_month: '2026-10',
+      current: { avg_price: 62000, community_count: 3, deal_count: 102, captured_date: '2026-11-29' },
+      previous: { avg_price: 40000, community_count: 2, deal_count: 88, captured_date: '2026-10-26' },
+      mom_percent: 20.0 }],
+  } }));
+  assert.match(dual, /当月 2026-11/);
+  assert.match(dual, /上月 2026-10/);
+  assert.match(dual, /62,000/);
+  assert.match(dual, /40,000/);
+  assert.match(dual, /3 个小区/);
+  assert.match(dual, /2 个小区/);
+  assert.match(dual, /签约 102 套/);
+  assert.match(dual, /签约 88 套/);
+  assert.match(dual, /环比 \+20%/);
+  // 套数缺失显示「套数 —」而不是 0。
+  const noCounts = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    streets: [{ name: '西兴', month: '2026-11', previous_month: '2026-10',
+      current: { ...empty, avg_price: 62000, community_count: 3 },
+      previous: empty, mom_percent: null }],
+  } }));
+  assert.match(noCounts, /套数 —/);
+  assert.doesNotMatch(noCounts, /环比 \+/);
+});
 
 test('all three streets and both priced and unpriced communities render', () => {
   const html = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
@@ -37,7 +75,7 @@ test('street card shows fixed-sample mom only when priced', () => {
   assert.match(html, /环比 \+2\.5%/);
   const unpriced = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
-    streets: data.streets.map(s => s.name === '西兴' ? { ...s, avg_price: null, mom_percent: 2.5 } : s),
+    streets: data.streets.map(s => s.name === '西兴' ? { ...s, current: { ...s.current, avg_price: null }, mom_percent: 2.5 } : s),
   } }));
   // 卡片上不出现环比，但说明文案里保留口径描述。
   assert.doesNotMatch(unpriced, /<span[^>]*>环比 \+2\.5%<\/span>/);
@@ -91,8 +129,9 @@ test('latest signings section renders the newest snapshot only, or empty state',
   assert.match(withSignings, /区域近30日签约/);
   assert.match(withSignings, /164/);
   assert.match(withSignings, /采集于 2026-12-03/);
-  // 历史月份(如 9 月 3 套)不再展示: 输入里给多少个月都只渲染最新一次截面。
-  assert.doesNotMatch(withSignings, /2026-09/);
+  // 签约区块只渲染最新截面; 2026-09 仍会出现在街道卡片的「上月」列, 这里只检查签约卡片内部。
+  const signingsCard = withSignings.slice(withSignings.indexOf('区域近30日签约'), withSignings.indexOf('区域月度均价走势'));
+  assert.doesNotMatch(signingsCard, /2026-09/);
   const withMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     latest_signings: { month: '2026-12', total: 164, mom_percent: 133.33, captured_date: '2026-12-03' },

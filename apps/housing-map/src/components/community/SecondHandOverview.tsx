@@ -9,11 +9,15 @@ type Row = {
   deal_avg_price: number | null; deal_month: string | null; mom_percent: number | null;
   deal_count: number | null; counts_captured_at: string | null;
   rent_to_sale_ratio: number | null; rent_sample_count: number | null; rent_captured_at: string | null;
+  rent_stale?: boolean;
   price_trend?: { month: string; avg_price: number }[];
 };
 type Overview = {
   month: string | null;
-  streets: { name: string; avg_price: number | null; community_count: number; mom_percent?: number | null }[];
+  streets: { name: string; month: string | null; previous_month: string | null;
+    current: { avg_price: number | null; community_count: number; deal_count: number | null; captured_date: string | null };
+    previous: { avg_price: number | null; community_count: number; deal_count: number | null; captured_date: string | null };
+    mom_percent?: number | null }[];
   rows: Row[];
   latest_signings?: { month: string; total: number; mom_percent: number | null; captured_date: string | null } | null;
   region_trend?: { month: string; avg_price: number; community_count: number }[];
@@ -130,15 +134,23 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
       <div className={styles.cards}>
         {data.streets.map(item => <button type="button" key={item.name} aria-pressed={street === item.name}
           onClick={() => setStreet(current => current === item.name ? null : item.name)} className={styles.card}>
-          <span>{item.name}</span>
-          <strong>{item.avg_price === null ? '—' : <>{number.format(item.avg_price)} <small>元/㎡</small></>}</strong>
-          <span>{item.community_count} 个小区参与统计</span>
-          {item.mom_percent != null && item.avg_price !== null && (
+          <span className={styles.cardTitle}>{item.name}</span>
+          <span className={styles.dualMonths}>
+            {[{'label': '当月', 'month': item.month, 'data': item.current},
+              {'label': '上月', 'month': item.previous_month, 'data': item.previous}].map(side => <span
+              key={side.label} className={styles.monthCol}>
+              <span className={styles.monthLabel}>{side.label}{side.month ? ` ${side.month}` : ''}</span>
+              <strong>{side.data.avg_price === null ? '—' : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
+              <span>{side.data.community_count} 个小区</span>
+              <span>{side.data.deal_count === null ? '套数 —' : `签约 ${side.data.deal_count} 套`}</span>
+            </span>)}
+          </span>
+          {item.mom_percent != null && item.current.avg_price !== null && (
             <span className={styles.mom}>环比 {percent.format(item.mom_percent)}%</span>
           )}
         </button>)}
       </div>
-      <p className={styles.note}>同月收录小区成交均价的等权平均，非街道全量网签均价。环比只对比两个月都有成交价的小区。</p>
+      <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
     </section>
     <section aria-label="区域近30日签约" className={styles.monthly}>
       <h2>区域近30日签约</h2>
@@ -181,7 +193,8 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             <td>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
             <td>{row.mom_percent === null ? '—' : `${percent.format(row.mom_percent)}%`}</td>
             <td>{row.deal_count ?? '—'}{row.deal_count !== null && row.counts_captured_at && <small>采集于 {captureDate(row.counts_captured_at)}</small>}</td>
-            <td>{row.rent_to_sale_ratio === null ? '—' : `1:${number.format(row.rent_to_sale_ratio)}`}
+            <td className={row.rent_stale ? styles.staleRatio : undefined}>
+              {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}</>}
               {row.rent_sample_count !== null && <small>{row.rent_sample_count} 个整租样本{row.rent_captured_at && ` · ${captureDate(row.rent_captured_at)}`}</small>}</td>
           </tr>)}</tbody>
         </table>

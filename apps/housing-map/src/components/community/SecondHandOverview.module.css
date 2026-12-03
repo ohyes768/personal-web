@@ -2,12 +2,16 @@
 .header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-bottom: 1.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
 .header h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0; }
 .header span, .note { color: var(--muted); font-size: .875rem; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
 .card { display: grid; text-align: left; gap: .4rem; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: .45rem; background: #fff; color: inherit; cursor: pointer; padding: clamp(.65rem, 2vw, 1rem); }
+.cardTitle { font-size: .95rem; font-weight: 600; }
+.dualMonths { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.monthCol { display: grid; gap: .15rem; align-content: start; }
+.monthCol:first-child { border-right: 1px solid var(--line); padding-right: .6rem; }
+.monthLabel { font-size: .72rem; color: var(--muted); }
+.monthCol strong { font-variant-numeric: tabular-nums; font-size: clamp(.95rem, 2vw, 1.3rem); }
+.monthCol span { font-size: .74rem; color: var(--muted); }
 .card:hover, .card[aria-pressed='true'] { background: #e9f4ee; border-color: var(--accent); }
-.card strong { font-variant-numeric: tabular-nums; font-size: clamp(1.15rem, 3vw, 1.85rem); }
-.card small, .card span:last-child { font-size: .78rem; color: var(--muted); }
-.mom { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; color: var(--ink); }
 .monthly h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
 .monthly .cards { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .monthly .card { cursor: default; }
@@ -20,6 +24,8 @@
 .legendItem { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
 .legendItem i { width: .85rem; height: 3px; border-radius: 2px; display: inline-block; }
 .regionAxis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-size: .78rem; color: var(--muted); padding: .35rem .1rem 0; }
+.staleRatio { color: #8a9a93; }
+.staleTag { display: inline-block; margin-left: .3rem; padding: 0 .3rem; border: 1px solid #c3b37a; border-radius: .25rem; font-size: .7rem; color: #8a6d1a; background: #faf3dc; }
 .note { margin: .65rem 0 1.5rem; }
 .list { border-block: 1px solid var(--line); }
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .8rem 0; }
