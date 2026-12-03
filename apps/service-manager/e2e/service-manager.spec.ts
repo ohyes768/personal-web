@@ -343,6 +343,30 @@ test("非 HTTPS 入口不标异常：证书列写明「不查证书」的原因"
   await expect(certCell.locator("span[title]")).toHaveAttribute("title", /证书检查|关闭/);
 });
 
+test("空态文案与筛选状态匹配：搜不到显示「没有匹配」而非「台账是空的」", async ({ page }) => {
+  await openApp(page);
+  const search = page.getByLabel("搜索服务");
+
+  // 先保证台账非空（不依赖环境里恰好有数据）
+  const created = await page.request.post("/api/services/services", {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { name: `e2e-空态-${Date.now()}`, description: "空态用例用" },
+  });
+  expect(created.ok()).toBeTruthy();
+  createdServiceIds.push(((await created.json()) as { id: string }).id);
+
+  // 台账非空时，搜索 0 命中不能说「台账还是空的」
+  await search.fill(`不存在-${Date.now()}`);
+  await expect(page.getByText("没有匹配的服务。")).toBeVisible();
+  await expect(page.getByText("台账还是空的")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "清除筛选" })).toBeVisible();
+
+  // 清除筛选后回到完整列表
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  await expect(page.getByText("没有匹配的服务。")).toHaveCount(0);
+  await expect(search).toHaveValue("");
+});
+
 test("键盘加速器：/ 聚焦搜索，Esc 清空搜索", async ({ page }) => {
   await openApp(page);
   const search = page.getByLabel("搜索服务");

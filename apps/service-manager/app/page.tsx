@@ -439,21 +439,32 @@ function ServiceList() {
       ) : tabItems.length === 0 ? (
         <div className="card">
           <p>
-            {items.length === 0
-              ? "台账还是空的。到「容器」从运行中的容器建立台账条目。"
+            {query
+              ? "没有匹配的服务。"
               : tagFilter.length > 0
                 ? `没有同时具备这些标签的服务（${tagFilter.join("、")}）。`
-                : "没有匹配的服务。"}
+                : items.length === 0
+                  ? "台账还是空的。到「容器」从运行中的容器建立台账条目。"
+                  : "没有匹配的服务。"}
           </p>
           <div className="btn-row">
-            {tagFilter.length > 0 ? (
-              <button className="btn" type="button" onClick={() => setTagFilter([])}>
-                清除标签筛选
+            {query || tagFilter.length > 0 ? (
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setTagFilter([]);
+                }}
+              >
+                清除筛选
               </button>
             ) : null}
-            <Link className="btn" href="/discovery">
-              去容器页
-            </Link>
+            {items.length === 0 ? (
+              <Link className="btn" href="/discovery">
+                去容器页
+              </Link>
+            ) : null}
           </div>
         </div>
       ) : (
