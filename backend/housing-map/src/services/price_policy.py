@@ -24,6 +24,37 @@ PRICE_KIND_DEAL = "monthly_deal_avg_latest"
 PRICE_KIND_LISTING = "listing_avg"
 # 只带套数、不带价格的快照（抓到首页但无任何价格）: 不冒充价格更新（R3）
 PRICE_KIND_COUNTS = "counts_only"
+RETAINED_DEAL_COUNT = 'retained_deal_count'
+_EARLIEST = dt.datetime.min.replace(tzinfo=dt.UTC)
+
+
+def _capture_time(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=dt.UTC) if parsed.tzinfo is None else parsed
+
+
+def snapshot_capture(record: dict) -> tuple[tuple[dt.datetime, dt.datetime], str | None]:
+    """Rank by actual capture instant, falling back to the snapshot date."""
+    crawled = _capture_time(record.get('crawled_at'))
+    snapshot = _capture_time(record.get('snapshot_date'))
+    return ((crawled or snapshot or _EARLIEST, snapshot or _EARLIEST),
+            record['crawled_at'] if crawled else record['snapshot_date'] if snapshot else None)
+
+
+def signed_count_record(record: dict) -> dict | None:
+    """Return only an explicit site observation, including a retained one."""
+    count = record.get('deal_count')
+    if type(count) is int and count >= 0:
+        return record
+    raw = record.get('raw_payload')
+    retained = raw.get(RETAINED_DEAL_COUNT) if isinstance(raw, dict) else None
+    count = retained.get('deal_count') if isinstance(retained, dict) else None
+    return retained if type(count) is int and count >= 0 else None
 
 
 def shanghai_today(today: dt.date | None = None) -> dt.date:

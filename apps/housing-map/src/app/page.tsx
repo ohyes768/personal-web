@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
-import type { Community, MapPOI, MarketReference, SchoolLevel, MapAdmissionStats } from '@/lib/types';
-import { getDisplayPrice, getSchoolLevel, isListingReference, formatAdmissionStats, SCHOOL_LEVEL_LABELS, SCHOOL_LEVEL_COLORS } from '@/lib/types';
+import type { Community, MapPOI, SchoolLevel, MapAdmissionStats } from '@/lib/types';
+import { getDisplayPrice, getSchoolLevel, formatAdmissionStats, SCHOOL_LEVEL_LABELS, SCHOOL_LEVEL_COLORS } from '@/lib/types';
 import { isInScope } from '@/lib/binjiang-boundary';
 import {
   isNewHouse,
@@ -25,6 +25,7 @@ import CommunityRentalMetrics from '@/components/community/CommunityRentalMetric
 import AuctionDataList from '@/components/auction/AuctionDataList';
 import CommunityManagement from '@/components/community/CommunityManagement';
 import AppTabs, { type AppTab } from '@/components/AppTabs';
+import SecondHandOverview from '@/components/community/SecondHandOverview';
 import PriceDetails from '@/components/community/PriceDetails';
 import PriceRefreshControls from '@/components/community/PriceRefreshControls';
 import {
@@ -57,18 +58,6 @@ async function fetchCommunities(): Promise<{ communities: Community[]; stats: Ma
   } catch (error) {
     console.error('Failed to fetch communities:', error);
     return { communities: [], stats: null, ok: false };
-  }
-}
-
-async function fetchMarketReference(): Promise<MarketReference> {
-  try {
-    const res = await fetch('/api/map/market-reference');
-    const payload = await res.json();
-    if (isListingReference(payload.data)) return payload.data;
-    return { available: false, reason: payload.data?.reason ?? 'invalid_response' };
-  } catch (error) {
-    console.error('Failed to fetch market reference:', error);
-    return { available: false, reason: 'request_failed' };
   }
 }
 
@@ -313,9 +302,6 @@ export default function BinjiangMapPage() {
   const [communities, setCommunities] = useState<Community[]>([]);
   const [mapStats, setMapStats] = useState<MapAdmissionStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [marketReference, setMarketReference] = useState<MarketReference | null>(null);
-  const [marketSubdistrict, setMarketSubdistrict] = useState<string | null>(null);
-
   // 数据看板的筛选/分页/排序状态: 提到主组件, 切到地图不卸载看板组件时仍能保留
   const [dashPage, setDashPage] = useState(1);
   const [dashSubdistrict, setDashSubdistrict] = useState('');
@@ -336,11 +322,6 @@ export default function BinjiangMapPage() {
       setMapStats(stats);
       setLoading(false);
     });
-  }, []);
-
-  // 市场行情快照独立加载，失败不会影响地图和看板。
-  useEffect(() => {
-    fetchMarketReference().then(setMarketReference);
   }, []);
 
   // 加载地铁路线 + 地铁站 (OSM 数据, 一次即可, 不随筛选变化)
@@ -465,10 +446,7 @@ export default function BinjiangMapPage() {
     (districtFilter === 'all' || c.district === districtFilter) &&
     (propertyTypes.has('全部') || propertyTypes.has(c.property_type ?? ''))
   ), [communities, searchQuery, districtFilter, propertyTypes]);
-  const mapCommunities = useMemo(() => marketSubdistrict
-    ? filteredCommunities.filter(c => c.subdistrict === marketSubdistrict)
-    : filteredCommunities
-  , [filteredCommunities, marketSubdistrict]);
+  const mapCommunities = filteredCommunities;
   // 房源类型切换叠加在其它筛选之后; 未知房源类型只在「全部」里出现
   const marketVisible = useMemo(
     () => visibleCommunities(mapCommunities, marketMode),
@@ -576,10 +554,9 @@ export default function BinjiangMapPage() {
     const parts: string[] = [];
     parts.push(searchQuery.trim() ? `名称含「${searchQuery.trim()}」` : '名称不限');
     parts.push(districtFilter === 'all' ? '全部区域' : `区域 ${districtFilter}`);
-    if (marketSubdistrict) parts.push(`板块 ${marketSubdistrict}`);
     parts.push(propertyTypes.has('全部') ? '全部物业类型' : `物业类型 ${[...propertyTypes].join('/')}`);
     return parts.join(' · ');
-  }, [searchQuery, districtFilter, marketSubdistrict, propertyTypes]);
+  }, [searchQuery, districtFilter, propertyTypes]);
 
   // 比较锚点(新房项目): 选中附近二手房后仍要能找回这个锚点, 否则用户不知道在跟谁比
   const nearbyAnchor = useMemo(
@@ -686,7 +663,6 @@ export default function BinjiangMapPage() {
               setSearchQuery('');
               setDistrictFilter('all');
               setPropertyTypes(new Set(['全部']));
-              setMarketSubdistrict(null);
               setCameFromDashboard(false);
               ensureMarketVisible(community);
               setSelectedCommunity(community);
@@ -695,15 +671,7 @@ export default function BinjiangMapPage() {
             }} />
           </div>
         ) : activeTab === 'market' ? (
-          <MarketOverviewPage
-            marketReference={marketReference}
-            onViewSubdistrict={(subdistrict) => {
-              setSelectedCommunity(null);
-              setCameFromDashboard(false);
-              setMarketSubdistrict(subdistrict);
-              setActiveTab('map');
-            }}
-          />
+          <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview /></div>
         ) : activeTab === 'dashboard' ? (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             <DashboardPage
@@ -756,12 +724,6 @@ export default function BinjiangMapPage() {
               >
                 ← 返回数据看板 (筛选保留)
               </button>
-            )}
-            {marketSubdistrict && (
-              <div className="market-map-filter" role="status">
-                <span>正在查看：{marketSubdistrict}</span>
-                <button onClick={() => setMarketSubdistrict(null)} aria-label="清除市场行情地图筛选">清除</button>
-              </div>
             )}
             {/* 比较锚点提示: 选中附近二手房后仍要能找回新房项目这个锚点 */}
             {nearbyAnchor && selectedCommunity?.community_id !== nearbyAnchor.community_id && (
@@ -1028,102 +990,6 @@ export default function BinjiangMapPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function formatMarketChange(value: number): { text: string; tone: 'up' | 'down' | 'flat' } {
-  if (value > 0) return { text: `↑ ${value.toFixed(2)}%`, tone: 'up' };
-  if (value < 0) return { text: `↓ ${Math.abs(value).toFixed(2)}%`, tone: 'down' };
-  return { text: '— 持平', tone: 'flat' };
-}
-
-function MarketOverviewPage({
-  marketReference,
-  onViewSubdistrict,
-}: {
-  marketReference: MarketReference | null;
-  onViewSubdistrict: (subdistrict: string) => void;
-}) {
-  if (!marketReference) {
-    return <div className="market-overview market-empty">正在加载市场参考数据…</div>;
-  }
-
-  if (!marketReference.available) {
-    return (
-      <div className="market-overview market-empty">
-        <div className="market-kicker">MARKET REFERENCE</div>
-        <h1>暂无市场参考数据</h1>
-        <p>地图与数据看板仍可正常使用；待维护者补充并校验最新挂牌参考快照。</p>
-      </div>
-    );
-  }
-
-  const mom = formatMarketChange(marketReference.overall.mom_percent);
-  const yoy = formatMarketChange(marketReference.overall.yoy_percent);
-  return (
-    <main className="market-overview">
-      <section className="market-hero">
-        <div>
-          <div className="market-kicker">MARKET REFERENCE · {marketReference.scope}</div>
-          <h1>挂牌参考行情</h1>
-          <p className="market-source">
-            数据来源：<a href={marketReference.source.url} target="_blank" rel="noreferrer">{marketReference.source.name}</a>
-            <span>快照日期：{marketReference.source.captured_at}</span>
-          </p>
-        </div>
-        <p className="market-disclaimer">挂牌参考价反映当前卖方报价，不是网签成交价。当前快照仅覆盖滨江区，萧山板块待补录。</p>
-      </section>
-
-      <section className="market-summary" aria-label="挂牌参考概览">
-        <article className="market-card market-price-card">
-          <div className="market-card-label">挂牌参考均价（{marketReference.scope}）</div>
-          <strong>{marketReference.overall.avg_price.toLocaleString()}</strong>
-          <span>元 / ㎡</span>
-        </article>
-        <article className="market-card">
-          <div className="market-card-label">环比</div>
-          <strong className={`market-change ${mom.tone}`}>{mom.text}</strong>
-          <span>相较上月</span>
-        </article>
-        <article className="market-card">
-          <div className="market-card-label">同比</div>
-          <strong className={`market-change ${yoy.tone}`}>{yoy.text}</strong>
-          <span>相较去年同期</span>
-        </article>
-      </section>
-
-      <section className="market-table-panel">
-        <div className="market-section-head">
-          <div>
-            <div className="market-kicker">SOURCE LABELS</div>
-            <h2>热门商圈挂牌参考</h2>
-          </div>
-          <p>商圈为来源页面标签；地图按街道近似查看。</p>
-        </div>
-        <div className="market-table-wrap">
-          <table className="market-table">
-            <thead>
-              <tr><th>来源商圈</th><th>挂牌参考均价</th><th>环比</th><th>地图查看</th></tr>
-            </thead>
-            <tbody>
-              {marketReference.subdistricts.map((row) => {
-                const change = formatMarketChange(row.mom_percent);
-                return (
-                  <tr key={row.name}>
-                    <td><strong>{row.name}</strong><small>{row.map_scope_note}</small></td>
-                    <td className="market-price-cell">{row.avg_price.toLocaleString()} <span>元 / ㎡</span></td>
-                    <td><span className={`market-change ${change.tone}`}>{change.text}</span></td>
-                    <td><button className="market-view-btn" onClick={() => onViewSubdistrict(row.map_subdistrict)}>查看 {row.map_subdistrict}</button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <p className="market-footnote">口径说明：挂牌均价适合观察区域卖方报价变化，可能与透明售房网的小区网签/成交数据不同。</p>
-    </main>
   );
 }
 

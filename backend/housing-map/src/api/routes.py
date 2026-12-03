@@ -30,6 +30,7 @@ from src.services.data_loader import (
     load_transit_stops,
 )
 from src.services.scoring import DEFAULT_WEIGHTS, calculate_score, find_nearest_station, js_round
+from src.services.second_hand_overview import load_second_hand_overview
 from src.services.transit import boundary_points, build_subway_data
 
 router = APIRouter()
@@ -182,6 +183,11 @@ async def get_market_reference():
     """返回人工校验的挂牌参考行情，不参与小区价格或评分。"""
     snapshot = load_market_reference()
     return {"success": True, "data": snapshot}
+
+
+@router.get('/second-hand-overview')
+def get_second_hand_overview():
+    return {'success': True, 'data': load_second_hand_overview(get_data_paths()['price_snapshots'])}
 
 
 @router.get("/communities")

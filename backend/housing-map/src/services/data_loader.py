@@ -432,6 +432,27 @@ def _load_price_refresh_status(data_dir: Path) -> dict[str, dict]:
             if isinstance(value, dict) and isinstance(value.get("outcome"), str)}
 
 
+def read_second_hand_price_records(path: Path):
+    """Read the published JSONL records before the consumer-specific projection."""
+    try:
+        if not path.exists():
+            return
+        for line in path.read_text(encoding='utf-8').split('\n'):
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or not record.get('community_id'):
+                continue
+            if record.get('price_type') not in (PRICE_KIND_DEAL, PRICE_KIND_LISTING, PRICE_KIND_COUNTS):
+                continue
+            if record.get('market_state') == 'new_house' or '/newhouse/' in (record.get('source_url') or ''):
+                continue
+            yield record
+    except (OSError, UnicodeError) as exc:
+        print(f'加载价格快照失败: {exc}')
+
+
 def load_price_snapshots(path: Path | None = None, *, today=None) -> dict[str, dict]:
     """加载价格快照: 双价投影（签约/挂牌独立返回）+ 兼容选价。
 
@@ -447,47 +468,20 @@ def load_price_snapshots(path: Path | None = None, *, today=None) -> dict[str, d
     today = shanghai_today(today)
     result: dict[str, dict] = {}
 
-    try:
-        if path.exists():
-            content = path.read_text(encoding="utf-8")
-            records: list[dict] = []
-            for line in content.split("\n"):
-                if not line:
-                    continue
-                try:
-                    record = json.loads(line)
-                except (json.JSONDecodeError, ValueError):
-                    continue  # 忽略无效行
-                if not isinstance(record, dict):
-                    continue
-                records.append(record)
-
-            for record in records:
-                price_type = record.get("price_type")
-                if price_type not in (PRICE_KIND_DEAL, PRICE_KIND_LISTING, PRICE_KIND_COUNTS):
-                    continue
-                if not record.get("community_id"):
-                    continue
-                if record.get('market_state') == 'new_house' or '/newhouse/' in (record.get('source_url') or ''):
-                    continue
-
-                cid = record["community_id"]
-                slots = result.setdefault(cid, _new_price_slots())
-                order_key = _record_order_key(record)
-                if price_type == PRICE_KIND_COUNTS:
-                    if _has_counts(record):
-                        _offer_slot(slots, "counts", order_key, _counts_entry(record))
-                    continue
-                entry = project_price_record(record, today=today)
-                if entry is not None:
-                    slot_key = ("history_deal" if entry["expired"] else
-                                ("deal" if price_type == PRICE_KIND_DEAL else "listing"))
-                    _offer_slot(slots, slot_key, order_key, entry)
-                # 过期/无月份/无挂牌的记录不产出价格条目, 但页面套数仍如实保留
-                if _has_counts(record):
-                    _offer_slot(slots, "counts", order_key, _counts_entry(record))
-    except OSError as exc:
-        print(f"加载价格快照失败: {exc}")
+    for record in read_second_hand_price_records(path):
+        price_type = record['price_type']
+        cid = record['community_id']
+        slots = result.setdefault(cid, _new_price_slots())
+        order_key = _record_order_key(record)
+        if price_type != PRICE_KIND_COUNTS:
+            entry = project_price_record(record, today=today)
+            if entry is not None:
+                slot_key = ('history_deal' if entry['expired'] else
+                            ('deal' if price_type == PRICE_KIND_DEAL else 'listing'))
+                _offer_slot(slots, slot_key, order_key, entry)
+        # 过期/无月份/无挂牌的记录不产出价格条目, 但页面套数仍如实保留
+        if _has_counts(record):
+            _offer_slot(slots, 'counts', order_key, _counts_entry(record))
 
     from src.services.community_registry import existing_registry
     registry = existing_registry(path.parent)

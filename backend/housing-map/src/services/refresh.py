@@ -30,7 +30,10 @@ from pathlib import Path
 from typing import Callable
 
 from src.services.data_loader import DATA_DIR, load_price_snapshots
-from src.services.price_policy import PRICE_KIND_DEAL, PRICE_KIND_LISTING, deal_month_is_current
+from src.services.price_policy import (
+    PRICE_KIND_DEAL, PRICE_KIND_LISTING, RETAINED_DEAL_COUNT, deal_month_is_current,
+    signed_count_record, snapshot_capture,
+)
 from src.services.tmsf_fetcher import CommunityFetchResult, fetch_community_snapshots
 
 DEFAULT_FETCH_TIMEOUT = 20
@@ -93,8 +96,32 @@ def merge_snapshot_rows(fresh: list[dict], old: list[dict]) -> list[dict]:
         return f"{r.get('community_id')}|{r.get('price_type')}"
 
     seen = {key_of(r) for r in fresh}
-    kept = [r for r in old if key_of(r) not in seen]
-    return fresh + kept
+    kept = []
+    observations = {}
+    for record in old:
+        key = key_of(record)
+        if key not in seen:
+            kept.append(record)
+            continue
+        if record.get('source') not in (None, 'tmsf'):
+            continue
+        count = signed_count_record(record)
+        if count is not None and (key not in observations or
+                                  snapshot_capture(count)[0] > snapshot_capture(observations[key])[0]):
+            observations[key] = count
+
+    merged = []
+    for record in fresh:
+        prior = observations.get(key_of(record)) if record.get('source') in (None, 'tmsf') else None
+        existing = signed_count_record(record)
+        if prior is not None and existing is None:
+            raw = record.get('raw_payload')
+            record = {**record, 'raw_payload': {
+                **(raw if isinstance(raw, dict) else {}),
+                RETAINED_DEAL_COUNT: {key: prior.get(key) for key in ('deal_count', 'crawled_at', 'snapshot_date')},
+            }}
+        merged.append(record)
+    return merged + kept
 
 
 def _atomic_write(path: Path, content: str) -> None:
