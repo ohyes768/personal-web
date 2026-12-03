@@ -254,6 +254,37 @@ def test_refresh_provider_failure_visible(client, monkeypatch):
     assert "腾讯行情" in resp.json()["detail"]
 
 
+def test_refresh_collects_quotes_for_no_channel_index(
+    client, api_app, monkeypatch, weekly_bars, weekly_daily_bars
+):
+    """无通道指数（科创50）手动刷新必须真采行情。
+
+    routes 曾用 if has_channel 跳过无通道指数的行情刷新：科创50/创业板50 点
+    「获取最新」返回成功但一行行情都不落库，定投策略拿不到日线。回归锁定：
+    刷新要落 daily_quotes，且仍然不产模型（只落价格，不拟合通道）。
+    """
+    from src.data import provider as pv
+
+    def fake(symbol, period, count, client_):
+        return weekly_bars if period == "week" else weekly_daily_bars
+
+    monkeypatch.setattr(pv, "fetch_kline", fake)
+    resp = client.post("/api/refresh?index_code=000688")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["success"] is True
+    assert body["weekly_count"]  # 行情确实刷新了，而不是跳过后的 None
+    assert body["snapshot_id"]
+
+    store = api_app.state.store
+    assert store.load_daily_quotes(limit=10, index_code="000688")
+    assert store.load_weekly_bars(index_code="000688")
+    # 无通道指数只落价格，不产模型
+    assert store.latest_weekly_model("000688", "trailing_10y_weekly") is None
+    # 已注册指数的行情隔离不受影响
+    assert store.load_daily_quotes(limit=10, index_code="000300")
+
+
 def test_get_does_not_create_reports(client):
     assert client.get("/api/reports").json()["reports"] == []
     client.get("/api/indices/000300/status?model=trailing_10y_weekly")
