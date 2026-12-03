@@ -1,0 +1,33 @@
+.overview { --ink: #17322b; --muted: #4e655e; --line: #d4e1db; --accent: #17664e; max-width: 82rem; width: 100%; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); color: var(--ink); }
+.header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-bottom: 1.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
+.header h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0; }
+.header span, .note { color: var(--muted); font-size: .875rem; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.card { display: grid; text-align: left; gap: .4rem; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: .45rem; background: #fff; color: inherit; cursor: pointer; padding: clamp(.65rem, 2vw, 1rem); }
+.card:hover, .card[aria-pressed='true'] { background: #e9f4ee; border-color: var(--accent); }
+.card strong { font-variant-numeric: tabular-nums; font-size: clamp(1.15rem, 3vw, 1.85rem); }
+.card small, .card span:last-child { font-size: .78rem; color: var(--muted); }
+.mom { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; color: var(--ink); }
+.monthly h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
+.monthly .cards { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.monthly .card { cursor: default; }
+.monthly .card:hover { background: #fff; border-color: var(--line); }
+.monthly .note { margin-bottom: 0; }
+.note { margin: .65rem 0 1.5rem; }
+.list { border-block: 1px solid var(--line); }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .8rem 0; }
+.toolbar h2 { font-size: 1.2rem; margin: 0 auto 0 0; }
+.toolbar h2 span { font-size: .85rem; color: var(--muted); }
+.toolbar input { padding: .45rem .7rem; border: 1px solid #859d91; border-radius: .35rem; max-width: 100%; }
+.toolbar button, .empty button { border: 1px solid #859d91; border-radius: .35rem; padding: .4rem .65rem; background: #fff; color: #17664e; cursor: pointer; }
+.tableWrap { overflow-x: auto; }
+.tableWrap table { border-collapse: collapse; width: 100%; white-space: nowrap; background: #fff; }
+.tableWrap th, .tableWrap td { text-align: left; padding: .7rem .8rem; border-top: 1px solid var(--line); }
+.tableWrap thead { background: #f1f6f3; }
+.tableWrap thead button { border: 0; background: none; color: inherit; font: inherit; padding: .2rem 0; cursor: pointer; }
+.tableWrap tbody td { font-variant-numeric: tabular-nums; }
+.tableWrap td small { display: block; color: var(--muted); }
+.overview :is(button, input):focus-visible, .empty button:focus-visible { outline: 2px solid #17664e; outline-offset: 2px; }
+.empty { text-align: center; padding: 2rem 1rem; color: #4e655e; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 440px) { .cards { gap: .4rem; } .card small { display: block; } }

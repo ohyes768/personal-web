@@ -79,6 +79,7 @@ def container_payload(
     working_dir: str | None = "/home/ohyes768/personal-web",
     config_files: str | None = "docker-compose.nas.yml",
     oneoff: bool = False,
+    extra_labels: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     labels: dict[str, str] = {}
     if project:
@@ -92,6 +93,8 @@ def container_payload(
         labels["com.docker.compose.project.config_files"] = config_files
     if oneoff:
         labels["com.docker.compose.oneoff"] = "true"
+    if extra_labels:
+        labels.update(extra_labels)
     state_block: dict[str, Any] = {"Status": state}
     if health_status is not None:
         state_block["Health"] = {"Status": health_status}

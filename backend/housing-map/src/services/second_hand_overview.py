@@ -1,0 +1,223 @@
+"""Read-only composition of the community directory and published snapshots."""
+
+import datetime as dt
+import math
+import re
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean
+
+from src.services import price_policy
+from src.services.community_admission import community_views
+from src.services.community_filters import is_real_community
+from src.services.community_registry import existing_registry
+from src.services.data_loader import read_second_hand_price_records
+from src.services.rental_reference.providers import active_sources, same_source
+from src.services.rental_reference.statistics import group_stats, is_stale, select_valid
+from src.services.rental_reference.storage import load_current
+
+STREETS = ('西兴', '长河', '浦沿', '滨盛')
+_STREET_IN_ADDRESS = re.compile(r'(西兴|长河|浦沿)街道')
+_MONTH_KEY = re.compile(r'[0-9]{4}-[0-9]{2}')
+
+
+def _street(community, records):
+    # Explicit administrative street in the directory address is stronger than
+    # the portal's area labels. A road name (e.g. 滨盛路) is not street evidence.
+    address_evidence = set(_STREET_IN_ADDRESS.findall(community.get('address') or ''))
+    if address_evidence:
+        return next(iter(address_evidence)) if len(address_evidence) == 1 else None
+    evidence = set()
+    for record in (community, *records):
+        label = (record.get('subdistrict') or '').strip().removesuffix('街道')
+        if label in STREETS:
+            evidence.add(label)
+    # TMSF's 滨盛 area label is a portal grouping, not an administrative street;
+    # treat it as a first-class group so riverside communities stop showing 待确认.
+    return next(iter(evidence)) if len(evidence) == 1 else None
+
+
+def _positive(value):
+    return (not isinstance(value, bool) and isinstance(value, (int, float))
+            and value > 0 and math.isfinite(value))
+
+
+def _record_points(record):
+    raw = record.get('raw_payload')
+    if not isinstance(raw, dict):
+        return
+    trend = raw.get('monthly_trend')
+    if isinstance(trend, dict):
+        ticks, prices = trend.get('ticks'), trend.get('line')
+        if isinstance(ticks, list) and isinstance(prices, list) and len(ticks) == len(prices):
+            yield from zip(ticks, prices)
+        return
+    # Older snapshots may retain just the final explicitly identified trend point.
+    tendency = raw.get('tendency')
+    if isinstance(tendency, dict):
+        yield tendency.get('latest_month'), record.get('avg_price')
+
+
+def _price_metrics(path, source_owners, today):
+    prices = defaultdict(dict)
+    counts = {}
+    observations = defaultdict(dict)  # cid -> capture month (YYYY-MM) -> (rank, count, captured_at)
+    for record in read_second_hand_price_records(path):
+        cid = source_owners.get(str(record['community_id']))
+        if cid is None or record.get('source') not in ('tmsf', None):
+            continue
+        observation = price_policy.signed_count_record(record)
+        if observation is not None:
+            rank, captured_at = price_policy.snapshot_capture(observation)
+            if cid not in counts or rank > counts[cid][0]:
+                counts[cid] = (rank, observation['deal_count'], captured_at)
+            # Group signed counts by the month they were OBSERVED in, keeping only
+            # the latest observation per community per month: a community crawled
+            # twice in one month must not contribute its deal_count twice.
+            if captured_at:
+                observed_month = captured_at[:7]
+                if _MONTH_KEY.fullmatch(observed_month):
+                    slot = observations[cid].get(observed_month)
+                    if slot is None or rank > slot[0]:
+                        observations[cid][observed_month] = (rank, observation['deal_count'], captured_at)
+        if record['price_type'] != price_policy.PRICE_KIND_DEAL:
+            continue
+        rank, _ = price_policy.snapshot_capture(record)
+        series = prices[cid]
+        for month, price in _record_points(record):
+            if not isinstance(month, str) or not _MONTH_KEY.fullmatch(month) or not _positive(price):
+                continue
+            gap = price_policy.month_gap_from_today(month, today=today)
+            if gap is not None and gap >= 0 and (month not in series or rank > series[month][0]):
+                series[month] = (rank, price)
+    return prices, counts, observations
+
+
+def _rent_metrics(data_dir, registry, community_ids, now):
+    current = load_current(data_dir / 'rentals')
+    if not current:
+        return {}
+    entries = current['communities']
+    by_source = {(entry.get('source'), entry.get('source_community_id')): entry
+                 for entry in entries.values() if isinstance(entry.get('source'), str)
+                 and isinstance(entry.get('source_community_id'), str)}
+    metrics = {}
+    for cid, mapping in active_sources(registry).items():
+        if cid not in community_ids:
+            continue
+        provider, sid = mapping['source'], mapping['source_id']
+        entry = entries.get(cid)
+        if not same_source(entry, provider, sid):
+            entry = by_source.get((provider, sid))
+        if entry is None:
+            continue
+        captured = entry['captured_at']
+        valid, _ = select_valid([sample for sample in entry['samples'] if isinstance(sample, dict)])
+        stats = group_stats(valid, bedrooms=None, band=None)
+        reference = stats['rent_reference']
+        unit_rent = (reference['median_unit_rent_yuan_m2_month']
+                     if reference and not is_stale(captured, now=now) else None)
+        metrics[cid] = (unit_rent, stats['sample_count'], captured)
+    return metrics
+
+
+def _previous_month(month):
+    year, number = map(int, month.split('-'))
+    if number == 1:
+        return f'{year - 1:04d}-12'
+    return f'{year:04d}-{number - 1:02d}'
+
+
+def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = None) -> dict:
+    """Compose eligible rows and a single shared month for the street cards."""
+    now = now or dt.datetime.now(dt.UTC)
+    today = price_policy.shanghai_today(now.astimezone(price_policy.SHANGHAI_TZ).date())
+    data_dir = price_path.parent
+    registry = existing_registry(data_dir, read_only=True)
+    rows = []
+    month = None
+    street_prices = defaultdict(list)
+    street_previous = defaultdict(list)
+    if registry:
+        communities = [community for community in community_views(registry, data_dir, coordinates={})
+                       if community['admission_state'] == 'admitted'
+                       and (community.get('district') or '').removesuffix('区') == '滨江'
+                       and community['market_state'] == 'second_hand'
+                       and is_real_community(community)]
+        community_ids = {community['community_id'] for community in communities}
+        source_owners = {}
+        sources = defaultdict(list)
+        for record in registry.sources():
+            cid = record['community_id']
+            if (cid in community_ids and record['status'] == 'matched'
+                    and record['source'] == 'tmsf' and record['source_kind'] == 'community'):
+                source_owners[record['source_id']] = cid
+                sources[cid].append(record)
+        prices, counts, count_observations = _price_metrics(price_path, source_owners, today)
+        rents = _rent_metrics(data_dir, registry, community_ids, now)
+        for community in communities:
+            cid = community['community_id']
+            street = _street(community, sources[cid])
+            series = prices[cid]
+            deal_month = max(series, default=None)
+            if not price_policy.deal_month_is_current(deal_month, today=today):
+                deal_month = None
+            price, mom = None, None
+            if deal_month is not None:
+                price = series[deal_month][1]
+                previous = series.get(_previous_month(deal_month))
+                if previous:
+                    change = (price / previous[1] - 1) * 100
+                    if math.isfinite(change):
+                        mom = change
+                if street and (month is None or deal_month > month):
+                    month = deal_month
+            _, count, counts_captured = counts.get(cid, (None, None, None))
+            unit_rent, sample_count, rent_captured = rents.get(cid, (None, None, None))
+            ratio = price / unit_rent if price is not None and _positive(unit_rent) else None
+            rows.append(dict(community_id=cid, community_name=community['community_name'], street=street,
+                             deal_avg_price=price, deal_month=deal_month, mom_percent=mom,
+                             deal_count=count, counts_captured_at=counts_captured,
+                             rent_to_sale_ratio=ratio if _positive(ratio) else None,
+                             rent_sample_count=sample_count, rent_captured_at=rent_captured))
+        for row in rows:
+            if row['street'] and row['deal_month'] == month and month is not None:
+                street_prices[row['street']].append(row['deal_avg_price'])
+                previous = prices[row['community_id']].get(_previous_month(month))
+                if previous:
+                    street_previous[row['street']].append(previous[1])
+        streets = []
+    for street in STREETS:
+        current_prices = street_prices[street]
+        entry = {'name': street, 'avg_price': mean(current_prices) if current_prices else None,
+                 'community_count': len(current_prices)}
+        # Fixed-sample comparison: only communities priced in BOTH months count,
+        # so a changing membership never fabricates a rise or a fall.
+        pairs = list(zip(current_prices, street_previous[street]))
+        if pairs:
+            entry['mom_percent'] = (mean(current for current, _ in pairs)
+                                    / mean(previous for _, previous in pairs) - 1) * 100
+        else:
+            entry['mom_percent'] = None
+        streets.append(entry)
+    # Monthly signed-count totals: per month, each community contributes its latest
+    # observation captured in that month (0 counts as a real zero, missing is absent).
+    # The mom compares month totals; months with no observations are skipped entirely
+    # (a month nobody crawled cannot be a zero-sales month).
+    month_totals = defaultdict(int)
+    month_captures = defaultdict(list)
+    for per_month in count_observations.values():
+        for observed_month, (_, count, captured_at) in per_month.items():
+            month_totals[observed_month] += count
+            if captured_at:
+                month_captures[observed_month].append(captured_at)
+    monthly = []
+    for observed_month in sorted(month_totals):
+        total = month_totals[observed_month]
+        previous_total = month_totals.get(_previous_month(observed_month))
+        mom = (total / previous_total - 1) * 100 if previous_total else None
+        captures = month_captures[observed_month]
+        captured_date = max(captures)[:10] if captures else None
+        monthly.append({'month': observed_month, 'total': total, 'mom_percent': mom,
+                        'captured_date': captured_date})
+    return {'month': month, 'rows': rows, 'streets': streets, 'monthly_totals': monthly}

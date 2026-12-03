@@ -245,20 +245,21 @@ async def refresh(
     request: Request,
     index_code: str = Query(DEFAULT_INDEX_CODE, description="要刷新的指数代码"),
 ) -> dict:
-    """手动刷新：行情按指数互不影响，估值尽力而为。"""
+    """手动刷新：行情按指数互不影响，估值尽力而为。
+
+    所有已注册指数都刷行情：无通道指数照采周K/日线（compute_models 返回空模型），
+    不拟合通道不影响价格走势与定投策略对行情的依赖。
+    """
     _require_supported_index(index_code)
     service = get_service(request)
     from src.data.provider import ProviderError
 
-    has_channel = BY_CODE[index_code].has_channel
-    result = None
-    if has_channel:
-        try:
-            result = await service.refresh(index_code)
-        except ProviderError as e:
-            raise HTTPException(status_code=502, detail=str(e))  # noqa: B904
-        except ValueError as e:
-            raise HTTPException(status_code=502, detail=f"数据校验失败: {e}")  # noqa: B904
+    try:
+        result = await service.refresh(index_code)
+    except ProviderError as e:
+        raise HTTPException(status_code=502, detail=str(e))  # noqa: B904
+    except ValueError as e:
+        raise HTTPException(status_code=502, detail=f"数据校验失败: {e}")  # noqa: B904
     # 估值采集尽力而为：失败不改行情的成功/失败语义，只在响应里给出估值状态
     valuation_service = get_valuation_service(request)
     valuation = valuation_status(request, index_code)
@@ -270,12 +271,12 @@ async def refresh(
         except Exception:  # noqa: BLE001 — 估值异常不改变行情结果
             valuation = valuation_status(request, index_code)
     return {
-        "success": result.success if result else valuation.get("state") != "error",
-        "message": result.message if result else "已刷新行情与估值（该指数不拟合回归通道）",
+        "success": result.success,
+        "message": result.message,
         "index_code": index_code,
-        "data_cutoff_week": result.data_cutoff_week if result else None,
-        "new_models": result.new_models if result else None,
-        "weekly_count": result.weekly_count if result else None,
-        "snapshot_id": result.snapshot_id if result else None,
+        "data_cutoff_week": result.data_cutoff_week,
+        "new_models": result.new_models,
+        "weekly_count": result.weekly_count,
+        "snapshot_id": result.snapshot_id,
         "valuation": valuation,
     }

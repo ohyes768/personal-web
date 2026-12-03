@@ -21,6 +21,12 @@ from .config import get_log_dir, get_workspace_root
 
 logger = logging.getLogger("task-web.executor")
 
+# 一次性容器身份标签：service-manager 发现页据此判定「临时容器」——不进候选、
+# 不可入账，容器消失后直接删掉观测行（否则每次运行都留一条 missing 幽灵行）。
+# 不能靠镜像自带的 com.docker.compose.* 标签区分：那是 `compose build` 打上去的
+# 构建来源，任何容器启动都会继承，看起来像正经 compose 组件。
+ONEOFF_LABEL = "com.personal-web.task-web.oneoff"
+
 
 def _get_docker_client():
     import docker
@@ -180,6 +186,7 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
             task["command"],
             detach=True,
             name=_container_name(run_id),
+            labels={ONEOFF_LABEL: "1"},
             environment=_task_env(task),
             working_dir=workdir,
             volumes=_task_volumes(task),

@@ -8,7 +8,7 @@ import re
 import sqlite3
 import unicodedata
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 
@@ -44,8 +44,14 @@ def community_exists_at(path, community_id):
 
 
 class CommunityRegistry:
-    def __init__(self, path: Path):
+    # Maintenance helpers can attach an existing schema without running __init__.
+    _read_only = False
+
+    def __init__(self, path: Path, *, read_only=False):
         self.path = Path(path)
+        self._read_only = read_only
+        if read_only:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.db() as db:
             db.executescript('''
@@ -71,6 +77,12 @@ class CommunityRegistry:
 
     @contextmanager
     def db(self):
+        if self._read_only:
+            with closing(_read_only(self.path)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute('BEGIN')
+                yield db
+            return
         with sqlite3.connect(self.path, timeout=15) as db:
             db.row_factory = sqlite3.Row
             db.execute('PRAGMA foreign_keys=ON')
@@ -561,6 +573,6 @@ class CommunityRegistry:
             return [{**dict(r), 'payload': json.loads(r['payload'])} for r in rows]
 
 
-def existing_registry(data_dir):
+def existing_registry(data_dir, *, read_only=False):
     path = registry_path(data_dir)
-    return CommunityRegistry(path) if path.exists() else None
+    return CommunityRegistry(path, read_only=read_only) if path.exists() else None

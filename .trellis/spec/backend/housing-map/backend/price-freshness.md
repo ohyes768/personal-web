@@ -67,6 +67,7 @@ sources: {<sid>: {outcome, reason, partial, errors[]}}
 
 - 主快照原子发布：临时文件在目标目录、flush/fsync 后 `os.replace`，失败清理临时文件并保留旧快照；**每轮最多发布一次**。
 - 无新记录不改主快照，但仍写刷新状态。
+- 同一 TMSF 小区来源、同一价格类型的部分刷新若未重新观测到签约套数，新记录可在 `raw_payload.retained_deal_count` 中保留上一条明确套数（含 0）与原采集时间。仅二手房全览读取这份独立观测；不会重新标记套数采集成功，也不改变地图、看板或评分的套数槽。
 - CSV 是可重建导出：失败仅 warning（文案须含「主快照已发布」），不得误称主快照未变。`CSV_FIELDS` 现含 `trend_point_count`，不含 `sample_count/confidence_score`（JSONL dataclass 字段保留兼容旧读取，deal 行恒 `sample_count=0`、`confidence_score=null`）。
 - 任务取消：不发布快照、不写状态文件，仅 job 记录取消尝试。
 

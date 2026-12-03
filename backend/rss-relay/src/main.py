@@ -16,9 +16,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
-from .endpoints import router, set_storage_config, set_rss_config, set_rss_token, set_channel_registry
+from .endpoints import router, set_storage_config, set_rss_config, set_rss_token, set_channel_registry, set_images_config
 from .channels import ChannelRegistry
 from .cleanup import cleanup_old_posts
+from .images import cleanup_old_images
 
 
 load_dotenv()
@@ -72,9 +73,22 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("RSS_RELAY_TOKEN 已加载")
 
+    # 图片存储：目录 + 公网基址（上传接口返回完整 URL 用）
+    images_dir = Path(storage.get("images_dir", str(posts_dir.parent / "images")))
+    images_dir.mkdir(parents=True, exist_ok=True)
+    public_base = (
+        os.getenv("RSS_RELAY_PUBLIC_IMAGE_BASE")
+        or os.getenv("RSS_RELAY_PUBLIC_FEED_URL", "").removesuffix("/rss.xml")
+    )
+    set_images_config(images_dir, public_base)
+    if not public_base:
+        logger.warning("图片公网基址未配置，上传接口将返回相对路径")
+
     # 启动时清一次（清掉停机期间过期的）
     deleted = cleanup_old_posts(posts_dir, retention_days)
     logger.info(f"启动清理完成（删除 {deleted} 个 >{retention_days}d 文件）")
+    deleted_images = cleanup_old_images(images_dir, retention_days)
+    logger.info(f"启动图片清理完成（删除 {deleted_images} 个 >{retention_days}d 文件）")
 
     # APScheduler 每天 03:00 跑清理
     scheduler = AsyncIOScheduler()
@@ -83,6 +97,13 @@ async def lifespan(app: FastAPI):
         CronTrigger(hour=3, minute=3),  # 03:03，避开整点
         args=[posts_dir, retention_days],
         id="cleanup_old_posts",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        cleanup_old_images,
+        CronTrigger(hour=3, minute=4),  # 图片比 post 晚 1 分钟，错峰
+        args=[images_dir, retention_days],
+        id="cleanup_old_images",
         replace_existing=True,
     )
     scheduler.start()

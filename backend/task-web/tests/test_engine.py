@@ -208,6 +208,21 @@ def test_docker_run_container_name(env, fake_db_run, monkeypatch):
     assert len(fc.last_kwargs["name"]) <= 63
 
 
+def test_docker_run_marks_container_as_oneoff(env, fake_db_run, monkeypatch):
+    """容器带一次性身份标签：service-manager 据此判定临时容器，跑完清行。
+
+    业务镜像自带 compose 的 project/service 标签（构建来源），发现页无法靠它
+    区分常驻组件与临时任务，所以调度器必须自己打标。
+    """
+    fc = FakeClient(FakeContainer(exit_code=0))
+    monkeypatch.setattr(executor, "_get_docker_client", lambda: fc)
+    task = {"id": "demo", "command": "python x.py", "engine": "docker",
+            "image": "stock-info:latest", "timeout_seconds": 30}
+    run_id = fake_db_run()
+    executor.execute_docker_run(run_id, task, 30)
+    assert fc.last_kwargs["labels"] == {"com.personal-web.task-web.oneoff": "1"}
+
+
 def test_container_name_caps_at_docker_limit():
     """Docker 名字上限 63 字符：超长任务 id 压缩 id 段，时刻与唯一后缀保留完整。"""
     # 32 字符 id + 完整 run_id 拼名会超 63，需压缩任务 id 段
