@@ -74,8 +74,11 @@ def test_shutdown_handles_inflight_daily_refresh(timeout):
 
 @pytest.fixture()
 def main_module(monkeypatch, tmp_path):
+    from src.services.star50_service import Star50Service
+
     monkeypatch.setenv("INDEX_TRENDS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("INDEX_TRENDS_LIXINGER_TOKEN", "")
+    monkeypatch.setattr(Star50Service, "collect", AsyncMock())
     first_import = "src.main" not in sys.modules
     main = importlib.import_module("src.main")
     if first_import:
@@ -110,7 +113,9 @@ def test_application_keeps_daily_market_and_valuation_refresh(main_module, monke
         valuation.reset_mock()
         scheduler = client.app.state.scheduler
         # 行情与估值是两个独立任务：行情失败不影响估值采集
-        assert sorted(job["id"] for job in scheduler.jobs_info()) == ["daily_refresh", "valuation_refresh"]
+        assert sorted(job["id"] for job in scheduler.jobs_info()) == [
+            "daily_refresh", "star50_iv_refresh", "valuation_refresh",
+        ]
         client.portal.call(scheduler._run_daily)
         # 行情现在按指数逐个刷新：每个注册指数一次
         assert market.await_count == len(index_codes())
@@ -145,3 +150,26 @@ def test_startup_preserves_historical_reports_without_refresh_or_delivery(main_m
         assert reopened.get_report_settings() == settings
     finally:
         reopened.close()
+
+
+def test_shutdown_waits_for_started_valuation_before_closing_store(main_module, monkeypatch, tmp_path):
+    store = Store(tmp_path / "drain.db")
+    started, finished = threading.Event(), threading.Event()
+    closed_after_worker = []
+    close = store.close
+
+    def valuation(*args, **kwargs):
+        started.set()
+        time.sleep(0.1)
+        finished.set()
+
+    def close_store():
+        closed_after_worker.append(finished.is_set())
+        close()
+
+    monkeypatch.setattr(main_module, "Store", lambda _: store)
+    monkeypatch.setattr(main_module.ValuationService, "refresh", valuation)
+    monkeypatch.setattr(store, "close", close_store)
+    with TestClient(main_module.create_app()):
+        assert started.wait(2)
+    assert closed_after_worker == [True]

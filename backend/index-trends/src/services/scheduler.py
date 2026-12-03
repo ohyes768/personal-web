@@ -31,6 +31,7 @@ SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
 JOB_DAILY = "daily_refresh"
 JOB_VALUATION = "valuation_refresh"
+JOB_STAR50 = "star50_iv_refresh"
 
 
 class RefreshScheduler:
@@ -40,11 +41,13 @@ class RefreshScheduler:
         daily_cron: str = "30 16 * * mon-fri",
         valuation_fn: Callable[[], Awaitable[object]] | None = None,
         valuation_cron: str = "30 18 * * mon-fri",
+        star50_fn: Callable[[], Awaitable[object]] | None = None,
     ):
         self._refresh_fn = refresh_fn
         self._daily_cron = daily_cron
         self._valuation_fn = valuation_fn
         self._valuation_cron = valuation_cron
+        self._star50_fn = star50_fn
         self._scheduler = AsyncIOScheduler(timezone=SHANGHAI_TZ)
         self._tasks: set[asyncio.Task] = set()
         self._closing = False
@@ -67,6 +70,15 @@ class RefreshScheduler:
                 coalesce=True,
                 max_instances=1,
             )
+        if self._star50_fn is not None:
+            self._scheduler.add_job(
+                self.run_star50,
+                CronTrigger.from_crontab("15 17 * * mon-fri", timezone=SHANGHAI_TZ),
+                id=JOB_STAR50,
+                misfire_grace_time=600,
+                coalesce=True,
+                max_instances=1,
+            )
         self._scheduler.start()
         for job in self._scheduler.get_jobs():
             logger.info("调度任务已注册: %s next_run=%s", job.id, job.next_run_time)
@@ -84,6 +96,10 @@ class RefreshScheduler:
 
     async def _run_valuation(self) -> None:
         await self._track(self._guarded(JOB_VALUATION, self._valuation_fn))
+
+    async def run_star50(self) -> None:
+        if self._star50_fn is not None:
+            await self._track(self._guarded(JOB_STAR50, self._star50_fn))
 
     async def _guarded(self, job_id: str, fn: Callable[[], Awaitable]) -> None:
         if self._closing:

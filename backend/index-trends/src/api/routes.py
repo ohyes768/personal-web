@@ -12,11 +12,13 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from src import __version__
 from src.core.indexes import BY_CODE, DEFAULT_INDEX_CODE, index_codes
+from src.core.star50 import STAR50_CODE
 from src.core.models import (
     CURRENT_WEEKLY_MODEL_KINDS,
     LEGACY_KIND_TO_WEEKLY,
 )
 from src.data import lixinger as lx
+from src.data.trading_calendar import CalendarUnavailableError
 from src.services.trend_service import WeeklyTrendService
 from src.services.valuation_service import ValuationService
 
@@ -176,6 +178,19 @@ async def prices(
     """价格走势（周收盘序列）：任何指数都能取，不需要通道模型。"""
     _require_supported_index(code)
     return get_service(request).price_series(code, weeks)
+
+
+@router.get("/indices/{code}/strategy")
+async def strategy(code: str, request: Request) -> dict:
+    if code != STAR50_CODE:
+        raise HTTPException(status_code=404, detail="该指数未配置定投策略")
+    service = getattr(request.app.state, "star50_service", None)
+    if service is None:
+        raise HTTPException(status_code=503, detail="策略服务未初始化")
+    try:
+        return service.status()
+    except CalendarUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="交易日历暂不可用") from exc
 
 
 @router.get("/indices/{code}/valuation")

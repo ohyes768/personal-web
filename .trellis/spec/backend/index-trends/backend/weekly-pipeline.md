@@ -40,11 +40,13 @@
   `valuation_refresh`（工作日18:30）独立采集估值；行情失败不影响估值采集，
   估值采集细节见[估值契约](./valuation-contract.md)。
 - 服务启动仍初始化估值；保留 `POST /api/refresh`。GET 状态接口只读缓存。
+- 科创50隐波由独立的 `star50_iv_refresh` 任务在启动和工作日 17:15 补采，行情与估值的调度保持独立。
 - 周报生成、钉钉发送、周五定时与启动补发已移除，由 Hermes 生成简况并调度投递。
 - 删除 `GET/PATCH /api/report-settings`、`POST /api/report-jobs/{job_id}/run`；
   `GET /api/reports` 仅返回历史存档，不触发刷新或投递。
 - 历史幂等键 `指数|ISO自然周|weekly`、报告状态和快照原样保存，不重发、不改写。
 - 调度器跟踪实际执行中的每日任务，关闭时有界等待，超时取消并等待取消落地。
+- 启动期间的同步估值采集通过 `to_thread` 运行。关闭时取消后续指数采集前，需等待已经运行的线程完成，再关闭 SQLite。
 
 ## Storage
 

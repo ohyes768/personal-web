@@ -30,7 +30,7 @@ SN = "sz399673"
 
 # ---- 注册表 ----
 def test_registry_lists_both_indexes_with_own_inception():
-    assert index_codes() == ("000300", "399673")
+    assert index_codes() == ("000300", "399673", "000688")
     assert BY_CODE["399673"].symbol == "sz399673"
     assert BY_CODE["399673"].inception_week == "2014-06-16"
     # 起点不共用：创业板50 不能套沪深300 的 2005-04 边界
@@ -331,7 +331,13 @@ def test_daily_market_job_refreshes_every_index(store, monkeypatch):
         refreshed.append(code)
         return {"index_code": code, "success": True}
 
+    async def skip_iv(self):
+        pass
+
+    monkeypatch.setenv("INDEX_TRENDS_DATA_DIR", str(store.db_path.parent))
+    monkeypatch.setenv("INDEX_TRENDS_LIXINGER_TOKEN", "")
     monkeypatch.setattr(main_module.WeeklyTrendService, "refresh", fake_refresh)
+    monkeypatch.setattr(main_module.Star50Service, "collect", skip_iv)
     with TestClient(main_module.create_app()) as client:
         scheduler = client.app.state.scheduler
         client.portal.call(scheduler._run_daily)

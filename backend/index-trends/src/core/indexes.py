@@ -56,6 +56,15 @@ INDEXES: tuple[IndexDef, ...] = (
         # 不拟合回归通道（用户明确不要通道），但行情照采：页面要显示价格走势
         has_channel=False,
     ),
+    IndexDef(
+        code="000688",
+        symbol="sh000688",
+        name="科创50",
+        inception_month="2020-01",
+        inception_week="2019-12-30",
+        earliest_weekly="2020-01-31",
+        has_channel=False,
+    ),
 )
 
 BY_CODE: dict[str, IndexDef] = {item.code: item for item in INDEXES}

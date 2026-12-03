@@ -9,6 +9,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CurrentTab, { type CurrentModel } from "../components/CurrentTab";
 import HistoryTab from "../components/HistoryTab";
+import Star50StrategyCard from "../components/Star50StrategyCard";
 import ValuationTab from "../components/ValuationTab";
 import { api } from "../lib/api";
 import {
@@ -74,6 +75,7 @@ function PageInner() {
   const rawIndex = params.get("index");
   const code = isIndexCode(rawIndex) ? rawIndex : DEFAULT_INDEX_CODE;
   const channelEnabled = hasChannel(code);
+  const star50Selected = code === "000688";
 
   const [overview, setOverview] = useState<HistoryOverview | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
@@ -157,7 +159,7 @@ function PageInner() {
             <div className="eyebrow">宽基趋势观察 · INDEX TRENDS</div>
             <h1>
               {indexName(code)}
-              {channelEnabled && tab !== "valuation" ? " · 线性回归通道" : " · 估值分位"}
+              {star50Selected ? " · 定投策略" : channelEnabled && tab !== "valuation" ? " · 线性回归通道" : " · 估值分位"}
             </h1>
           </div>
           <button type="button" className="refresh" disabled={refreshing} onClick={onRefresh}>
@@ -165,7 +167,9 @@ function PageInner() {
           </button>
         </div>
         <p className="subtitle">
-          {channelEnabled && tab !== "valuation"
+          {star50Selected
+            ? "MA120 定基础档位，MA20 微调，588000 期权隐波提供加码信号。"
+            : channelEnabled && tab !== "valuation"
             ? "周收盘拟合的长期趋势通道，回看它在历史上的表现，观察当前指数位置。描述相对趋势的位置，不构成买卖建议。"
             : "PB / PE-TTM 近10年分位，看它相对自身历史估值处在什么位置。不构成买卖建议。"}
         </p>
@@ -214,6 +218,7 @@ function PageInner() {
         </div>
       )}
 
+      {star50Selected && <Star50StrategyCard reloadKey={tick} />}
       {!channelEnabled && <ValuationTab code={code} reloadKey={tick} />}
 
       {channelEnabled && tab === "history" &&

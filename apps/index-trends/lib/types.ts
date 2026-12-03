@@ -311,3 +311,23 @@ export const KIND_LABELS: Record<string, string> = {
   since_inception_weekly: "成立以来",
   historical_fixed_10y_weekly: "固定窗口",
 };
+export interface Star50Strategy {
+  index_code: "000688";
+  as_of: string | null;
+  price_as_of: string | null;
+  close: number | null;
+  ma20: number | null;
+  ma120: number | null;
+  ma20_bias_pct: number | null;
+  ma120_bias_pct: number | null;
+  base_pct: number | null;
+  adjustment_points: number | null;
+  boost: number;
+  total_pct: number | null;
+  iv_state: "ready" | "missing" | "stale" | "insufficient_history";
+  iv_as_of: string | null;
+  iv_pct: number | null;
+  iv_percentile: number | null;
+  iv_samples: number;
+  iv_expected_samples: number;
+}
