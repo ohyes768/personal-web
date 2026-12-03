@@ -5,9 +5,10 @@
 import { useEffect, useRef } from "react";
 import type { Tone } from "@/lib/status";
 
+/** 徽章默认挂 tone.hint（一句话完整语义）；调用方可传 title 覆盖。 */
 export function StateBadge({ tone, title }: { tone: Tone; title?: string }) {
   return (
-    <span className={`badge ${tone.tone}`} title={title}>
+    <span className={`badge ${tone.tone}`} title={title ?? tone.hint}>
       {tone.label}
     </span>
   );
@@ -30,15 +31,19 @@ export function SafeLink({
   );
 }
 
-/** 操作反馈条：成功/信息类 4 秒自动消失，失败类常驻到手动点掉。 */
+/** 操作反馈条：成功/信息类 4 秒自动消失，失败类常驻到手动点掉。
+
+ * 可附带一个动作（如「查看台账 →」）：动作触发后 toast 自行消失。 */
 export function Toast({
   message,
   kind = "ok",
   onDismiss,
+  action,
 }: {
   message: string | null;
   kind?: "ok" | "error";
   onDismiss: () => void;
+  action?: { label: string; onClick: () => void } | null;
 }) {
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -57,6 +62,19 @@ export function Toast({
       onClick={() => dismissRef.current()}
     >
       {message}
+      {action ? (
+        <button
+          type="button"
+          className="toast-action"
+          onClick={(event) => {
+            event.stopPropagation();
+            action.onClick();
+            dismissRef.current();
+          }}
+        >
+          {action.label}
+        </button>
+      ) : null}
     </div>
   );
 }

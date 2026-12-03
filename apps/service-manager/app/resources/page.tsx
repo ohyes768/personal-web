@@ -7,10 +7,11 @@
  * 后端对应接口仍在，只是不再有界面入口。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DockerNotice } from "@/components/DockerNotice";
 import { api, ApiError, type PortOverviewResponse } from "@/lib/api";
 import { portKindLabelFor, portText } from "@/lib/status";
+import { usePageShortcuts } from "@/hooks/usePageShortcuts";
 
 export default function ResourcesPage() {
   return <ResourcesView />;
@@ -20,14 +21,27 @@ function ResourcesView() {
   const [query, setQuery] = useState("");
   const [onlyRegistered, setOnlyRegistered] = useState(false);
   const [ports, setPorts] = useState<PortOverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 键盘加速器：/ 聚焦搜索，Esc 清空搜索并取消「仅已登记服务」
+  const searchRef = useRef<HTMLInputElement>(null);
+  usePageShortcuts({
+    searchRef,
+    onEscape: () => {
+      setQuery("");
+      setOnlyRegistered(false);
+    },
+  });
 
   const load = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
       setPorts(await api.ports({ only_registered: onlyRegistered, query }));
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "加载失败");
+    } finally {
+      setLoading(false);
     }
   }, [query, onlyRegistered]);
 
@@ -43,10 +57,11 @@ function ResourcesView() {
       <div className="card tight">
         <div className="btn-row">
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索主机 / 端口 / 服务"
+            placeholder="搜索主机、端口、服务（按 / 聚焦）"
             aria-label="搜索端口"
             className="toolbar-search"
           />
@@ -62,6 +77,8 @@ function ResourcesView() {
       </div>
 
       {error ? <p className="notice bad">{error}</p> : null}
+
+      {loading && !ports ? <p className="muted">加载中…</p> : null}
 
       {ports ? (
         <>

@@ -22,6 +22,8 @@ import {
   tlsTone,
 } from "@/lib/status";
 import { DockerNotice } from "@/components/DockerNotice";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageShortcuts } from "@/hooks/usePageShortcuts";
 import { ResourceCell } from "@/components/ResourceCell";
 import { SafeLink, Spinner, StateBadge, Toast } from "@/components/Widgets";
 import { TagBadge } from "@/components/TagBadge";
@@ -35,9 +37,14 @@ export default function HomePage() {
 
 function ServiceList() {
   const [items, setItems] = useState<ServiceListItem[]>([]);
+  // load 依赖 items 长度判断「首载还是刷新」，用 ref 避免 load 随 items 重建、触发重复拉取
+  const itemsRef = useRef<ServiceListItem[]>([]);
+  itemsRef.current = items;
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<SummaryResponse | null>(null);
   const [query, setQuery] = useState("");
+  // 搜索防抖：避免逐键打请求，输入停 300ms 再查
+  const debouncedQuery = useDebouncedValue(query, 300);
   // 标签筛选（多选 AND）与标签编辑弹窗
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [editingTags, setEditingTags] = useState<ServiceListItem | null>(null);
@@ -45,8 +52,20 @@ function ServiceList() {
   // 编辑弹窗：名称 + 用途（+ 尚未登记时的主入口 URL）
   const [editingInfo, setEditingInfo] = useState<ServiceListItem | null>(null);
   const [savingInfo, setSavingInfo] = useState(false);
+  // 键盘加速器：/ 聚焦搜索，Esc 清空搜索与标签筛选（弹窗打开时让位）
+  const searchRef = useRef<HTMLInputElement>(null);
+  usePageShortcuts({
+    searchRef,
+    onEscape: () => {
+      setQuery("");
+      setTagFilter([]);
+    },
+    enabled: !editingTags && !editingInfo,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 移除服务的两步确认（与容器页删除同款 inline 确认，不再用原生 confirm）
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [toastKind, setToastKind] = useState<"ok" | "error">("ok");
   function notify(message: string, kind: "ok" | "error" = "ok") {
@@ -60,11 +79,12 @@ function ServiceList() {
   const inFlight = useRef<Set<"docker">>(new Set());
 
   const load = useCallback(async () => {
-    setLoading(true);
+    // 有数据时搜索/刷新不再闪「加载中…」：旧表留着，新数据到位就换
+    setLoading(itemsRef.current.length === 0);
     setError(null);
     try {
       const [list, totals] = await Promise.all([
-        api.listServices({ query, page: 1, page_size: 100 }),
+        api.listServices({ query: debouncedQuery, page: 1, page_size: 100 }),
         api.summary(),
       ]);
       setItems(list.items);
@@ -75,7 +95,7 @@ function ServiceList() {
     } finally {
       setLoading(false);
     }
-  }, [query]);
+  }, [debouncedQuery]);
 
   useEffect(() => {
     void load();
@@ -108,6 +128,49 @@ function ServiceList() {
 
   // 资源条的刻度上限：取本页同列最大值向上取整到粗步长（条长 = 本页相对占用）
   const scale = useMemo(() => resourceScale(tabItems), [tabItems]);
+
+  // 资源列整列无数据时给列头一个「无数据」信号，别让满屏「—」被误读成 0
+  const hasMetrics = useMemo(
+    () => tabItems.some((item) => {
+      const m = item.metrics_summary;
+      return m && (m.mem_p95_bytes != null || m.cpu_median_percent != null);
+    }),
+    [tabItems],
+  );
+
+  // 证书失败行的人话提示只在第一个失败行可见（每行徽章 title 里都有全量信息），
+  // 避免同一句在 4 个失败行里逐字重复、把行撑高
+  const firstTlsErrorIndex = useMemo(
+    () => tabItems.findIndex((item) => item.primary_endpoint?.tls_check_status === "error"),
+    [tabItems],
+  );
+
+  // 证书重查在跑的服务（按钮转圈防连点）
+  const [tlsChecking, setTlsChecking] = useState<Set<string>>(() => new Set());
+  async function recheckTls(item: ServiceListItem) {
+    if (tlsChecking.has(item.id)) return;
+    setTlsChecking((prev) => new Set(prev).add(item.id));
+    try {
+      const job = await api.refresh("tls", item.id);
+      const result = await waitForJob(job.id);
+      if (result.job) {
+        // 文案对齐徽章语言：检查跑完但证书仍不可用 = 「证书检查失败」，
+        // 而不是听起来像动作出错的「重查失败」
+        const failed = result.job.state === "failed" || result.job.state === "interrupted";
+        notify(describeJob("证书检查", result.job), failed ? "error" : "ok");
+      }
+      await load();
+    } catch (caught) {
+      notify(caught instanceof ApiError ? caught.message : "证书重查失败", "error");
+      await load();
+    } finally {
+      setTlsChecking((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
 
   async function saveTags(tags: string[]) {
     if (!editingTags) return;
@@ -230,14 +293,9 @@ function ServiceList() {
     }
   }
 
-  async function removeService(item: ServiceListItem) {
-    if (
-      !window.confirm(
-        `从台账移除「${item.name}」？只删除本应用的记录与关联，运行中的容器不受影响。`,
-      )
-    ) {
-      return;
-    }
+  // 移除是两步：点「移除」先出确认行（写明后果），点「确认移除」才真删
+  async function confirmRemoveService(item: ServiceListItem) {
+    setConfirmRemove(null);
     try {
       await api.deleteService(item.id);
       notify("已移除");
@@ -293,19 +351,23 @@ function ServiceList() {
 
       {summary ? (
         <div className="kpi-row">
-          <div className="kpi">
+          <div className="kpi" title="台账里的服务条目总数">
             <div className="num">{summary.services}</div>
             <div className="lbl">业务服务</div>
           </div>
-          <div className="kpi">
+          <div className="kpi" title="上次成功扫描观测到的容器总数">
             <div className="num">{summary.docker_components}</div>
-            <div className="lbl">发现容器</div>
+            <div className="lbl">容器</div>
           </div>
-          <div className="kpi">
+          <div className="kpi" title="台账条目里关联到容器的组件总数">
             <div className="num">{summary.components}</div>
             <div className="lbl">已关联组件</div>
           </div>
-          <Link className="kpi kpi-link" href="/discovery?bound=unbound">
+          <Link
+            className="kpi kpi-link"
+            href="/discovery?bound=unbound"
+            title="扫描到但还没关联到台账的容器（不含已标记忽略的），点进去导入"
+          >
             <div
               className="num"
               style={{
@@ -317,7 +379,7 @@ function ServiceList() {
             >
               {summary.unregistered_components - summary.ignored_components}
             </div>
-            <div className="lbl">未入账 · 不含已忽略 →</div>
+            <div className="lbl">未入账 →</div>
           </Link>
         </div>
       ) : null}
@@ -329,24 +391,23 @@ function ServiceList() {
       <div className="card tight">
         <div className="btn-row spread">
           <input
+            ref={searchRef}
             type="search"
-            placeholder="搜索名称 / 用途 / 标签 / 域名 / 端口 / 路径"
+            placeholder="搜索名称、用途、标签、域名、端口、路径（按 / 聚焦）"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             aria-label="搜索服务"
             className="toolbar-search"
           />
           <div className="scan-group">
-            {summary?.docker_last_success_at ? (
+            {summary ? (
               <span className="scan-caption">
-                上次扫描 {formatClock(summary.docker_last_success_at)}
+                {summary.docker_last_success_at
+                  ? `上次扫描 ${formatClock(summary.docker_last_success_at)}`
+                  : "上次扫描从未"}
                 {summary.checker_heartbeat
                   ? ` · 心跳 ${formatClock(summary.checker_heartbeat)}`
                   : " · 心跳从未"}
-              </span>
-            ) : summary?.checker_heartbeat ? (
-              <span className="scan-caption">
-                心跳 {formatClock(summary.checker_heartbeat)}
               </span>
             ) : null}
             <button
@@ -407,9 +468,13 @@ function ServiceList() {
                 <th className="mcol-health">健康</th>
                 <th
                   className="mcol-metrics"
-                  title="内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）"
+                  title={
+                    hasMetrics
+                      ? "内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）"
+                      : "内存 P95 合计（条长按本页最大值缩放）、CPU 中位数（占单核）；当前全部无数据（Docker 断连或无采样）"
+                  }
                 >
-                  资源（近 15 分钟）
+                  资源（近 15 分钟）{hasMetrics ? "" : " · 无数据"}
                 </th>
                 <th className="mcol-cert">证书</th>
                 <th className="mcol-ver">版本</th>
@@ -434,7 +499,20 @@ function ServiceList() {
                     ) : null}
                     <div className="tag-row" style={{ marginTop: 2 }}>
                       {item.tags.map((tag) => (
-                        <TagBadge key={tag} tag={tag} active={tagFilter.includes(tag)} />
+                        <TagBadge
+                          key={tag}
+                          tag={tag}
+                          active={tagFilter.includes(tag)}
+                          className="in-row"
+                          title={tagFilter.includes(tag) ? `点击取消筛选「${tag}」` : `点击只看带「${tag}」的服务`}
+                          onClick={() =>
+                            setTagFilter((prev) =>
+                              prev.includes(tag)
+                                ? prev.filter((item) => item !== tag)
+                                : [...prev, tag],
+                            )
+                          }
+                        />
                       ))}
                       <button
                         type="button"
@@ -484,17 +562,35 @@ function ServiceList() {
                     {item.primary_endpoint?.tls_check ? (
                       item.primary_endpoint.tls_check_status === "error" ? (
                         <>
-                          <StateBadge tone={{ tone: "warn", label: "检查失败" }} />
-                          {item.primary_endpoint.tls_check_error ? (
-                            <div
-                              className="small muted truncate"
-                              title={item.primary_endpoint.tls_check_error}
-                            >
-                              {item.primary_endpoint.tls_check_error}
-                            </div>
-                          ) : null}
-                          {tlsErrorHint(item.primary_endpoint.tls_check_error) ? (
-                            <div className="small" style={{ color: "var(--muted)" }}>
+                          {/* 检查失败：徽章 + 重查；原始报错只在 title 里给，
+                              人话提示只在第一个失败行可见（每行 title 都有全量信息） */}
+                          <StateBadge
+                            tone={{
+                              tone: "warn",
+                              label: "检查失败",
+                              hint: [
+                                "证书检查失败",
+                                tlsErrorHint(item.primary_endpoint.tls_check_error),
+                                item.primary_endpoint.tls_check_error
+                                  ? `原始报错：${item.primary_endpoint.tls_check_error}`
+                                  : null,
+                              ].filter(Boolean).join("；"),
+                            }}
+                          />
+                          <button
+                            className="btn btn-mini"
+                            type="button"
+                            onClick={() => void recheckTls(item)}
+                            disabled={tlsChecking.has(item.id)}
+                            aria-busy={tlsChecking.has(item.id)}
+                            title="重新检查这个入口的证书"
+                          >
+                            {tlsChecking.has(item.id) ? <Spinner /> : "重查"}
+                          </button>
+                          {firstTlsErrorIndex >= 0 &&
+                          item.id === tabItems[firstTlsErrorIndex].id &&
+                          tlsErrorHint(item.primary_endpoint.tls_check_error) ? (
+                            <div className="small muted">
                               {tlsErrorHint(item.primary_endpoint.tls_check_error)}
                             </div>
                           ) : null}
@@ -509,14 +605,14 @@ function ServiceList() {
                           />
                           {item.primary_endpoint.tls_days_remaining !== null &&
                           item.primary_endpoint.tls_days_remaining >= 0 ? (
-                            <div className="small muted">
+                            <div className="small muted" title="距离证书过期还剩的天数">
                               {item.primary_endpoint.tls_days_remaining} 天
                             </div>
                           ) : null}
                           {item.primary_endpoint.tls_days_remaining !== null &&
                           item.primary_endpoint.tls_days_remaining < 0 &&
                           item.primary_endpoint.tls_not_after ? (
-                            <div className="small muted">
+                            <div className="small muted" title="证书过期日期">
                               {item.primary_endpoint.tls_not_after.slice(0, 10)}
                             </div>
                           ) : null}
@@ -561,12 +657,27 @@ function ServiceList() {
                           {behind ? (
                             <>
                               <span className="mono small">→ {info.latest_version}</span>
-                              <span className="badge warn">有更新</span>
+                              <span
+                                className="badge warn"
+                                title={`当前 ${info.current_version}，仓库最新 ${info.latest_version}`}
+                              >
+                                有更新
+                              </span>
                             </>
                           ) : info?.latest_version && comparable ? (
-                            <span className="badge ok">最新</span>
+                            <span
+                              className="badge ok"
+                              title={`与仓库最新版本一致（${info.latest_version}）`}
+                            >
+                              最新
+                            </span>
                           ) : info ? (
-                            <span className="badge muted">未同步</span>
+                            <span
+                              className="badge muted"
+                              title="已登记仓库，但还没拿到可比对的版本号"
+                            >
+                              未同步
+                            </span>
                           ) : null}
                         </div>
                       );
@@ -574,22 +685,45 @@ function ServiceList() {
                   </td>
                   <td>
                     <div className="row-actions">
-                      <button
-                        className="btn btn-mini"
-                        type="button"
-                        onClick={() => startEditInfo(item)}
-                        aria-label={`编辑「${item.name}」`}
-                      >
-                        编辑
-                      </button>
-                      <button
-                        className="btn btn-mini danger"
-                        type="button"
-                        onClick={() => void removeService(item)}
-                        aria-label={`从台账移除「${item.name}」`}
-                      >
-                        移除
-                      </button>
+                      {confirmRemove === item.id ? (
+                        <>
+                          <button
+                            className="btn btn-mini danger"
+                            type="button"
+                            title="只删除本应用的记录与关联，运行中的容器不受影响"
+                            onClick={() => void confirmRemoveService(item)}
+                          >
+                            确认移除
+                          </button>
+                          <button
+                            className="btn btn-mini"
+                            type="button"
+                            onClick={() => setConfirmRemove(null)}
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            className="btn btn-mini"
+                            type="button"
+                            onClick={() => startEditInfo(item)}
+                            aria-label={`编辑「${item.name}」`}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            className="btn btn-mini danger"
+                            type="button"
+                            onClick={() => setConfirmRemove(item.id)}
+                            title="从台账移除：只删除本应用的记录与关联，运行中的容器不受影响"
+                            aria-label={`从台账移除「${item.name}」`}
+                          >
+                            移除
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

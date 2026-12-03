@@ -121,7 +121,7 @@ tr.row-anomaly td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 .btn.primary:hover { background: #1e40af; }
 .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .btn.danger:hover { background: #991b1b; }
-.btn-mini { padding: 2px 8px; font-size: 12px; min-height: 26px; }
+.btn-mini { padding: 2px 8px; font-size: 12px; min-height: 26px; white-space: nowrap; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* 工具栏：搜索靠左、扫描组靠右；end = 整行右对齐（不新增行、不占高度） */
 .btn-row.spread { justify-content: space-between; }
@@ -162,6 +162,10 @@ tr.row-anomaly td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
   color: #fff;
 }
 .tag-pill.active:hover { color: #fff; }
+/* 行内药丸的选中态：仅加粗变色——实心深底留给筛选栏（那是真正的筛选器），
+   行内只是快捷入口，同一状态只用一套视觉词汇 */
+.tag-pill.in-row.active { font-weight: 600; border-color: var(--info); color: var(--info); }
+.tag-pill.in-row.active:hover { color: var(--info); }
 .tag-pill.static { cursor: default; }
 .tag-pill.static:hover { border-color: var(--border); color: var(--muted); }
 .tag-add {
@@ -301,7 +305,7 @@ textarea { min-height: 72px; resize: vertical; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .truncate { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wrap-anywhere { overflow-wrap: anywhere; }
-.row-actions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; }
+.row-actions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
 
 .copy-toast {
   position: fixed;
@@ -317,6 +321,18 @@ textarea { min-height: 72px; resize: vertical; }
   cursor: pointer;
 }
 .copy-toast.error { background: var(--bad); }
+/* toast 里的动作链接（如「查看台账 →」）：深底上白字下划线 */
+.toast-action {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 .kpi-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .kpi { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 120px; }
@@ -337,7 +353,6 @@ a.kpi.kpi-link .num { text-decoration: underline; text-underline-offset: 3px; }
 .filter-grid .field { margin-bottom: 0; min-width: 0; }
 .filter-grid .field select { width: 100%; }
 .filter-grid > label.small { white-space: nowrap; padding-bottom: 7px; }
-.filter-grid .scan-group { justify-self: end; }
 
 /* 表格列宽：避免名字超长的容器把整行撑到必须横向滚动 */
 table.cols-fit { table-layout: fixed; }

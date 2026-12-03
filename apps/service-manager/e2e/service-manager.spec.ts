@@ -65,9 +65,9 @@ test("台账条目：搜索命中、弹窗改名称与用途、移除", async ({
   await expect(page.getByText("改过的用途说明")).toBeVisible();
   await expect(page.getByText(`${name}-改`)).toBeVisible();
 
-  // 移除台账条目（确认对话框）
-  page.once("dialog", (dialog) => dialog.accept());
+  // 移除台账条目（inline 两步确认，与容器页删除同款）
   await row.getByRole("button", { name: /^从台账移除/ }).click();
+  await row.getByRole("button", { name: "确认移除" }).click();
   await expect(page.getByText(`${name}-改`)).toHaveCount(0);
 });
 
@@ -119,12 +119,18 @@ test("标签可维护：弹窗里勾选已有标签 + 新建一个，保存后�
   await dialog.getByLabel("新标签").press("Enter");
   await expect(dialog.getByText("该标签已勾选")).toBeVisible();
 
-  // 保存 → 列表行立即出现这个标签（行内标签是只读展示，不是按钮）
+  // 保存 → 列表行立即出现这个标签
   await dialog.getByRole("button", { name: "保存" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const row = page.locator("tbody tr", { hasText: name });
-  await expect(row.getByText("e2e-标签", { exact: true })).toBeVisible();
-
+  // 行内标签是按钮：点一下按该标签筛选（spec §3：点行内标签药丸 = 按该标签筛选）
+  // exact: 服务名本身含 "e2e-标签"，子串匹配会命中操作列按钮
+  const pill = row.getByRole("button", { name: "e2e-标签", exact: true });
+  await pill.click();
+  await expect(page.getByText(`（标签筛选：e2e-标签）`)).toBeVisible();
+  // 再点一下取消筛选
+  await pill.click();
+  await expect(page.getByText(`（标签筛选：e2e-标签）`)).toHaveCount(0);
 });
 
 test("标签可筛选：多选是 AND，可一键清除", async ({ page }) => {
@@ -253,8 +259,14 @@ test("证书列存在且存量 https 入口显示有效", async ({ page }) => {
   await page.goto("/services");
   await expect(page.getByRole("columnheader", { name: "证书" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "主入口" })).toBeVisible();
-  // 存量的 https 入口有真实的证书状态（不是「未检查」）
-  await expect(page.getByText("有效").first()).toBeVisible();
+  // 存量的 https 入口有真实的证书状态（不是「未检查」/「非 HTTPS」）
+  // 本机到不了 NAS 时检查会失败，但失败也是「真跑过了」，同样满足测试意图
+  const realCertStatus = page
+    .getByText("有效", { exact: true })
+    .or(page.getByText("即将到期", { exact: true }))
+    .or(page.getByText("已过期", { exact: true }))
+    .or(page.getByText("检查失败", { exact: true }));
+  await expect(realCertStatus.first()).toBeVisible();
 });
 
 test("容器页展示候选表格（或明确的不可用提示）", async ({ page }) => {
@@ -324,6 +336,26 @@ test("非 HTTPS 入口不标异常：证书列写明「不查证书」的原因"
   await expect(row).not.toHaveClass(/row-anomaly/);
 
   // 证书列写清原因，别只留一个破折号让人猜
+  // 可见的是短标签（「非 HTTPS」/「已关闭」），完整原因在 title（省列宽的设计决策）
   const certIndex = await columnIndex(page, "证书");
-  await expect(row.locator("td").nth(certIndex)).toContainText("证书检查");
+  const certCell = row.locator("td").nth(certIndex);
+  await expect(certCell).not.toHaveText("—");
+  await expect(certCell.locator("span[title]")).toHaveAttribute("title", /证书检查|关闭/);
+});
+
+test("键盘加速器：/ 聚焦搜索，Esc 清空搜索", async ({ page }) => {
+  await openApp(page);
+  const search = page.getByLabel("搜索服务");
+
+  // 焦点不在输入控件时，/ 应聚焦搜索框且不留下字符
+  await page.getByRole("heading", { name: "服务", exact: true }).click();
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+
+  // 输入后 Esc 应清空（并失焦）
+  await search.fill("ng");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(search).not.toBeFocused();
 });

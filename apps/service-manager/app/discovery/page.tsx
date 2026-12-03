@@ -8,10 +8,11 @@ import {
   type DiscoveryCandidate,
   type DiscoveryResponse,
 } from "@/lib/api";
-import { composeFileText, containerTone, formatRelative, HEALTH, portText } from "@/lib/status";
+import { composeFileText, containerTone, formatClock, HEALTH, portText } from "@/lib/status";
 import { StateBadge, Spinner, Toast } from "@/components/Widgets";
 import { describeJob, waitForJob } from "@/lib/jobs";
 import { DockerNotice } from "@/components/DockerNotice";
+import { usePageShortcuts } from "@/hooks/usePageShortcuts";
 
 export default function DiscoveryPage() {
   return (
@@ -40,6 +41,15 @@ function DiscoveryView() {
   const [includeEphemeral, setIncludeEphemeral] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  // 键盘加速器：Esc 复位筛选并清空勾选（本页无自由搜索框，无 / 焦点；导入卡片在选 0 时自动收起）
+  usePageShortcuts({
+    onEscape: () => {
+      setProject("");
+      setState("");
+      setIncludeEphemeral(false);
+      setSelected([]);
+    },
+  });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [attachTo, setAttachTo] = useState("");
@@ -47,12 +57,26 @@ function DiscoveryView() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [toastKind, setToastKind] = useState<"ok" | "error">("ok");
-  function notify(message: string, kind: "ok" | "error" = "ok") {
+  const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void } | null>(null);
+  function notify(
+    message: string,
+    kind: "ok" | "error" = "ok",
+    action?: { label: string; onClick: () => void } | null,
+  ) {
     setToastKind(kind);
     setToast(message);
+    setToastAction(action ?? null);
   }
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  // 与「服务」页同一句扫描时间说明：上次扫描 + 心跳
+  const [heartbeat, setHeartbeat] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .summary()
+      .then((s) => setHeartbeat(s.checker_heartbeat))
+      .catch(() => undefined);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,8 +178,13 @@ function DiscoveryView() {
       setName("");
       setDescription("");
       setAttachTo("");
-      notify(result.created ? "已新建服务并关联组件" : "已追加到现有服务");
-      router.push("/");
+      // 不跳走：留在本页，未入账计数自己掉下去就是最好的反馈；
+      // 想去台账看结果，toast 里带一个动作
+      notify(
+        result.created ? "已新建服务并关联组件" : "已追加到现有服务",
+        "ok",
+        { label: "查看台账 →", onClick: () => router.push("/") },
+      );
     } catch (caught) {
       notify(caught instanceof ApiError ? caught.message : "导入失败", "error");
     }
@@ -185,7 +214,7 @@ function DiscoveryView() {
   return (
     <>
       <h1>容器</h1>
-      <p className="lead">全部容器，与台账的对应关系。</p>
+      <p className="lead">扫描到的容器与台账的对应关系。</p>
 
       {data && !data.docker_available ? <DockerNotice error={data.docker_error} /> : null}
 
@@ -254,27 +283,28 @@ function DiscoveryView() {
             />
             显示一次性 / 已退出容器
           </label>
-          <div className="scan-group">
-            {data?.last_success_at ? (
-              <span className="scan-caption">上次扫描 {formatRelative(data.last_success_at)}</span>
-            ) : null}
-            <button
-              className="btn primary"
-              type="button"
-              disabled={scanning}
-              aria-busy={scanning}
-              onClick={() => void scan()}
-            >
-              {scanning ? (
-                <>
-                  <Spinner />
-                  扫描中…
-                </>
-              ) : (
-                "扫描容器"
-              )}
-            </button>
-          </div>
+        </div>
+        <div className="btn-row spread" style={{ marginTop: 0 }}>
+          <span className="scan-caption">
+            {data?.last_success_at ? `上次扫描 ${formatClock(data.last_success_at)}` : "上次扫描从未"}
+            {heartbeat ? ` · 心跳 ${formatClock(heartbeat)}` : " · 心跳从未"}
+          </span>
+          <button
+            className="btn primary"
+            type="button"
+            disabled={scanning}
+            aria-busy={scanning}
+            onClick={() => void scan()}
+          >
+            {scanning ? (
+              <>
+                <Spinner />
+                扫描中…
+              </>
+            ) : (
+              "扫描容器"
+            )}
+          </button>
         </div>
       </div>
 
@@ -398,7 +428,10 @@ function DiscoveryView() {
                     </div>
                     {item.oneoff ? <span className="badge warn">一次性任务</span> : null}
                     {item.bound_service_id ? (
-                      <span className="badge info">
+                      <span
+                        className="badge info"
+                        title={`该容器已入账，关联到服务「${serviceNames.get(item.bound_service_id) ?? item.bound_service_id}」，不能再重复导入`}
+                      >
                         已归属 → {serviceNames.get(item.bound_service_id) ?? item.bound_service_id}
                       </span>
                     ) : null}
@@ -428,6 +461,7 @@ function DiscoveryView() {
                         <button
                           className="btn btn-mini"
                           type="button"
+                          title="取消忽略后这个容器会重新出现在未入账列表里"
                           onClick={() => void toggleIgnore([item.source_key], false)}
                         >
                           取消忽略
@@ -436,6 +470,7 @@ function DiscoveryView() {
                         <button
                           className="btn btn-mini"
                           type="button"
+                          title="标记为忽略：不再提示入账，也不计入「未入账」计数（容器本身不受影响）"
                           onClick={() => void toggleIgnore([item.source_key], true)}
                         >
                           忽略
@@ -478,7 +513,15 @@ function DiscoveryView() {
           </table>
         </div>
       )}
-      <Toast message={toast} kind={toastKind} onDismiss={() => setToast(null)} />
+      <Toast
+        message={toast}
+        kind={toastKind}
+        onDismiss={() => {
+          setToast(null);
+          setToastAction(null);
+        }}
+        action={toastAction}
+      />
     </>
   );
 }

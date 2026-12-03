@@ -6,33 +6,35 @@ export interface Tone {
   /** 语义色，用于 badge 背景 */
   tone: "ok" | "warn" | "bad" | "muted" | "info";
   label: string;
+  /** 一句话完整语义，供徽章 title（铁律：颜色之外必须同时有文字，徽章都带 title） */
+  hint: string;
 }
 
 export const RUNTIME: Record<RuntimeState, Tone> = {
-  running: { tone: "ok", label: "运行中" },
-  partial: { tone: "warn", label: "部分运行" },
-  stopped: { tone: "muted", label: "已停止" },
-  missing: { tone: "bad", label: "已消失" },
-  unknown: { tone: "muted", label: "未登记组件" },
+  running: { tone: "ok", label: "运行中", hint: "运行中：关联组件都在跑" },
+  partial: { tone: "warn", label: "部分运行", hint: "部分运行：有的组件在跑，有的没在跑" },
+  stopped: { tone: "muted", label: "已停止", hint: "已停止：关联组件都没在跑" },
+  missing: { tone: "bad", label: "已消失", hint: "已消失：组件在宿主机上不存在了" },
+  unknown: { tone: "muted", label: "未登记组件", hint: "未登记组件：台账条目还没关联任何容器" },
 };
 
 export const HEALTH: Record<HealthState, Tone> = {
-  healthy: { tone: "ok", label: "健康" },
-  unhealthy: { tone: "bad", label: "不健康" },
-  starting: { tone: "warn", label: "启动中" },
+  healthy: { tone: "ok", label: "健康", hint: "健康：Docker 自带的健康检查通过" },
+  unhealthy: { tone: "bad", label: "不健康", hint: "不健康：Docker 健康检查没通过" },
+  starting: { tone: "warn", label: "启动中", hint: "启动中：容器在启动，还没稳定" },
   // 没配健康检查 → 这个维度对本服务不适用，显示 "—"。
   // 不要求使用者去维护它；有自我检查的组件照常显示真实状态。
-  not_configured: { tone: "muted", label: "—" },
-  unknown: { tone: "muted", label: "未知" },
+  not_configured: { tone: "muted", label: "—", hint: "该组件没配健康检查，此维度不适用" },
+  unknown: { tone: "muted", label: "未知", hint: "状态未知：还没拿到检查结果" },
 };
 
 
 export const TLS_STATE: Record<TlsState, Tone> = {
-  valid: { tone: "ok", label: "有效" },
-  expiring: { tone: "warn", label: "即将到期" },
-  expired: { tone: "bad", label: "已过期" },
-  invalid: { tone: "bad", label: "无效" },
-  unknown: { tone: "muted", label: "未检查" },
+  valid: { tone: "ok", label: "有效", hint: "证书有效，签发机构受信任" },
+  expiring: { tone: "warn", label: "即将到期", hint: "证书有效但即将到期，该续期了" },
+  expired: { tone: "bad", label: "已过期", hint: "证书已过期，浏览器会拦截访问" },
+  invalid: { tone: "bad", label: "无效", hint: "证书无效，具体原因见下方说明" },
+  unknown: { tone: "muted", label: "未检查", hint: "还没跑过证书检查" },
 };
 
 /** 证书无效的原因：说清楚「为什么无效」，别只丢一个红灯让人猜。 */
@@ -60,16 +62,19 @@ export function tlsInvalidReason(reason: string | null | undefined): string {
  */
 export function tlsTone(state: TlsState, invalidReason?: string | null): Tone {
   const base = TLS_STATE[state] ?? TLS_STATE.unknown;
-  if (state !== "invalid") return base;
+  // 后端给了具体原因（如已过期证书带 hostname_mismatch）：把原因并进 title
+  const reason = tlsInvalidReason(invalidReason);
+  const withReason: Tone = reason ? { ...base, hint: `${base.hint}（${reason}）` } : base;
+  if (state !== "invalid") return withReason;
   switch (invalidReason) {
     case "self_signed":
-      return { tone: "warn", label: "自签" };
+      return { tone: "warn", label: "自签", hint: "自签证书：没有公共机构背书，浏览器会先警告" };
     case "untrusted_ca":
-      return { tone: "warn", label: "不受信任" };
+      return { tone: "warn", label: "不受信任", hint: "签发机构不在系统信任列表里" };
     case "hostname_mismatch":
-      return { tone: "bad", label: "域名不符" };
+      return { tone: "bad", label: "域名不符", hint: "证书上的域名和访问的域名对不上" };
     case "expired_chain":
-      return { tone: "bad", label: "链已过期" };
+      return { tone: "bad", label: "链已过期", hint: "证书链已过期" };
     default:
       return base;
   }
@@ -114,18 +119,18 @@ export function tlsErrorHint(error: string | null): string {
 
 /** 容器原始状态 → 徽章（discovery 页用，与服务页 RUNTIME 同一套文案：running=运行中）。 */
 export const CONTAINER_STATE: Record<string, Tone> = {
-  running: { tone: "ok", label: "运行中" },
-  stopped: { tone: "muted", label: "已停止" },
-  restarting: { tone: "warn", label: "重启中" },
-  created: { tone: "muted", label: "已创建" },
-  exited: { tone: "muted", label: "已退出" },
-  paused: { tone: "muted", label: "已暂停" },
-  dead: { tone: "bad", label: "已死亡" },
-  missing: { tone: "bad", label: "已消失" },
+  running: { tone: "ok", label: "运行中", hint: "运行中：容器正常在跑" },
+  stopped: { tone: "muted", label: "已停止", hint: "已停止（exit）" },
+  restarting: { tone: "warn", label: "重启中", hint: "重启中：容器在反复重启" },
+  created: { tone: "muted", label: "已创建", hint: "已创建：还没启动" },
+  exited: { tone: "muted", label: "已退出", hint: "已退出（一次性任务跑完或手动停止）" },
+  paused: { tone: "muted", label: "已暂停", hint: "已暂停" },
+  dead: { tone: "bad", label: "已死亡", hint: "已死亡：异常退出，需要人工处理" },
+  missing: { tone: "bad", label: "已消失", hint: "已消失：容器从宿主机上不见了" },
 };
 
 export function containerTone(state: string): Tone {
-  return CONTAINER_STATE[state] ?? { tone: "muted", label: state || "未知" };
+  return CONTAINER_STATE[state] ?? { tone: "muted", label: state || "未知", hint: `状态：${state || "未知"}` };
 }
 
 /** 具体时钟时间（本地时区）：当天显示 HH:MM:SS，非当天带日期。 */
