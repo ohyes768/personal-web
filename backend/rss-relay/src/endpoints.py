@@ -1,4 +1,4 @@
-"""API 路由定义：POST /api/post + GET /api/rss.xml + GET /health + GET /"""
+"""API 路由定义：POST /api/post + GET /api/rss.xml + 图片上传/读取 + GET /health + GET /"""
 
 import hmac
 from datetime import datetime, timezone, timedelta
@@ -11,6 +11,14 @@ from loguru import logger
 from pydantic import BaseModel, Field
 from pydantic import ValidationError
 from .channels import ChannelRegistry, ChannelCreate, ChannelUpdate, CHANNEL_PATTERN, UNCLASSIFIED
+from .images import (
+    IMAGE_TYPES,
+    MAX_IMAGE_SIZE,
+    cleanup_old_images,
+    find_image,
+    generate_image_id,
+    save_image,
+)
 
 from .rss_utils import build_rss_xml, truncate_for_summary
 from .store import generate_id, write_post, list_posts, find_post as find_post_file, delete_post as delete_post_file, delete_channel_posts
@@ -40,6 +48,8 @@ _RSS_MAX_ITEMS: int = 200
 _RSS_DEFAULT_LIMIT: int = 50
 _RSS_TOKEN: str = ""
 _CHANNELS: ChannelRegistry | None = None
+_IMAGES_DIR: Path = Path("data/images")
+_IMAGE_PUBLIC_BASE: str = ""
 
 
 def set_channel_registry(registry: ChannelRegistry) -> None:
@@ -122,6 +132,17 @@ def set_rss_token(token: str) -> None:
     """注入 RSS 鉴权 token（main.py 启动时调用，从 RSS_RELAY_TOKEN env 读取）"""
     global _RSS_TOKEN
     _RSS_TOKEN = token or ""
+
+
+def set_images_config(images_dir: Path, public_base: str) -> None:
+    """注入图片存储目录与公网访问基址（main.py 启动时调用）。
+
+    public_base 形如 https://web.duomi77.cn:9443/rss/api/rss-relay，
+    上传接口返回 {image_id} 的完整公网 URL 拼在其后。
+    """
+    global _IMAGES_DIR, _IMAGE_PUBLIC_BASE
+    _IMAGES_DIR = images_dir
+    _IMAGE_PUBLIC_BASE = public_base.rstrip("/")
 
 
 def _verify_rss_token(token: str) -> bool:
@@ -334,6 +355,86 @@ async def remove_post(post_id: str):
     if not deleted:
         raise HTTPException(status_code=404, detail="Post not found")
     logger.info(f"删除 post id={post_id!r}")
+
+
+@router.put("/api/image/{image_id}", status_code=201)
+async def upload_image(image_id: str, request: Request):
+    """上传图片（raw body，零额外依赖，不引 python-multipart）。
+
+    - image_id 由调用方生成（与 post id 同构：YYYYMMDD-HHMMSS-6hex），
+      或省略传 `_` 由服务端生成。
+    - Content-Type 必须是白名单图片类型，否则 415。
+    - body 上限 10MB，超限 413。
+    - 无鉴权（依赖内网隔离，与 /api/post 同策略）。
+    返回 {id, url, size, content_type}，url 即公网可访问地址。
+    """
+    if image_id == "_":
+        image_id = generate_image_id()
+    elif not _valid_client_image_id(image_id):
+        raise HTTPException(422, "Invalid image id; use _ to let server generate one")
+
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if content_type == "image/jpg":  # 常见误写别名，规范化为 image/jpeg
+        content_type = "image/jpeg"
+    if content_type not in IMAGE_TYPES:
+        raise HTTPException(
+            415,
+            f"Unsupported content type {content_type!r}; allowed: {', '.join(sorted(IMAGE_TYPES))}",
+        )
+
+    data = await request.body()
+    if not data:
+        raise HTTPException(422, "Empty body")
+    if len(data) > MAX_IMAGE_SIZE:
+        raise HTTPException(413, f"Image too large (> {MAX_IMAGE_SIZE // (1024 * 1024)}MB)")
+
+    try:
+        file_path = save_image(_IMAGES_DIR, image_id, content_type, data)
+    except OSError:
+        raise HTTPException(503, "Could not save image")
+    logger.info(f"接收图片 id={image_id} size={len(data)} type={content_type}")
+    return {
+        "id": image_id,
+        "url": f"{_IMAGE_PUBLIC_BASE}/image/{image_id}" if _IMAGE_PUBLIC_BASE else f"/api/image/{image_id}",
+        "size": len(data),
+        "content_type": content_type,
+        "file": str(file_path).replace("\\", "/"),
+    }
+
+
+def _valid_client_image_id(image_id: str) -> bool:
+    """校验调用方传入的 image id：格式同构或简单安全字符。
+
+    服务端生成的 id 走 images.valid_image_id（自家正则）；
+    调用方自定义的只要求不含路径分隔符、..、控制字符，长度受限，
+    方便客户端用确定性 id（如 feishu token）实现幂等上传。
+    """
+    if not image_id or len(image_id) > 120:
+        return False
+    if "/" in image_id or "\\" in image_id or ".." in image_id:
+        return False
+    return all(c.isalnum() or c in "-_." for c in image_id) and image_id[0].isalnum()
+
+
+@router.get("/api/image/{image_id}")
+async def get_image(image_id: str):
+    """读取图片。id 即凭证（与 post 详情页同策略），带长缓存。
+
+    RSS 阅读器会反复拉同一篇文章的配图，Cache-Control 减少 9443 出口流量。
+    """
+    found = find_image(_IMAGES_DIR, image_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Image not found")
+    file_path, media_type = found
+    try:
+        data = file_path.read_bytes()
+    except OSError:
+        raise HTTPException(status_code=503, detail="Could not read image")
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400", "X-Robots-Tag": "noindex"},
+    )
 
 
 @router.get("/health")

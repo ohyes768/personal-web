@@ -209,6 +209,8 @@ services:
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - RSS_RELAY_TOKEN=${RSS_RELAY_TOKEN:-}
+      # 图片上传接口返回的公网基址（缺省时后端从 RSS_RELAY_PUBLIC_FEED_URL/app.yaml self_url 推导）
+      - RSS_RELAY_PUBLIC_IMAGE_BASE=${RSS_RELAY_PUBLIC_IMAGE_BASE:-https://web.duomi77.cn:9443/rss/api/rss-relay}
     networks:
       - app-net
     healthcheck:
