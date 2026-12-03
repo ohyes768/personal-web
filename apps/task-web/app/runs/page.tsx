@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel } from "@/lib/api";
+import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -93,11 +93,12 @@ function RunDetailClient({ runId }: { runId: string }) {
           <tr>
             <th>状态</th>
             <td>
-              <span className="badge" style={{ background: statusColor(run.status) }}>
+              <span className="badge" style={{ background: statusColor(run.status) }}
+                title={statusHint(run.status)}>
                 {statusLabel(run.status)}
               </span>
               {run.missed_schedule_at && (
-                <span className="muted" title={run.missed_schedule_at}>（漏执行补记：{fmtTime(run.missed_schedule_at)}）</span>
+                <span className="muted" title={`漏执行补记：到点没跑，事后补一条记录；不自动补跑，可手动触发（原始时间 ${run.missed_schedule_at}）`}>（漏执行补记：{fmtTime(run.missed_schedule_at)}）</span>
               )}
             </td>
           </tr>
@@ -213,7 +214,7 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
                 <span
                   className="badge"
                   style={{ background: statusColor(r.status) }}
-                  title={r.missed_schedule_at ? `漏执行补记：${r.missed_schedule_at}` : undefined}
+                  title={`${statusLabel(r.status)}：${statusHint(r.status)}${r.missed_schedule_at ? `\n漏执行补记：${r.missed_schedule_at}（到点没跑，不自动补跑，可手动触发）` : ""}`}
                 >
                   {statusLabel(r.status)}
                 </span>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import type { ScheduleSlot, ScheduleTaskView } from "@/lib/api";
-import { statusColor, statusLabel } from "@/lib/api";
+import { statusColor, statusLabel, statusHint } from "@/lib/api";
 import { taskDisplayName } from "@/lib/name";
 
 /** "2026-11-07T09:30:00" → 0~1 的当日时间占比。 */
@@ -77,7 +77,7 @@ export default function DayTimeline({ tasks, date, todayStr }: {
         <Link
           key={key} href={`/runs?runId=${encodeURIComponent(r.run_id)}`} className="slot-dot"
           style={{ ...left, background: statusColor(r.status) }}
-          title={`${t.name} · ${hhmm(s.at)} · ${statusLabel(r.status)}${dur}`}
+          title={`${t.name} · ${hhmm(s.at)} · ${statusLabel(r.status)}：${statusHint(r.status)}${dur}`}
         />
       );
     }

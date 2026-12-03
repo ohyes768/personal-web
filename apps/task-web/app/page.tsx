@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { apiGet, apiSend, statusColor, statusLabel, ProfileInfo, TaskView } from "@/lib/api";
+import { apiGet, apiSend, statusColor, statusLabel, statusHint, ProfileInfo, TaskView } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -175,12 +175,6 @@ export default function TasksPage() {
           )}
         </div>
       )}
-      {tasks.length > 0 && enabledCount === 0 && (
-        // 0 启用时首屏没有任何「下一步」：给一行 onboarding（runs 页空态同款口径）
-        <p className="muted" style={{ fontSize: 12, marginTop: -6 }}>
-          0 启用：先点某行的「启用」让它按计划真实执行，或点「立即执行」试跑验证（会产生一次真实外发）。
-        </p>
-      )}
       <div className="filters" role="tablist" aria-label="任务分组" onKeyDown={onTabKey}>
         {GROUP_TABS.map((g) => (
           <button
@@ -220,9 +214,10 @@ export default function TasksPage() {
       </div>
       {tasks.length > 0 && (
         // 最关键的运维语义常驻一行（上一轮 P2：藏在默认折叠的 details 里没人会点开）；
-        // 完整说明仍在下方 details 里
+        // 0 启用时同一行补上「下一步」（上轮 #8：两行 preamble 合并成一行）
         <p className="muted" style={{ fontSize: 12, marginTop: -6, marginBottom: 10 }}>
           状态说明：退出码 0 ≠ 投递成功 · 漏执行不自动补跑（可手动触发）
+          {enabledCount === 0 && " · 0 启用：先点某行的「启用」按计划执行，或「立即执行」试跑（会产生一次真实外发）"}
         </p>
       )}
       {/* AI tab 8 列（含 nowrap 时间列）窄窗口下横向滚动兜底，与 runs 页同款（第 5 轮 P2） */}
@@ -312,7 +307,7 @@ export default function TasksPage() {
                       <span
                         className="badge"
                         style={{ background: statusColor(t.last_run.status) }}
-                        title={`${statusLabel(t.last_run.status)}\n${t.last_run.started_at || t.last_run.scheduled_at || "-"}${missed ? `\n漏执行：${missed}` : ""}`}
+                        title={`${statusLabel(t.last_run.status)}：${statusHint(t.last_run.status)}\n${t.last_run.started_at || t.last_run.scheduled_at || "-"}${missed ? `\n漏执行补记：${missed}（到点没跑，不自动补跑，可手动触发）` : ""}`}
                       >
                         {statusLabel(t.last_run.status)}
                       </span>

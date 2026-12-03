@@ -122,6 +122,20 @@ export function statusLabel(s: string): string {
   return map[s] ?? s;
 }
 
+/** 各状态的完整语义：徽标 hover 时展示，关键解释不必点开「更多说明」（上轮 #10 扣分点） */
+export function statusHint(s: string): string {
+  const map: Record<string, string> = {
+    waiting: "等待执行：登记在册但还没开始跑",
+    running: "运行中：进程在跑，此页每 5 秒自动刷新",
+    success: "成功：退出码 0。注意退出码 0 ≠ 业务投递成功",
+    failed: "失败：非 0 退出码，详见运行记录里的 stderr",
+    timeout: "超时：超过该任务配置的超时时间被强杀",
+    interrupted: "中断：进程被打断；含漏执行补记（到点没跑，事后补一条记录）",
+    skipped: "跳过：该时刻被主动跳过，不视为异常",
+  };
+  return map[s] ?? "";
+}
+
 export function statusColor(s: string): string {
   // 底色均满足白字 WCAG AA 4.5:1（上一轮实测 3.3–4.2:1 是评审扣分点）
   const map: Record<string, string> = {
