@@ -107,8 +107,15 @@ test('rent continue button shows the pending count and asks for continue mode', 
   }
   const html = renderToStaticMarkup(React.createElement(CollectionControls, { active: true, busy: false, open: true,
     scope: 'maintenance', jobs: { rent: { continuable: 7 } }, errors: {}, action() {} }));
-  assert.match(html, /继续采集（7）/);
-  assert.match(html, /待采集 7 个小区/);
+  assert.match(html, /继续采集（剩余7）/);
+  assert.match(html, /还有 7 个小区待采集/);
+  // 运行中不显示「待采集」说明, 而是显示实时进度行。
+  const runningHtml = renderToStaticMarkup(React.createElement(CollectionControls, { active: true, busy: false, open: true,
+    scope: 'maintenance', jobs: { rent: { continuable: 7, running: true, processed: 39, total: 121, success: 38, failed: 0, current_community_id: '10000281' } }, errors: {}, action() {} }));
+  assert.match(runningHtml, /已处理 39 \/ 121 · 成功 38 · 失败 0/);
+  assert.match(runningHtml, /当前：10000281/);
+  assert.doesNotMatch(runningHtml, /待采集 7 个小区/);
+  assert.doesNotMatch(runningHtml, /还有 7 个小区待采集/);
   const label = b => (Array.isArray(b.props.children) ? b.props.children.join('') : String(b.props.children ?? ''));
   const next = buttons({ rent: { continuable: 7 } }).find(b => label(b).startsWith('继续采集'));
   assert.ok(next);
@@ -316,7 +323,7 @@ test('task help exposes scope text and drops zero metrics', () => {
     active: true, busy: false, open: true, scope: 'maintenance', jobs, errors: {}, action() {} }));
   assert.match(closed, /aria-expanded="false"/);
   assert.match(closed, /aria-label="更新租金数据 说明"/);
-  assert.match(closed, /title="[^"]*已关联幸福里/);
+  assert.match(closed, /title="[^"]*重新采集已关联小区的租金/);
   assert.match(closed, /id="task-detail-rent"[^>]*hidden=""/);
   assert.doesNotMatch(closed, /已检查 0/);
   assert.doesNotMatch(closed, /查询失败 0/);
@@ -328,6 +335,8 @@ test('task help exposes scope text and drops zero metrics', () => {
     active: true, busy: false, open: true, scope: 'maintenance', expandedTasks: { rent: true }, jobs, errors: {}, action() {} }));
   assert.match(open, /aria-controls="task-detail-rent" aria-expanded="true"|aria-expanded="true"[^>]*aria-controls="task-detail-rent"/);
   assert.doesNotMatch(open, /id="task-detail-rent"[^>]*hidden/);
-  assert.match(open, /仅已收录住宅/);
+  // 新文案: 按钮旁一句话, 展开区含适用范围与 30 天时效说明。
+  assert.match(open, /重新采集已关联小区的租金房源并更新统计/);
+  assert.match(open, /租金样本 30 天有效/);
   assert.match(open, /继续采集只补尚未采集/);
 });

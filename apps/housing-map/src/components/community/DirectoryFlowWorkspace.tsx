@@ -49,7 +49,7 @@ export function MaintenanceTabs({ summary, mode, onChange }: { summary: Summary 
 }
 
 type Page<T> = { items: T[]; total: number; page: number; property_types?: string[] };
-type Job = RentalRequestDiagnostics & { running: boolean; phase: string; finished_at?: string; started_at?: string; processed?: number; total?: number;
+type Job = RentalRequestDiagnostics & { running: boolean; phase: string; finished_at?: string; started_at?: string; processed?: number; total?: number; success?: number;
   matched?: number; new?: number; existing?: number; updated?: number; skipped?: number; review?: number; not_found?: number;
   failed?: number; incomplete?: number; conflict?: number; uncertain?: number; requests?: number; skipped_by_state?: Record<string, number>; error?: string | number;
   retryable?: number; unqueried?: number; continuable?: number | null; mode?: 'continue' | 'all' | 'refresh_all' | 'unqueried' | 'retry_failed' | 'full' | 'incremental';
@@ -58,11 +58,12 @@ type Job = RentalRequestDiagnostics & { running: boolean; phase: string; finishe
   resolutions?: Record<string, number>; evidence_issues?: { name?: string; message: string }[];
   position_followup?: { state: string; targets?: number; message?: string };
   stage?: string; association?: { checked?: number; matched?: number; pending?: number; missing?: number; failed?: number; deferred?: number; incomplete?: number }; errors?: { message: string; name?: string; state?: string; reason?: string }[]; truncated?: { message: string; state?: string; reason?: string }[] };
-type IncomingJob = Omit<Job, 'errors'> & { total_communities?: number; processed_communities?: number;
+type IncomingJob = Omit<Job, 'errors'> & { total_communities?: number; processed_communities?: number; success_count?: number;
   errors?: Job['errors'] | { items?: { message: string }[]; total?: number } };
 export function normalizeCollectionJob(value: IncomingJob | null): Job | null {
   if (!value) return null;
   return { ...value, total: value.total ?? value.total_communities, processed: value.processed ?? value.processed_communities,
+    success: value.success ?? value.success_count,
     errors: Array.isArray(value.errors) ? value.errors : value.errors?.items || [] };
 }
 /** 采集任务按归属页签分流: 收录审核收名单与资料类, 小区数据维护收租金与法拍类。 */
@@ -97,9 +98,9 @@ const tasks: CollectionTask[] = [
     detail: '全量匹配会重新查询所有缺来源小区；继续匹配只查剩余、新增及失败项，跳过已查完的待选择和未找到项。已关联及人工跳过的小区会保留。',
     group: 'rental', scope: 'maintenance' },
   { id: 'rent', label: '更新租金数据', short: '租金更新', stop: '停止更新租金', path: '/rentals/refresh',
-    hint: '仅已收录住宅中已关联幸福里的小区；采集房源并更新租金统计，不会查找或关联来源。',
-    tip: '仅已收录住宅中已关联幸福里的小区；采集房源并更新租金统计。',
-    detail: '继续采集只补尚未采集、失败或未完成的小区；已查完但无房源的小区不重复采集，保留现有成功数据。',
+    hint: '重新采集已关联小区的租金房源并更新统计；不会改动来源关联。租金样本 30 天有效，过期后全览页租售比显示 —，重新采集即恢复。',
+    tip: '重新采集已关联小区的租金并更新统计。',
+    detail: '更新全部会重采所有已关联小区；继续采集只补尚未采集、失败或未完成的小区，已查完但无房源的小区不重复采集，保留现有成功数据。',
     group: 'rental', scope: 'maintenance' },
   { id: 'auction', label: '采集法拍', short: '法拍', stop: '停止采集法拍', path: '/auctions/refresh',
     hint: '采集滨江法拍，匹配住宅，未匹配进入待关联。',
@@ -174,8 +175,8 @@ function badgeProgress(job: Job | null): string {
 }
 
 /** 数量已知且大于 0 才带括号；0 与未知都不显示括号。 */
-function continueLabel(base: string, count: number | null | undefined): string {
-  return typeof count === 'number' && count > 0 ? `${base}（${count}）` : base;
+function continueLabel(base: string, count: number | null | undefined, noun = ''): string {
+  return typeof count === 'number' && count > 0 ? `${base}（${noun}${count}）` : base;
 }
 
 /** 本轮产出：跑完这次任务的结果与待办。零值不显示。 */
@@ -280,7 +281,7 @@ export function CollectionControls({ active, jobs, errors, busy, action, open = 
           disabled={busy || !active || running || !!rentalBlocked || !job?.incremental_count}
           onClick={() => action(t.path, 'POST', { mode: 'incremental' })}>{continueLabel('继续匹配', job?.incremental_count)}</button>}
         {t.id === 'rent' && <button className="btn btn-secondary" disabled={busy || !active || running || !!rentalBlocked || !job?.continuable}
-          onClick={() => action(t.path, 'POST', { mode: 'continue' })}>{continueLabel('继续采集', job?.continuable)}</button>}
+          onClick={() => action(t.path, 'POST', { mode: 'continue' })}>{continueLabel('继续采集', job?.continuable, '剩余')}</button>}
         {t.id === 'tmsf' && <button className="btn btn-secondary" disabled={busy || !active || running || !job?.continuable}
           onClick={() => action(t.path, 'POST', { ...t.body, mode: 'continue' })}>{continueLabel('继续采集', job?.continuable)}</button>}
         {t.id === 'amap' && <button className="btn btn-secondary" disabled={busy || !active || running || !job?.continuable}
@@ -298,7 +299,11 @@ export function CollectionControls({ active, jobs, errors, busy, action, open = 
           {job.current_community_name && ` · 当前：${job.current_community_name}`}
           {job.current_step && ` · ${{ search: '搜索小区', homepage: '核对主页', resolving_entry: '寻找租房入口', listing_owner: '核验房源', listing_owner_from_list: '核验列表' }[job.current_step] || '正在处理'}`}
         </p>}
-        {t.id === 'rent' && typeof job?.continuable === 'number' && <p className="directory-task-sub">待采集 {job.continuable} 个小区（尚未采集、失败或未完成）；继续采集跳过已完成项，保留现有成功数据。已查完但无房源的小区不重复采集。</p>}
+        {t.id === 'rent' && running && typeof job?.processed === 'number' && <p className="directory-task-sub" role="status">
+          已处理 {job.processed}{job.total !== undefined ? ` / ${job.total}` : ''} · 成功 {job.success ?? 0} · 失败 {job.failed ?? 0}
+          {job.current_community_id && ` · 当前：${job.current_community_id}`}
+        </p>}
+        {t.id === 'rent' && !running && typeof job?.continuable === 'number' && job.continuable > 0 && <p className="directory-task-sub">还有 {job.continuable} 个小区待采集（尚未采集、失败或未完成）；继续采集会跳过已完成项，保留现有成功数据。</p>}
         {t.id === 'rent' && rentalRefreshDiagnostics(job) && <p className="directory-task-sub">{rentalRefreshDiagnostics(job)}</p>}
         {t.id === 'amap' && !!job?.skipped_by_state && Object.keys(job.skipped_by_state).length > 0 &&
           <p className="directory-task-sub">未参与本轮 {job.skipped || 0}（{Object.entries(job.skipped_by_state).map(([k, v]) => `${positionLabels[k] || k} ${v}`).join(' · ')}）</p>}
