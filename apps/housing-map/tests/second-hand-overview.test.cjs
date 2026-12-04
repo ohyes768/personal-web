@@ -13,7 +13,7 @@ for (const ext of ['.ts', '.tsx']) require.extensions[ext] = (module, filename) 
 // CSS module mock: 类名原样返回(生产构建时 Next 会做同样的类名透传), 断言可直接匹配语义类名。
 require.extensions['.css'] = module => { module.exports = { default: new Proxy({}, { get: (t, key) => String(key) }) }; };
 
-const { SecondHandOverviewView, filterOverviewRows, trendPath } = require('../src/components/community/SecondHandOverview.tsx');
+const { SecondHandOverviewView, filterOverviewRows, trendPath, nearestIndex, axisTicks } = require('../src/components/community/SecondHandOverview.tsx');
 const rows = [
   { community_id: 'a', community_name: '风雅花园', street: '西兴', deal_avg_price: 30000, deal_month: '2026-10', mom_percent: 1.2, deal_count: 0, counts_captured_at: '2026-11-29T16:00:00+00:00', rent_to_sale_ratio: 450, rent_sample_count: 4, rent_captured_at: '2026-11-01' },
   { community_id: 'b', community_name: '滨江花园', street: null, deal_avg_price: null, deal_month: null, mom_percent: null, deal_count: null, counts_captured_at: null, rent_to_sale_ratio: null, rent_sample_count: null, rent_captured_at: null },
@@ -121,6 +121,36 @@ test('multi-street trend chart renders four lines with legend; sparkline per row
     rows: [{ ...rows[0], price_trend: [{ month: '2026-11', avg_price: 36000 }] }],
   } }));
   assert.match(noTrend, /暂无区域月度均价数据/);
+});
+
+test('trend chart draws Y price ticks, X month ticks and hover helpers map position to point', () => {
+  // 悬停定位: 比例 → 最近数据点下标, 越界钳制。
+  assert.equal(nearestIndex(0, 7), 0);
+  assert.equal(nearestIndex(1, 7), 6);
+  assert.equal(nearestIndex(0.5, 7), 3);
+  assert.equal(nearestIndex(-3, 7), 0);
+  assert.equal(nearestIndex(9, 7), 6);
+  assert.equal(nearestIndex(0.4, 1), 0);
+  // X 轴刻度: 点少时逐点标, 多时取首末 + 均匀中间点。
+  assert.deepEqual(axisTicks(3, 6), [0, 1, 2]);
+  assert.deepEqual(axisTicks(7, 6), [0, 1, 2, 4, 5, 6]);
+  const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+  const chart = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    street_trends: [{ name: '西兴', points: months.map((month, i) => ({ month, avg_price: 30000 + i * 1000, community_count: 5 })) }],
+    rows: [],
+  } }));
+  // Y 轴 4 档价格刻度(取整到百) + 网格线; X 轴月份刻度(首末贴边)。
+  assert.match(chart, /chartYAxis/);
+  assert.match(chart, /30,000/);
+  assert.match(chart, /36,000/);
+  assert.match(chart, /chartXAxis/);
+  assert.match(chart, /data-side="left"[^>]*>2026-06</);
+  assert.match(chart, /data-side="right"[^>]*>2026-12</);
+  assert.equal((chart.match(/chartGrid/g) ?? []).length, 4);
+  // 无悬停时不渲染十字线与提示框。
+  assert.doesNotMatch(chart, /chartCrosshair/);
+  assert.doesNotMatch(chart, /chartTooltip/);
 });
 
 test('latest signings section renders the newest snapshot only, or empty state', () => {

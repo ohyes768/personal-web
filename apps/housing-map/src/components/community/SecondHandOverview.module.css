@@ -27,10 +27,29 @@
 .mom { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; color: var(--ink); }
 .momUp { color: #c0392b; }
 .momDown { color: #1e8e5a; }
-/* 图表 hover 交互。 */
+/* 图表交互。 */
 .chartGrid { stroke: #e4ede9; stroke-width: 1; }
-.chartLine { cursor: pointer; }
+.chartCrosshair { stroke: #859d91; stroke-width: 1; stroke-dasharray: 3 3; }
+.chartLine { cursor: crosshair; }
+.chartLine path { vector-effect: non-scaling-stroke; }
 .legendDimmed { opacity: .4; }
+/* 坐标轴: Y 标签列在左, 绘图区居中, X 月份刻度在下。 */
+.chartFrame { display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'y plot' '. x'; column-gap: .5rem; background: #fff; border: 1px solid var(--line); border-radius: .45rem; padding: .6rem .8rem .35rem; }
+.chartYAxis { grid-area: y; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; padding: .15rem 0; }
+.chartYAxis span::after { content: ' 元/㎡'; font-size: .62rem; opacity: .8; }
+.chartPlot { grid-area: plot; position: relative; }
+.chartPlot svg { display: block; width: 100%; height: auto; }
+.chartXAxis { grid-area: x; position: relative; height: 1.1rem; margin-top: .25rem; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chartXAxis span { position: absolute; top: 0; white-space: nowrap; }
+.chartXAxis span[data-side='center'] { transform: translateX(-50%); }
+.chartXAxis span[data-side='right'] { transform: translateX(-100%); }
+/* 悬停提示框: 跟随十字线, 靠边时改贴左/右侧避免溢出。 */
+.chartTooltip { position: absolute; top: .35rem; z-index: 2; display: grid; gap: .15rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .35rem; background: rgba(255, 255, 255, .96); box-shadow: 0 2px 8px rgba(23, 50, 43, .12); font-size: .74rem; color: var(--ink); white-space: nowrap; pointer-events: none; }
+.chartTooltip[data-side='center'] { transform: translateX(-50%); }
+.chartTooltip[data-side='right'] { transform: translateX(-100%); }
+.chartTooltip strong { font-size: .78rem; }
+.tooltipRow { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
+.tooltipRow i { width: .7rem; height: 3px; border-radius: 2px; display: inline-block; }
 /* 表格: 数字列右对齐 + 缺值行提示。 */
 .numCell { text-align: right; }
 .numCell small { text-align: right; }
@@ -44,11 +63,10 @@
 .monthly .note { margin-bottom: 0; }
 .sparkline { color: #17664e; display: block; }
 .trendEmpty { color: var(--muted); }
-.regionChart svg { display: block; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: .45rem; }
+.regionChart svg { display: block; width: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; padding: .45rem .1rem 0; font-size: .78rem; color: var(--ink); }
-.legendItem { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
+.legendItem { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; cursor: pointer; }
 .legendItem i { width: .85rem; height: 3px; border-radius: 2px; display: inline-block; }
-.regionAxis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-size: .78rem; color: var(--muted); padding: .35rem .1rem 0; }
 .staleRatio { color: #8a9a93; }
 .staleTag { display: inline-block; margin-left: .3rem; padding: 0 .3rem; border: 1px solid #c3b37a; border-radius: .25rem; font-size: .7rem; color: #8a6d1a; background: #faf3dc; }
 .note { margin: .65rem 0 1.5rem; }

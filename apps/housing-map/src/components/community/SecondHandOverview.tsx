@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { compareNumericMissingLast } from '../../lib/rental-dashboard';
 import styles from './SecondHandOverview.module.css';
 
@@ -78,10 +78,28 @@ const STREET_COLORS: Record<string, string> = {
   西兴: '#17664e', 长河: '#3B76D2', 浦沿: '#D94F7E', 滨盛: '#DE8F0E',
 };
 
-function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { month: string; avg_price: number; community_count: number }[] }[] }) {
+type TrendPoint = { month: string; avg_price: number; community_count: number };
+type StreetTrend = { name: string; points: TrendPoint[] };
+
+// 鼠标在图上的水平比例(0~1) → 最近的数据点下标; 供悬停十字线与提示框定位。
+export function nearestIndex(ratio: number, length: number): number {
+  if (length <= 1) return 0;
+  const clamped = Math.min(1, Math.max(0, ratio));
+  return Math.round(clamped * (length - 1));
+}
+
+// X 轴刻度: 最多 maxTicks 个均匀下标(含首末), 点少时每个点都标。
+export function axisTicks(length: number, maxTicks: number): number[] {
+  if (length <= maxTicks) return Array.from({ length }, (_, i) => i);
+  const step = (length - 1) / (maxTicks - 1);
+  return Array.from({ length: maxTicks }, (_, i) => Math.round(i * step));
+}
+
+function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const width = 720;
-  const height = 160;
-  const [hovered, setHovered] = useState<string | null>(null);
+  const height = 200;
+  const [hovered, setHovered] = useState<string | null>(null);       // 图例悬停高亮的街道
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null); // 十字线所在月份下标
   const active = trends.filter(t => t.points.length >= 2);
   if (!active.length) return <p className={styles.empty}>暂无区域月度均价数据</p>;
   // 所有线共用一个价格标尺, 保证线与线之间的高低可比较。
@@ -95,33 +113,67 @@ function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { m
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const toX = (month: string) => (monthIndex.get(month)! / (months.length - 1)) * width;
   const toY = (price: number) => height - ((price - min) / span) * height;
-  // 三条横向网格线(低/中/高), 让肉眼能读出「某月大概什么价位」。
-  const gridPrices = [min + span * 0.25, min + span * 0.5, min + span * 0.75];
+  // Y 轴 4 档刻度(最低 ~ 最高), 与横向网格线一一对应。
+  const yTicks = [0, 1 / 3, 2 / 3, 1].map(fraction => min + span * fraction);
+  const xTicks = axisTicks(months.length, 6);
+  const hoverMonth = hoverIndex === null ? null : months[hoverIndex];
+  const hoverX = hoverIndex === null ? null : (hoverIndex / (months.length - 1)) * width;
+  const hoverPercent = hoverIndex === null ? 0 : (hoverIndex / (months.length - 1)) * 100;
+  const hoverSide = hoverIndex === null ? 'center'
+    : hoverIndex <= (months.length - 1) * 0.2 ? 'left'
+      : hoverIndex >= (months.length - 1) * 0.8 ? 'right' : 'center';
+  const onMove = (event: MouseEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverIndex(nearestIndex(rect.width ? (event.clientX - rect.left) / rect.width : 0, months.length));
+  };
+  const clearHover = () => { setHoverIndex(null); setHovered(null); };
   const legendFor = hovered ? active.filter(t => t.name === hovered) : active;
   return <div className={styles.regionChart}>
-    <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img"
-      aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}
-      onMouseLeave={() => setHovered(null)}>
-      {gridPrices.map(price => <line key={price} x1="0" x2={width}
-        y1={toY(price)} y2={toY(price)} className={styles.chartGrid} />)}
-      {active.map(t => {
-        if (t.points.length < 2) return null;
-        const dimmed = hovered !== null && hovered !== t.name;
-        const coords = t.points.map(p => `${toX(p.month).toFixed(1)},${toY(p.avg_price).toFixed(1)}`);
-        const last = t.points[t.points.length - 1];
-        return <g key={t.name} className={styles.chartLine}
-          onMouseEnter={() => setHovered(t.name)}>
-          <path d={`M${coords.join(' L')}`} fill="none"
-            stroke={STREET_COLORS[t.name] ?? '#17664e'} strokeWidth={hovered === t.name ? 3 : 2}
-            opacity={dimmed ? 0.25 : 1} />
-          {/* 终点实心标记: 指明每条线最新数据点位置 */}
-          <circle cx={toX(last.month)} cy={toY(last.avg_price)} r={hovered === t.name ? 4 : 3}
-            fill={STREET_COLORS[t.name] ?? '#17664e'} opacity={dimmed ? 0.25 : 1} />
-          {/* 加宽的透明命中区, 方便鼠标悬停 */}
-          <path d={`M${coords.join(' L')}`} fill="none" stroke="transparent" strokeWidth="12" />
-        </g>;
-      })}
-    </svg>
+    <div className={styles.chartFrame}>
+      <div className={styles.chartYAxis} aria-hidden="true">
+        {yTicks.slice().reverse().map(price => <span key={price}>{number.format(Math.round(price / 100) * 100)}</span>)}
+      </div>
+      <div className={styles.chartPlot}>
+        <svg width="100%" viewBox={`0 0 ${width} ${height}`} role="img"
+          aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}
+          onMouseMove={onMove} onMouseLeave={clearHover}>
+          {yTicks.map(price => <line key={price} x1="0" x2={width}
+            y1={toY(price)} y2={toY(price)} className={styles.chartGrid} />)}
+          {hoverX !== null && <line x1={hoverX} x2={hoverX} y1="0" y2={height} className={styles.chartCrosshair} />}
+          {active.map(t => {
+            const color = STREET_COLORS[t.name] ?? '#17664e';
+            const dimmed = hovered !== null && hovered !== t.name;
+            const coords = t.points.map(p => `${toX(p.month).toFixed(1)},${toY(p.avg_price).toFixed(1)}`);
+            const last = t.points[t.points.length - 1];
+            const point = hoverMonth ? t.points.find(p => p.month === hoverMonth) : undefined;
+            return <g key={t.name} className={styles.chartLine}>
+              <path d={`M${coords.join(' L')}`} fill="none" stroke={color}
+                strokeWidth={hovered === t.name ? 3 : 2} opacity={dimmed ? 0.25 : 1} />
+              {/* 终点实心标记: 指明每条线最新数据点位置 */}
+              <circle cx={toX(last.month)} cy={toY(last.avg_price)} r={hovered === t.name ? 4 : 3}
+                fill={color} opacity={dimmed ? 0.25 : 1} />
+              {/* 悬停选点: 当前十字线月份上的数据点放大并加白边 */}
+              {point && <circle cx={toX(point.month)} cy={toY(point.avg_price)} r="5.5"
+                fill={color} stroke="#fff" strokeWidth="2" opacity={dimmed ? 0.4 : 1} />}
+            </g>;
+          })}
+        </svg>
+        {hoverMonth && <div className={styles.chartTooltip} data-side={hoverSide} style={{ left: `${hoverPercent}%` }}>
+          <strong>{hoverMonth}</strong>
+          {active.map(t => {
+            const point = t.points.find(p => p.month === hoverMonth);
+            return <span key={t.name} className={styles.tooltipRow}>
+              <i style={{ background: STREET_COLORS[t.name] ?? '#17664e' }} />
+              {t.name} {point ? `${number.format(point.avg_price)} 元/㎡ · ${point.community_count} 个小区` : '无数据'}
+            </span>;
+          })}
+        </div>}
+      </div>
+      <div className={styles.chartXAxis} aria-hidden="true">
+        {xTicks.map(index => <span key={months[index]} style={{ left: `${(index / (months.length - 1)) * 100}%` }}
+          data-side={index === 0 ? 'left' : index === months.length - 1 ? 'right' : 'center'}>{months[index]}</span>)}
+      </div>
+    </div>
     <div className={styles.legend}>
       {legendFor.map(t => {
         const last = t.points[t.points.length - 1];
@@ -133,12 +185,7 @@ function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { m
         </span>;
       })}
     </div>
-    <div className={styles.regionAxis}>
-      <span>{months[0]}</span>
-      <span>{min.toLocaleString('zh-CN')} ~ {max.toLocaleString('zh-CN')} 元/㎡</span>
-      <span>{months[months.length - 1]}</span>
-    </div>
-    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。悬停可高亮单条街道。</p>
+    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。鼠标移入图表可查看各街道当月数值，悬停图例可高亮单条街道。</p>
   </div>;
 }
 
