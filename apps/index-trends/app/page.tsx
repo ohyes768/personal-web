@@ -1,14 +1,16 @@
 "use client";
 
-/** 宽基趋势观察主页面：历史回溯 / 当前通道 / 估值分位三个 Tab（周线口径）。
+/** 宽基趋势观察主页面：一排指数 pill，内容区按指数给唯一视图。
  *
- * Tab、窗口、模型都编码在 URL 查询参数（tab/window/model），
- * 刷新和返回不换图；图表懒加载由 Tab 组件各自负责。
+ * 沪深300：当前通道 + 估值分位 合并成一页；历史回溯是独立按钮，弹框展示（?history=1 直达）。
+ * 创业板50：估值分位；科创50：定投策略 + 估值。
+ * 指数、窗口、模型都编码在 URL 查询参数（index/window/model/history），
+ * 刷新和返回不换图；图表懒加载由各组件自己负责。
  */
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CurrentTab, { type CurrentModel } from "../components/CurrentTab";
-import HistoryTab from "../components/HistoryTab";
+import HistoryModal from "../components/HistoryModal";
 import Star50StrategyCard from "../components/Star50StrategyCard";
 import ValuationTab from "../components/ValuationTab";
 import { api } from "../lib/api";
@@ -20,8 +22,6 @@ import {
   isIndexCode,
 } from "../lib/indexes";
 import type { DataStatus, HistoryOverview } from "../lib/types";
-
-type Tab = "history" | "current" | "valuation";
 
 /** 旧月线模型参数 → 周线模型参数；旧链接能恢复到同名时间窗口。 */
 const LEGACY_MODEL_MAP: Record<string, CurrentModel> = {
@@ -67,8 +67,7 @@ function PageInner() {
   const router = useRouter();
   const params = useSearchParams();
   const rawTab = params.get("tab");
-  const tab: Tab =
-    rawTab === "current" ? "current" : rawTab === "valuation" ? "valuation" : "history";
+  const historyOpen = params.get("history") === "1";
   const windowParam = params.get("window") ?? "";
   const rawModel = params.get("model");
   const modelParam: CurrentModel = resolveModel(rawModel);
@@ -102,6 +101,12 @@ function PageInner() {
     [params, router],
   );
 
+  // 旧链接迁移：tab=history → history=1；tab=current/valuation → 合并视图，直接删掉 tab
+  useEffect(() => {
+    if (!rawTab) return;
+    setQuery(rawTab === "history" ? { tab: "", history: "1" } : { tab: "" });
+  }, [rawTab, setQuery]);
+
   // 旧月线模型参数就地换成周线参数（replace，不留历史记录）
   useEffect(() => {
     if (!rawModel) return;
@@ -109,7 +114,7 @@ function PageInner() {
     if (mapped) setQuery({ model: mapped });
   }, [rawModel, setQuery]);
 
-  // 键盘快捷：1/2/3 切页面 Tab（仅通道指数），←/→ 切指数；输入控件聚焦时不抢键
+  // 键盘快捷：←/→ 切指数；输入控件聚焦时不抢键
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -119,15 +124,12 @@ function PageInner() {
         const i = INDEX_OPTIONS.findIndex((o) => o.code === code);
         const next = i < 0 ? 0 : (i + (e.key === "ArrowRight" ? 1 : -1) + INDEX_OPTIONS.length) % INDEX_OPTIONS.length;
         e.preventDefault();
-        setQuery({ index: INDEX_OPTIONS[next].code });
-      } else if (channelEnabled && (e.key === "1" || e.key === "2" || e.key === "3")) {
-        const tabs: Tab[] = ["history", "current", "valuation"];
-        setQuery({ tab: tabs[Number(e.key) - 1] });
+        setQuery({ index: INDEX_OPTIONS[next].code, window: "", history: "" });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code, channelEnabled, setQuery]);
+  }, [code, setQuery]);
 
   useEffect(() => {
     if (!channelEnabled) {
@@ -179,18 +181,34 @@ function PageInner() {
             <div className="eyebrow">宽基趋势观察 · INDEX TRENDS</div>
             <h1>
               {indexName(code)}
-              {star50Selected ? " · 定投策略" : channelEnabled && tab !== "valuation" ? " · 线性回归通道" : " · 估值分位"}
+              {star50Selected
+                ? " · 定投策略"
+                : channelEnabled
+                  ? " · 通道与估值"
+                  : " · 估值分位"}
             </h1>
           </div>
-          <button type="button" className="refresh" disabled={refreshing} onClick={onRefresh}>
-            {refreshing ? "正在获取…" : "获取最新"}
-          </button>
+          <div className="site-top-actions">
+            {channelEnabled && (
+              <button
+                type="button"
+                className="refresh"
+                disabled={!overview}
+                onClick={() => setQuery({ history: "1" })}
+              >
+                历史回溯
+              </button>
+            )}
+            <button type="button" className="refresh" disabled={refreshing} onClick={onRefresh}>
+              {refreshing ? "正在获取…" : "获取最新"}
+            </button>
+          </div>
         </div>
         <p className="subtitle">
           {star50Selected
             ? "MA120 定基础档位，MA20 微调，588000 期权隐波提供加码信号。"
-            : channelEnabled && tab !== "valuation"
-            ? "周收盘拟合的长期趋势通道，回看它在历史上的表现，观察当前指数位置。描述相对趋势的位置，不构成买卖建议。"
+            : channelEnabled
+            ? "上面看当前通道位置，下面看 PB / PE 估值分位；历史回溯在弹框里回看各段通道的历史表现。描述相对趋势的位置，不构成买卖建议。"
             : "PB / PE-TTM 近10年分位，看它相对自身历史估值处在什么位置。不构成买卖建议。"}
         </p>
       </header>
@@ -203,7 +221,7 @@ function PageInner() {
           <button
             key={option.code}
             aria-current={code === option.code}
-            onClick={() => setQuery({ index: option.code })}
+            onClick={() => setQuery({ index: option.code, window: "", history: "" })}
           >
             {option.name}
           </button>
@@ -214,23 +232,7 @@ function PageInner() {
         <div className="message">未收录指数 {rawIndex}，当前显示 {indexName(code)}。</div>
       )}
 
-      {channelEnabled && (
-        <nav className="tabs" aria-label="页面切换">
-          <button aria-current={tab === "history"} onClick={() => setQuery({ tab: "history", window: windowParam })}>
-            历史回溯
-          </button>
-          <button aria-current={tab === "current"} onClick={() => setQuery({ tab: "current", model: modelParam })}>
-            当前通道
-          </button>
-          <button aria-current={tab === "valuation"} onClick={() => setQuery({ tab: "valuation" })}>
-            估值分位
-          </button>
-        </nav>
-      )}
-
-      {channelEnabled && tab !== "valuation" && (
-        <DataStatusBar status={overview?.data_status ?? null} />
-      )}
+      {channelEnabled && <DataStatusBar status={overview?.data_status ?? null} />}
 
       {overviewError && (
         <div className="message error">
@@ -243,37 +245,37 @@ function PageInner() {
       )}
 
       {star50Selected && <Star50StrategyCard reloadKey={tick} />}
-      {!channelEnabled && <ValuationTab code={code} reloadKey={tick} />}
 
-      {channelEnabled && tab === "history" &&
-        (overview ? (
-          <HistoryTab
+      {/* 沪深300：通道 + 估值同页 */}
+      {channelEnabled && (
+        <>
+          <CurrentTab
             code={code}
-            overview={overview}
-            selected={selectedWindow}
+            selected={modelParam}
             reloadKey={tick}
-            onSelect={(stableId) => setQuery({ tab: "history", window: stableId })}
+            onSelect={(model) => setQuery({ model })}
+            onGoHistory={() => setQuery({ history: "1" })}
           />
-        ) : (
-          !overviewError && <div className="chart-skeleton">正在加载历史窗口…</div>
-        ))}
+          <ValuationTab code={code} reloadKey={tick} hasChannel />
+        </>
+      )}
 
-      {channelEnabled && tab === "current" && (
-        <CurrentTab
+      {/* 创业板50：纯估值 */}
+      {!channelEnabled && !star50Selected && <ValuationTab code={code} reloadKey={tick} />}
+
+      {historyOpen && overview && (
+        <HistoryModal
           code={code}
-          selected={modelParam}
+          overview={overview}
+          selected={selectedWindow}
           reloadKey={tick}
-          onSelect={(model) => setQuery({ tab: "current", model })}
-          onGoHistory={() => setQuery({ tab: "history", window: "" })}
+          onSelect={(stableId) => setQuery({ window: stableId, history: "1" })}
+          onClose={() => setQuery({ history: "" })}
         />
       )}
 
-      {channelEnabled && tab === "valuation" && (
-        <ValuationTab code={code} reloadKey={tick} hasChannel />
-      )}
-
       {channelEnabled && (
-        <p className="keys-hint">键盘：← → 切换指数 · 1 / 2 / 3 切换页签</p>
+        <p className="keys-hint">键盘：← → 切换指数</p>
       )}
     </main>
   );

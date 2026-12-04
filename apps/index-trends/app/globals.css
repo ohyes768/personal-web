@@ -798,3 +798,70 @@ h1 {
     height: 340px;
   }
 }
+
+/* —— 头部动作区（历史回溯 + 获取最新） —— */
+
+.site-top-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* —— 历史回溯弹框 —— */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(43, 36, 26, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4vh 16px;
+  z-index: 50;
+  overflow-y: auto;
+}
+
+.modal-panel {
+  background: #fbf8f2;
+  border: 1px solid #d8ccb4;
+  border-radius: 14px;
+  width: min(1080px, 100%);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18px 50px rgba(43, 36, 26, 0.35);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid #e5dcc9;
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #3d3427;
+}
+
+.modal-close {
+  border: 1px solid #d8ccb4;
+  background: #fff;
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  cursor: pointer;
+  color: #6b614f;
+}
+
+.modal-close:hover {
+  background: #f4efe6;
+}
+
+.modal-body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
