@@ -79,15 +79,17 @@ test('refresh terminal note covers result, cancel, interrupt and failure without
 test('central rental task offers start and preserves its residential scope', () => {
   const html = renderRent(null);
   assert.match(html, /更新租金数据/);
-  assert.match(html, /仅已收录住宅/);
+  // dddb6730 改版后 hint 说明改为「重新采集已关联小区…」, 住宅范围口径并入来源匹配流程。
+  assert.match(html, /重新采集已关联小区的租金房源/);
   assert.doesNotMatch(html, /停止更新租金/);
 });
 
 test('central rental task normalizes progress and offers cancellation', () => {
   const html = renderRent(job());
+  // 徽标显示压缩进度「运行中 · 3/8」; 「已处理 X / Y」只允许出现在详情展开区(role=status 子行), 不在徽标/标题行。
   assert.match(html, /运行中 · 3\/8/);
   assert.match(html, /停止更新租金/);
-  assert.doesNotMatch(html, /已处理 3 \/ 8/);
+  assert.doesNotMatch(html, /directory-task-badge[^>]*>[^<]*已处理 3 \/ 8/);
 });
 
 test('central rental task reports cancelling, partial and failed phases', () => {
