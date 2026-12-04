@@ -105,15 +105,19 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
         </div>
 
         {/* 卡3：市场情绪 */}
-        <div className={`star50-card ${ivFired ? "is-rich" : ivDegraded ? "is-off" : "is-cheap"}`}>
+        <div className={`star50-card ${ivFired ? "is-rich" : !data.iv_pct ? "is-off" : "is-cheap"}`}>
           <span className="star50-card-title">市场情绪</span>
-          <strong className="star50-card-value">{ivDegraded ? "—" : `${format(data.iv_pct, 1)}%`}</strong>
+          <strong className="star50-card-value">
+            {data.iv_pct === null ? "—" : `${format(data.iv_pct, 1)}%`}
+          </strong>
           <small className="star50-card-sub">
             {ivFired
               ? "过热 · 减半投"
-              : ivDegraded
+              : data.iv_pct === null
                 ? "数据缺失 · 忽略"
-                : `警戒线 80% · 正常${data.iv_as_of ? ` · ${data.iv_as_of}` : ""}`}
+                : ivDegraded
+                  ? `数据 ${data.iv_as_of} · 17:15 补采`
+                  : `警戒线 80% · 正常${data.iv_as_of ? ` · ${data.iv_as_of}` : ""}`}
           </small>
         </div>
       </div>
