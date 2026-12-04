@@ -142,6 +142,26 @@ export const mockReportDetail = (id: string): ReportDetail => {
 export const mockEnabled = () => process.env.NEXT_PUBLIC_DAILY_REVIEW_MOCK === "1";
 export const mockType = (t: ReportType) => t;
 
+// mock 模式下的生成日报：不请求真实后端，直接把该日期登记进 mockReports（模拟 ~600ms 生成耗时）
+export const mockGenerateReport = (date: string): Promise<{ id: string }> =>
+  new Promise((resolve) =>
+    setTimeout(() => {
+      const id = `r-daily-${date}`;
+      if (!mockReports.some((r) => r.period_start === date)) {
+        mockReports.push({
+          id,
+          report_type: "daily",
+          period_start: date,
+          period_end: date,
+          generated_at: new Date().toISOString(),
+          status: "done",
+          summary_md: "## 今日工作\n\n- **personal-web**：mock 日报示例条目\n- **task-board**：mock 活动记录条目",
+        });
+      }
+      resolve({ id });
+    }, 600),
+  );
+
 // 区间 mock：逐日生成 mockUsage 的 by_day_machine 行拼起来（同日两机两行，与真实契约一致）
 export const mockUsageDays = (start: string, end: string): UsageData => {
   const rows: UsageData["by_day_machine"] = [];

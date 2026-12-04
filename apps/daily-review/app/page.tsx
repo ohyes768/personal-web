@@ -2,8 +2,8 @@
 
 // 首页 = 日报正文 + 日历翻页（‹ 日期 ›），进来直接看内容，不再先点列表。
 // 默认展示最近一篇；按天翻页，超出已有范围显示空态并可就地生成。
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useDailyIndex, useReport, generateReport } from "@/lib/hooks";
 import { Markdown } from "@/components/Markdown";
 import { ContributionGrid } from "@/components/ContributionGrid";
@@ -12,20 +12,44 @@ import { Empty, ErrorState, Loading } from "@/components/States";
 import { addDays, todayStr } from "@/lib/time";
 
 export default function DailyHomePage() {
+  // useSearchParams 需要 Suspense 边界（静态预渲染下 Next 强制要求）
+  return (
+    <Suspense fallback={<Loading />}>
+      <DailyHomeInner />
+    </Suspense>
+  );
+}
+
+function DailyHomeInner() {
   const router = useRouter();
-  const { dates, minDate, loading: idxLoading, error: idxError, reload: reloadIndex } = useDailyIndex();
-  // 索引异步回来：初值先落昨天，索引就绪且用户没手动切过就吸附到最新一篇
-  const [date, setDate] = useState<string>(() => addDays(todayStr(), -1));
-  const touched = useRef(false);
+  // 只调一次：byDate 与 dates 来自同一实例，生成后 reload 时两者同步刷新（两处调用会让 byDate 陈旧）
+  const { dates, byDate, minDate, loading: idxLoading, error: idxError, reload: reloadIndex } = useDailyIndex();
+  // 日期进 URL（?date=YYYY-MM-DD）：刷新/分享/换机器打开都落在同一天。
+  // 初值读参数，非法参数回落昨天；索引就绪且用户没手动切过就吸附到最新一篇。
+  const searchParams = useSearchParams();
+  const paramDate = searchParams.get("date") ?? "";
+  const validParam = /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : "";
+  const [date, setDate] = useState<string>(() => validParam || addDays(todayStr(), -1));
+  // 带合法 ?date= 进入时视为已选定：吸附最新的 effect 不得覆盖深链日期
+  const touched = useRef(!!validParam);
   useEffect(() => {
-    if (!touched.current && !idxLoading && dates.length) setDate(dates[dates.length - 1]);
-  }, [idxLoading, dates]);
+    if (!touched.current && !validParam && !idxLoading && dates.length) setDate(dates[dates.length - 1]);
+  }, [idxLoading, dates, validParam]);
   const pick = (d: string) => {
     touched.current = true;
     setDate(d);
+    // 同步 URL 但不入历史栈，避免翻页把返回键塞满
+    router.replace(`/?date=${d}`, { scroll: false });
   };
+  // 外部（浏览器前进/后退、粘贴链接）改 ?date= 时跟随
+  useEffect(() => {
+    if (validParam && validParam !== date) {
+      touched.current = true;
+      setDate(validParam);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [validParam]);
 
-  const { byDate } = useDailyIndex();
   const reportId = byDate[date];
   const { data, loading, error, reload } = useReport(reportId ?? "__none__");
   const [generating, setGenerating] = useState(false);
@@ -51,6 +75,22 @@ export default function DailyHomePage() {
   const today = todayStr();
   const atMin = date <= minDate;
   const atMax = date >= today;
+  const latest = dates.length ? dates[dates.length - 1] : "";
+  const atLatest = !latest || date >= latest;
+
+  // ←/→ 键盘翻日（不干扰输入框与按钮内的方向键）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "BUTTON" || t.isContentEditable)) return;
+      e.preventDefault();
+      pick(e.key === "ArrowLeft" ? prev : next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prev, next]);
 
   // 有日报的日期集合：热力图格子右上角白点标记
   const reportDates = useMemo(() => new Set(dates), [dates]);
@@ -60,26 +100,39 @@ export default function DailyHomePage() {
       {/* 贡献格子热力图：点击格子切到该日期，与下方翻页器共用同一 date 状态 */}
       <ContributionGrid selected={date} onSelect={pick} reportDates={reportDates} />
 
-      {/* 日历翻页：‹ 日期 ›，今日之后不可前进 */}
-      <div className="flex items-center justify-center gap-3 mb-5 max-w-[900px] mx-auto">
+      {/* 日历翻页：‹ 日期 ›，今日之后不可前进；离开最新一篇时给「回到最新」一键 */}
+      <div className="relative flex items-center justify-center gap-3 mb-7 max-w-[900px] mx-auto">
         <button
           onClick={() => pick(prev)}
           disabled={atMin}
-          className="px-3 py-1.5 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          aria-label="前一天"
+          className="px-3.5 py-2 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-400 outline-none"
         >
           ‹
         </button>
         <span className="text-base font-semibold tabular-nums min-w-[110px] text-center">
           {date}
-          {date === today && <span className="ml-1 text-xs font-normal text-gray-400">今天</span>}
+          {date === today && <span className="ml-1 text-xs font-normal text-gray-500">今天</span>}
         </span>
         <button
           onClick={() => pick(next)}
           disabled={atMax}
-          className="px-3 py-1.5 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          aria-label="后一天"
+          className="px-3.5 py-2 text-sm rounded-md border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-400 outline-none"
         >
           ›
         </button>
+        {!atLatest && (
+          <button
+            onClick={() => latest && pick(latest)}
+            className="px-3 py-2 text-sm rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-400 outline-none"
+          >
+            回到最新
+          </button>
+        )}
+        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-xs text-gray-500 whitespace-nowrap">
+          ←/→ 切换日期 · 热力图方向键漫游
+        </span>
       </div>
 
       {/* 当日 Token 用量：随日期翻页联动；后端未提供时整行消失，不影响主内容 */}
@@ -117,21 +170,21 @@ export default function DailyHomePage() {
           {data.records.length > 0 && (
             <details className="mt-5 group max-w-[900px] mx-auto">
               <summary className="text-sm font-semibold text-gray-500 cursor-pointer select-none">
-                原始记录 <span className="font-normal text-gray-400">{data.records.length}</span>
-                <span className="ml-2 text-xs text-gray-400 group-open:hidden">展开</span>
+                原始记录 <span className="font-normal text-gray-500">{data.records.length}</span>
+                <span className="ml-2 text-xs text-gray-500 group-open:hidden">展开</span>
               </summary>
               <div className="mt-2">
                 <ul className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
                   {data.records.map((r, i) => (
                     <li key={i} className="flex gap-3 px-4 py-2.5 text-sm">
                       <span
-                        className={`flex-none px-1.5 rounded text-[10px] leading-4 mt-0.5 ${
+                        className={`flex-none px-1.5 rounded text-[11px] leading-4 mt-0.5 ${
                           r.machine === "windows" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700"
                         }`}
                       >
                         {r.machine === "windows" ? "win" : "nas"}
                       </span>
-                      <span className="text-gray-400 mr-1.5">{r.project}</span>
+                      <span className="text-gray-500 mr-1.5">{r.project}</span>
                       {r.title}
                     </li>
                   ))}

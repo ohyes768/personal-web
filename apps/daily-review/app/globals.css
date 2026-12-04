@@ -22,14 +22,13 @@
 .md-body code { background: #f3f4f6; border-radius: 4px; padding: 1px 5px; font-size: .9em; font-family: ui-monospace, Consolas, monospace; }
 .md-body pre { background: #0b1020; color: #d7e0ff; padding: 12px; border-radius: 8px; overflow: auto; }
 .md-body pre code { background: transparent; color: inherit; padding: 0; }
-/* 概览引用块：浅蓝底圆角，像日报的导语 */
+/* 概览引用块：浅蓝底圆角，像日报的导语（用底色分层，不用彩色侧边条） */
 .md-body blockquote {
-  border-left: 3px solid #93c5fd;
   background: #eff6ff;
   color: #1e40af;
   padding: 8px 12px;
   margin: 0 0 1em;
-  border-radius: 0 6px 6px 0;
+  border-radius: 6px;
 }
 .md-body blockquote p { margin: 0; }
 .md-body strong { font-weight: 600; color: #111827; }

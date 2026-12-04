@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NavLink } from "@/components/NavLink";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="/" className="text-sm text-gray-500 hover:text-gray-900 no-underline">
             ← 返回首页
           </a>
-          <span className="font-semibold">每日工作回顾</span>
+          <h1 className="font-semibold text-xl m-0">每日工作回顾</h1>
           <nav className="ml-auto flex gap-2 text-sm">
             <NavLink href="/">日报</NavLink>
             <NavLink href="/projects">项目</NavLink>
@@ -28,13 +29,3 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   );
 }
 
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="px-3 py-1 rounded-md text-gray-700 hover:bg-gray-100 no-underline"
-    >
-      {children}
-    </Link>
-  );
-}

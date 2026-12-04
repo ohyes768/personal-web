@@ -62,7 +62,7 @@ function CategoryUsage({ label, machine, cat }: { label: string; machine: string
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
       <span className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
       {label}
-      <span className="text-gray-700 tabular-nums">
+      <span className="text-gray-700 tabular-nums" title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token">
         {fmtTokens(total)} · 缓存率 {rate}
       </span>
     </span>
@@ -70,7 +70,18 @@ function CategoryUsage({ label, machine, cat }: { label: string; machine: string
 }
 
 export function UsageRow({ date }: { date: string }) {
-  const { data } = useUsage(date);
+  const { data, error, retry } = useUsage(date);
+  // 取数失败：不阻塞主内容，但给一行弱提示 + 就地重试，区别于「当天没有用量」
+  if (error) {
+    return (
+      <div className="flex items-center justify-center gap-2 mb-4 text-xs text-gray-500">
+        <span>当日用量加载失败</span>
+        <button onClick={retry} className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer">
+          重试
+        </button>
+      </div>
+    );
+  }
   if (!data) return null;
   const cats = usageByCategory(data);
   const all = cats.reduce(
@@ -83,13 +94,13 @@ export function UsageRow({ date }: { date: string }) {
     { input: 0, output: 0, cacheRead: 0 },
   );
   return (
-    <div className="flex items-center justify-center gap-5 flex-wrap mb-4 text-gray-400">
+    <div className="flex items-center justify-center gap-5 flex-wrap mb-4 text-gray-500">
       {cats.map((c) => (
         <CategoryUsage key={c.label} label={c.label} machine={c.machine} cat={c.cat} />
       ))}
       <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 border-l border-gray-200 pl-5">
         合计{" "}
-        <span className="text-gray-700 tabular-nums">
+        <span className="text-gray-700 tabular-nums" title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token">
           {fmtTokens(all.input + all.output)} · 缓存率{" "}
           {all.input + all.cacheRead > 0 ? `${((all.cacheRead / (all.input + all.cacheRead)) * 100).toFixed(1)}%` : "-"}
         </span>

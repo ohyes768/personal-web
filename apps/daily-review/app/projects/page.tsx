@@ -4,7 +4,7 @@
 // 卡片：会话/提交/活跃天数 + 近 14 天迷你条形（让布局解释活跃节奏）+ 最近摘要 5 条
 import { useState } from "react";
 import { useProjects } from "@/lib/hooks";
-import { fmtRelative } from "@/lib/time";
+import { fmtDate, fmtRelative } from "@/lib/time";
 import { Empty, ErrorState, Loading } from "@/components/States";
 
 const WINDOWS = [
@@ -42,12 +42,12 @@ export default function ProjectsPage() {
       ) : !data || data.length === 0 ? (
         <Empty hint="窗口内没有项目活动" />
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))" }}>
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(360px, 100%), 1fr))" }}>
           {data.map((p) => (
             <section key={p.project} className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-sm font-semibold">{p.project}</h2>
-                <span className="ml-auto text-xs text-gray-400">{fmtRelative(p.last_activity)}</span>
+                <span className="ml-auto text-xs text-gray-500">{fmtRelative(p.last_activity)}</span>
               </div>
               <div className="flex gap-4 mt-2 text-xs text-gray-500">
                 <span>
@@ -65,7 +65,7 @@ export default function ProjectsPage() {
                 {p.daily_counts.map((d) => (
                   <div
                     key={d.day}
-                    title={`${d.day}：${d.count}`}
+                    title={`${fmtDate(new Date(d.day))}：${d.count} 次活动`}
                     className="flex-1 rounded-sm bg-blue-200"
                     style={{ height: `${d.count === 0 ? 2 : Math.min(100, (d.count / maxCount(p)) * 100)}%` }}
                   />
@@ -76,7 +76,7 @@ export default function ProjectsPage() {
                   {p.recent_summaries.map((s, i) => (
                     <li key={i} className="text-xs text-gray-600 flex gap-2">
                       <span
-                        className={`flex-none mt-0.5 px-1.5 rounded text-[10px] leading-4 ${
+                        className={`flex-none mt-0.5 px-1.5 rounded text-[11px] leading-4 ${
                           s.machine === "windows" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700"
                         }`}
                         title={s.machine === "windows" ? "来自 Windows" : "来自 NAS"}

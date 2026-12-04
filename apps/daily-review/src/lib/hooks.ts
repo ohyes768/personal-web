@@ -11,7 +11,7 @@ import {
   type ReportMeta,
   type ReportType,
 } from "./api";
-import { mockEnabled, mockProjects, mockReportDetail, mockReports, mockUsage, mockUsageDays } from "./mock";
+import { mockEnabled, mockGenerateReport, mockProjects, mockReportDetail, mockReports, mockUsage, mockUsageDays } from "./mock";
 import { getUsage, type UsageData } from "./api";
 
 type WithReload<T> = {
@@ -29,6 +29,11 @@ function useFetchWithMock<T>(fetcher: () => Promise<T>, mock: () => T): WithRelo
   });
 
   const reload = useCallback(async () => {
+    // mock 模式直接走 mock，不发起真实请求（避免 dev 下后端未起时的控制台噪音）
+    if (mockEnabled()) {
+      setState({ data: mock(), loading: false, error: "" });
+      return;
+    }
     setState((s) => ({ ...s, loading: true, error: "" }));
     try {
       const data = await fetcher();
@@ -93,6 +98,10 @@ export async function generateReport(
   period_start?: string,
   period_end?: string,
 ): Promise<{ id: string }> {
+  // mock 模式走本地登记，不打真实后端（避免 500 与控制台噪音）
+  if (mockEnabled()) {
+    return mockGenerateReport(period_start ?? new Date().toISOString().slice(0, 10));
+  }
   return apiSend<{ id: string }>("POST", "/reports/generate", {
     report_type,
     period_start,
@@ -100,31 +109,48 @@ export async function generateReport(
   });
 }
 
-// 单日 Token 用量：辅助信息，失败静默（旧后端 404 时不渲染用量行，不阻塞主内容）
-export function useUsage(date: string): { data: UsageData | null } {
+// 单日 Token 用量：失败不再完全静默——返回 error 供 UI 展示弱提示（不阻塞主内容）。
+export function useUsage(date: string): { data: UsageData | null; error: string; retry: () => void } {
   const [data, setData] = useState<UsageData | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     let alive = true;
     setData(null);
+    setError("");
+    if (mockEnabled()) {
+      setData(mockUsage(date));
+      return;
+    }
     getUsage({ date })
       .then((d) => alive && setData(d))
-      .catch(() => {
-        if (!mockEnabled()) return;
-        alive && setData(mockUsage(date));
+      .catch((e) => {
+        if (!alive) return;
+        if (mockEnabled()) {
+          setData(mockUsage(date));
+          return;
+        }
+        setError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
     };
-  }, [date]);
-  return { data };
+  }, [date, attempt]);
+  return { data, error, retry };
 }
 
-// 区间用量（热力图）：start 对齐到 N 天前所在周的周一，end = 今天；失败静默。
-export function useUsageDays(days: number): { data: UsageData | null } {
+// 区间用量（热力图）：start 对齐到 N 天前所在周的周一，end = 今天。
+// 失败不再静默：返回 error 供 UI 与 UsageRow 同款弱提示（同一故障同一种表达）。
+export function useUsageDays(days: number): { data: UsageData | null; error: string; retry: () => void } {
   const [data, setData] = useState<UsageData | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     let alive = true;
     setData(null);
+    setError("");
     const end = new Date();
     const start = new Date(end);
     start.setDate(start.getDate() - (days - 1));
@@ -133,17 +159,25 @@ export function useUsageDays(days: number): { data: UsageData | null } {
     start.setDate(start.getDate() - dow);
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (mockEnabled()) {
+      alive && setData(mockUsageDays(fmt(start), fmt(end)));
+      return;
+    }
     getUsage({ start: fmt(start), end: fmt(end) })
       .then((d) => alive && setData(d))
-      .catch(() => {
-        if (!mockEnabled()) return;
-        alive && setData(mockUsageDays(fmt(start), fmt(end)));
+      .catch((e) => {
+        if (!alive) return;
+        if (mockEnabled()) {
+          alive && setData(mockUsageDays(fmt(start), fmt(end)));
+          return;
+        }
+        setError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
     };
-  }, [days]);
-  return { data };
+  }, [days, attempt]);
+  return { data, error, retry };
 }
 
 // 首页日历翻页用：日报日期索引（按 period_start 升序）+ 日期→id 映射
