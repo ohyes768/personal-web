@@ -155,10 +155,14 @@ def test_collectible_plans_only_admitted_with_matched_sources(tmp_path):
     _seed_community(tmp_path, "road", ["S6"], name="江南大道")
     _seed_community(tmp_path, "newhouse", ["S7"],
                     source_payload={"market_state": "new_house"})
-    _seed_community(tmp_path, "project", ["S8"], source_payload={"project_id": "999"})
+    # 项目身份但市场身份是二手(售完项目回二手, 如 彩虹城/璞悦湾/水晶城):
+    # 只排除 new_house, project 字段不误杀二手小区。
+    _seed_community(tmp_path, "project", ["S8"],
+                    source_payload={"project_id": "999", "market_state": "second_hand",
+                                    "project_sale_status": "售完"})
 
     plans = collectible_plans(tmp_path)
-    assert [plan["community_id"] for plan in plans] == ["home"]
+    assert [plan["community_id"] for plan in plans] == ["home", "project"]
     assert plans[0]["sources"] == ["S1"]
 
 

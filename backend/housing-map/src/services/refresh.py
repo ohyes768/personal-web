@@ -200,7 +200,11 @@ def collectible_plans(data_path: Path | None = None) -> list[dict]:
     for view in views:
         if view.get("map_status") != "displayed":
             continue
-        if view.get("market_state") == "new_house" or view.get("project"):
+        # 只排除当前是新房身份的小区。project 字段只是历史项目证据——
+        # 售完/尾盘项目的二手小区（如 彩虹城/璞悦湾/水晶城）market_state 已是
+        # second_hand, admission 层设计上「sold-out projects re-enter
+        # second_hand」, 不应因挂着 project 而被排除出采集。
+        if view.get("market_state") == "new_house":
             continue
         eligible[view["community_id"]] = view.get("community_name") or ""
     plans: dict[str, dict] = {}
