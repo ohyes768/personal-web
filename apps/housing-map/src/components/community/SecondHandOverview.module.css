@@ -62,6 +62,10 @@
 .monthly .card:hover { background: #fff; border-color: var(--line); }
 .monthly .note { margin-bottom: 0; }
 .sparkline { color: #17664e; display: block; }
+.sparklineCell { display: inline-grid; gap: .15rem; justify-items: start; }
+.sparkExtreme { stroke: #859d91; stroke-width: 1; }
+.sparkMeta { font-size: .72rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sparkMeta small { font-weight: 400; color: var(--muted); }
 .trendEmpty { color: var(--muted); }
 .regionChart svg { display: block; width: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; padding: .45rem .1rem 0; font-size: .78rem; color: var(--ink); }

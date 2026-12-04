@@ -60,17 +60,40 @@ function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] })
   const first = trend[0];
   const last = trend[trend.length - 1];
   const label = `${trend.length} 个月（${first.month} ~ ${last.month}）均价走势，最近 ${last.month} ${number.format(last.avg_price)} 元/㎡`;
-  const min = Math.min(...trend.map(point => point.avg_price));
-  const max = Math.max(...trend.map(point => point.avg_price));
-  return <svg className={styles.sparkline} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-    role="img" aria-label={label}>
-    <title>{`${label}；区间 ${number.format(min)} ~ ${number.format(max)} 元/㎡`}</title>
-    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" />
-    {/* 首末端点: 起点空心, 终点实心, 指明走势起止 */}
-    <circle cx={(trend.length === 1 ? 0 : 0)} cy={height - ((first.avg_price - min) / ((max - min) || 1)) * height}
-      r="2" fill="#fff" stroke="currentColor" strokeWidth="1" />
-    <circle cx={width} cy={height - ((last.avg_price - min) / ((max - min) || 1)) * height} r="2.5" fill="currentColor" />
-  </svg>;
+  const prices = trend.map(point => point.avg_price);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const range = (max - min) || 1;
+  const yOf = (price: number) => height - ((price - min) / range) * height;
+  const xOf = (index: number) => (index / (trend.length - 1)) * width;
+  // 最高/最低点位置: 只在多于 2 个点时标, 否则与首末端点重复。
+  const maxIndex = prices.indexOf(max);
+  const minIndex = prices.indexOf(min);
+  const markExtremes = trend.length > 2;
+  // 区间涨跌: 末值相对首值。首值即区间起点, 百分比按绝对值展示, 方向由颜色与箭头表达。
+  const change = (last.avg_price / first.avg_price - 1) * 100;
+  const changeText = Number.isFinite(change)
+    ? `${change >= 0 ? '▲' : '▼'} ${percent.format(Math.abs(change))}%` : '—';
+  return <span className={styles.sparklineCell}>
+    <svg className={styles.sparkline} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
+      role="img" aria-label={label}>
+      <title>{`${label}；区间 ${number.format(min)} ~ ${number.format(max)} 元/㎡`}</title>
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" />
+      {/* 最高/最低点小竖线: 冲高回落这类走势不被首末点误导 */}
+      {markExtremes && maxIndex !== minIndex && <>
+        <line x1={xOf(maxIndex)} x2={xOf(maxIndex)} y1={yOf(max) - 4} y2={yOf(max) + 4}
+          className={styles.sparkExtreme} />
+        <line x1={xOf(minIndex)} x2={xOf(minIndex)} y1={yOf(min) - 4} y2={yOf(min) + 4}
+          className={styles.sparkExtreme} />
+      </>}
+      {/* 首末端点: 起点空心, 终点实心, 指明走势起止 */}
+      <circle cx={0} cy={yOf(first.avg_price)} r="2" fill="#fff" stroke="currentColor" strokeWidth="1" />
+      <circle cx={width} cy={yOf(last.avg_price)} r="2.5" fill="currentColor" />
+    </svg>
+    <span className={`${styles.sparkMeta} ${change >= 0 ? styles.momUp : styles.momDown}`}>
+      {changeText}<small> · {trend.length} 个月</small>
+    </span>
+  </span>;
 }
 
 // 区域走势图: 每条线一个街道, 同月收录小区等权平均; 参与小区数逐月不同, 只作趋势参考。

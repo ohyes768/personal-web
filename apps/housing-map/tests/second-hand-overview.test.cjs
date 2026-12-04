@@ -114,6 +114,10 @@ test('multi-street trend chart renders four lines with legend; sparkline per row
   // 长河只有 1 个点(不足画线)不进图例; 也不渲染 NaN 路径。
   assert.doesNotMatch(withCharts, /长河 60,000/);
   assert.doesNotMatch(withCharts, /NaN/);
+  // sparkline 下方标注区间涨跌(涨红+箭头)与月数; 30000→36000 为 +20%。
+  assert.match(withCharts, /sparkMeta/);
+  assert.match(withCharts, /▲ \+20%/);
+  assert.match(withCharts, /2 个月/);
   // 单点 price_trend: sparkline 列显示 —; street_trends 全空显示空态。
   const noTrend = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
