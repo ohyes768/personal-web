@@ -41,6 +41,9 @@ backend/housing-map/.tmp_pytest/
 
 # Tool workdirs
 .impeccable/
+.impeccable-b/
+impeccable-shots/
+evidence/
 backend/housing-map/.uv-tmp/
 
 # Misc
@@ -87,6 +90,9 @@ backend/fund-select/logs/
 # sqlite:///funds.db 时落在当前工作目录），一律不入库
 backend/fund-select/config/*.db
 backend/fund-select/.coverage
+
+# service-manager 运行时库（在仓库根目录直跑后端误建在源码目录）
+backend/service-manager/*.sqlite3
 backend/fund-select/.pytest_cache/
 backend/fund-select/.pytest-tmp*/
 backend/skill-manager/.pytest_cache/
