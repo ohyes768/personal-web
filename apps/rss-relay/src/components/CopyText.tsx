@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-export function CopyText({ text, disabled = false, label = '复制链接', className = 'rounded-md border border-accent px-3 py-2 text-accent hover:bg-accent/10 disabled:opacity-40 whitespace-nowrap' }: { text: string; disabled?: boolean; label?: string; className?: string }) {
+export function CopyText({ text, disabled = false, label = '复制链接', className = 'rounded-md border border-accent px-3 py-2 text-accent-deep hover:bg-accent/10 disabled:opacity-40 whitespace-nowrap' }: { text: string; disabled?: boolean; label?: string; className?: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => { setStatus('idle'); }, [text]);
   return <div className="min-w-0"><button disabled={disabled} onClick={async () => {

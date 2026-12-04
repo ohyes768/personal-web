@@ -104,8 +104,8 @@ function PostDetailClient() {
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-3 font-ui text-[13px] text-ink-muted">
                 {post.source && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-accent/[0.08] text-accent font-medium">
-                    {post.source}
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-accent/[0.08] text-accent-deep font-medium">
+                    工具：{post.source}
                   </span>
                 )}
                 <time className="tnum">{formatTime(post.created_at)}</time>
@@ -114,7 +114,7 @@ function PostDetailClient() {
                     href={post.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-accent hover:underline"
+                    className="text-accent-deep hover:underline"
                   >
                     原文链接 ↗
                   </a>
