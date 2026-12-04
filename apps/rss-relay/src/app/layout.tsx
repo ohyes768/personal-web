@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "个人 RSS 中转",
-  description: "agent 采集推送的 markdown 内容中转站",
+  description: "个人 RSS 中转，汇总各 agent 推送的内容",
 };
 
 export default function RootLayout({
