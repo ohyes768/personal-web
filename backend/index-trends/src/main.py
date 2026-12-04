@@ -29,7 +29,7 @@ def build_jobs(
     """构造两个互相独立的调度回调。
 
     - daily：工作日 16:30 行情刷新，**不联动估值**。
-    - valuation：工作日 18:30 估值采集；休市日跳过，日历不可用时抛错。
+    - valuation：工作日 16:32 估值采集；休市日跳过，日历不可用时抛错。
     """
     return {JOB_DAILY: market_job, JOB_VALUATION: valuation_job}
 
@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
     )
 
     async def daily_job() -> object:
-        # 行情刷新与估值采集解耦：估值由独立的 18:30 任务负责，
+        # 行情刷新与估值采集解耦：估值由独立的 16:32 任务负责，
         # 行情失败也不改变估值的采集时机。
         # 按指数逐个刷新：一个指数的行情异常不阻断其他指数。
         results: dict[str, object] = {}

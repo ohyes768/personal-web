@@ -6,7 +6,7 @@ APScheduler 3.x，Asia/Shanghai，单实例。cron 星期字段必须用英文�
 
 两个任务相互独立：
 - daily_refresh：工作日 16:30 刷新行情（行情失败不影响估值任务）。
-- valuation_refresh：工作日 18:30 采集估值；采集时刻晚于收盘缓冲与
+- valuation_refresh：工作日 16:32 采集估值（理杏仁约 16:10 发布，须早于 16:35 盘后简报）；采集时刻晚于收盘缓冲与
   供应商就绪时间，给估值留出独立的重试窗口。
 
 关闭语义（spec: scheduler-lifecycle）：APScheduler 3.x shutdown 只有 wait
@@ -40,7 +40,7 @@ class RefreshScheduler:
         refresh_fn: Callable[[], Awaitable[object]],
         daily_cron: str = "30 16 * * mon-fri",
         valuation_fn: Callable[[], Awaitable[object]] | None = None,
-        valuation_cron: str = "30 18 * * mon-fri",
+        valuation_cron: str = "32 16 * * mon-fri",
         star50_fn: Callable[[], Awaitable[object]] | None = None,
     ):
         self._refresh_fn = refresh_fn

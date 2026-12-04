@@ -16,7 +16,7 @@ from src.services.valuation_service import ValuationService
 
 TZ = ZoneInfo("Asia/Shanghai")
 
-# 18:30 采集时刻
+# 16:32 采集时刻
 COLLECT_TIME = datetime(2026, 10, 30, 18, 30, tzinfo=TZ)
 
 

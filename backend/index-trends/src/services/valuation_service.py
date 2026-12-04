@@ -361,7 +361,7 @@ class ValuationService:
         return self.status(target_date, index_code=index_code)
 
     def refresh_scheduled(self, index_code: str = DEFAULT_INDEX_CODE) -> dict[str, Any]:
-        """定时采集入口（每日 18:30）。
+        """定时采集入口（每日 16:32）。
 
         - 日历确认当日休市：跳过，不发任何请求。
         - 日历不可用：抛 CalendarUnavailableError（明确异常，不猜交易日）。
