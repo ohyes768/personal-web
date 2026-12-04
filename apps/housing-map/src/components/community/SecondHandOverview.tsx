@@ -57,10 +57,19 @@ function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] })
   const height = 28;
   const path = trendPath(trend.map(point => point.avg_price), width, height);
   if (!path) return <span className={styles.trendEmpty}>—</span>;
+  const first = trend[0];
   const last = trend[trend.length - 1];
+  const label = `${trend.length} 个月（${first.month} ~ ${last.month}）均价走势，最近 ${last.month} ${number.format(last.avg_price)} 元/㎡`;
+  const min = Math.min(...trend.map(point => point.avg_price));
+  const max = Math.max(...trend.map(point => point.avg_price));
   return <svg className={styles.sparkline} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-    role="img" aria-label={`${trend.length} 个月均价走势，最近 ${last.month} ${number.format(last.avg_price)} 元/㎡`}>
+    role="img" aria-label={label}>
+    <title>{`${label}；区间 ${number.format(min)} ~ ${number.format(max)} 元/㎡`}</title>
     <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" />
+    {/* 首末端点: 起点空心, 终点实心, 指明走势起止 */}
+    <circle cx={(trend.length === 1 ? 0 : 0)} cy={height - ((first.avg_price - min) / ((max - min) || 1)) * height}
+      r="2" fill="#fff" stroke="currentColor" strokeWidth="1" />
+    <circle cx={width} cy={height - ((last.avg_price - min) / ((max - min) || 1)) * height} r="2.5" fill="currentColor" />
   </svg>;
 }
 
@@ -72,6 +81,7 @@ const STREET_COLORS: Record<string, string> = {
 function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { month: string; avg_price: number; community_count: number }[] }[] }) {
   const width = 720;
   const height = 160;
+  const [hovered, setHovered] = useState<string | null>(null);
   const active = trends.filter(t => t.points.length >= 2);
   if (!active.length) return <p className={styles.empty}>暂无区域月度均价数据</p>;
   // 所有线共用一个价格标尺, 保证线与线之间的高低可比较。
@@ -85,20 +95,39 @@ function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { m
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const toX = (month: string) => (monthIndex.get(month)! / (months.length - 1)) * width;
   const toY = (price: number) => height - ((price - min) / span) * height;
+  // 三条横向网格线(低/中/高), 让肉眼能读出「某月大概什么价位」。
+  const gridPrices = [min + span * 0.25, min + span * 0.5, min + span * 0.75];
+  const legendFor = hovered ? active.filter(t => t.name === hovered) : active;
   return <div className={styles.regionChart}>
     <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img"
-      aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}>
+      aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}
+      onMouseLeave={() => setHovered(null)}>
+      {gridPrices.map(price => <line key={price} x1="0" x2={width}
+        y1={toY(price)} y2={toY(price)} className={styles.chartGrid} />)}
       {active.map(t => {
         if (t.points.length < 2) return null;
+        const dimmed = hovered !== null && hovered !== t.name;
         const coords = t.points.map(p => `${toX(p.month).toFixed(1)},${toY(p.avg_price).toFixed(1)}`);
-        return <path key={t.name} d={`M${coords.join(' L')}`} fill="none"
-          stroke={STREET_COLORS[t.name] ?? '#17664e'} strokeWidth="2" />;
+        const last = t.points[t.points.length - 1];
+        return <g key={t.name} className={styles.chartLine}
+          onMouseEnter={() => setHovered(t.name)}>
+          <path d={`M${coords.join(' L')}`} fill="none"
+            stroke={STREET_COLORS[t.name] ?? '#17664e'} strokeWidth={hovered === t.name ? 3 : 2}
+            opacity={dimmed ? 0.25 : 1} />
+          {/* 终点实心标记: 指明每条线最新数据点位置 */}
+          <circle cx={toX(last.month)} cy={toY(last.avg_price)} r={hovered === t.name ? 4 : 3}
+            fill={STREET_COLORS[t.name] ?? '#17664e'} opacity={dimmed ? 0.25 : 1} />
+          {/* 加宽的透明命中区, 方便鼠标悬停 */}
+          <path d={`M${coords.join(' L')}`} fill="none" stroke="transparent" strokeWidth="12" />
+        </g>;
       })}
     </svg>
     <div className={styles.legend}>
-      {active.map(t => {
+      {legendFor.map(t => {
         const last = t.points[t.points.length - 1];
-        return <span key={t.name} className={styles.legendItem}>
+        return <span key={t.name}
+          className={`${styles.legendItem} ${hovered && hovered !== t.name ? styles.legendDimmed : ''}`}
+          onMouseEnter={() => setHovered(t.name)} onMouseLeave={() => setHovered(null)}>
           <i style={{ background: STREET_COLORS[t.name] ?? '#17664e' }} />
           {t.name} {number.format(last.avg_price)} 元/㎡ · {last.month} · {last.community_count} 个小区
         </span>;
@@ -109,7 +138,7 @@ function MultiStreetTrendChart({ trends }: { trends: { name: string; points: { m
       <span>{min.toLocaleString('zh-CN')} ~ {max.toLocaleString('zh-CN')} 元/㎡</span>
       <span>{months[months.length - 1]}</span>
     </div>
-    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。</p>
+    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。悬停可高亮单条街道。</p>
   </div>;
 }
 
@@ -119,26 +148,36 @@ export function filterOverviewRows(rows: Row[], query: string, street: string | 
     .sort((a, b) => compareNumericMissingLast(a[key], b[key], direction) || a.community_name.localeCompare(b.community_name, 'zh-CN'));
 }
 
+// 环比涨跌色: 涨绿(行情惯例红涨绿跌在 A 股语境反了, 这里跟个人偏好: 正数绿、负数红见仁见智,
+// 统一用 涨=红 #c0392b 跌=绿 #1e8e5a 对齐 A 股习惯)。
+function MomTag({ value, prefix = '环比' }: { value: number; prefix?: string }) {
+  const cls = value >= 0 ? styles.momUp : styles.momDown;
+  const arrow = value >= 0 ? '▲' : '▼';
+  return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {percent.format(Math.abs(value))}%</span>;
+}
+
 export function SecondHandOverviewView({ data }: { data: Overview }) {
   const [street, setStreet] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; direction: Direction }>({ key: 'deal_avg_price', direction: 'desc' });
   const rows = filterOverviewRows(data.rows, query, street, sort.key, sort.direction);
   const selectSort = (key: SortKey) => setSort(previous => ({ key, direction: previous.key === key && previous.direction === 'desc' ? 'asc' : 'desc' }));
+  const signings = data.latest_signings;
   return <main className={styles.overview}>
     <header className={styles.header}>
       <h1>滨江二手房全览</h1>
       <span>数据来源：透明售房网 · 区域统计月份：{data.month ?? '—'}</span>
     </header>
+    {/* 顶部卡片区: 4 街道 + 区域签约共 5 张, auto-fit 自适应换行 */}
     <section aria-label="三街道成交概览">
       <div className={styles.cards}>
         {data.streets.map(item => <button type="button" key={item.name} aria-pressed={street === item.name}
           onClick={() => setStreet(current => current === item.name ? null : item.name)} className={styles.card}>
           <span className={styles.cardTitle}>{item.name}</span>
           <span className={styles.dualMonths}>
-            {[{'label': '当月', 'month': item.month, 'data': item.current},
-              {'label': '上月', 'month': item.previous_month, 'data': item.previous}].map(side => <span
-              key={side.label} className={styles.monthCol}>
+            {[{'label': '当月', 'month': item.month, 'data': item.current, 'primary': true},
+              {'label': '上月', 'month': item.previous_month, 'data': item.previous, 'primary': false}].map(side => <span
+              key={side.label} className={`${styles.monthCol} ${side.primary ? styles.monthColPrimary : ''}`}>
               <span className={styles.monthLabel}>{side.label}{side.month ? ` ${side.month}` : ''}</span>
               <strong>{side.data.avg_price === null ? '—' : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
               <span>{side.data.community_count} 个小区</span>
@@ -146,29 +185,22 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             </span>)}
           </span>
           {item.mom_percent != null && item.current.avg_price !== null && (
-            <span className={styles.mom}>环比 {percent.format(item.mom_percent)}%</span>
+            <MomTag value={item.mom_percent} />
           )}
         </button>)}
+        {signings ? <div className={`${styles.card} ${styles.signingsCard}`}>
+          <span className={styles.cardTitle}>区域近30日签约</span>
+          <strong className={styles.signingsTotal}>{number.format(signings.total)} <small>套</small></strong>
+          <span className={styles.monthLabel}>{signings.captured_date ? `采集于 ${signings.captured_date}` : signings.month}</span>
+          {signings.mom_percent != null && <MomTag value={signings.mom_percent} />}
+        </div> : <div className={`${styles.card} ${styles.signingsCard}`}>
+          <span className={styles.cardTitle}>区域近30日签约</span>
+          <span className={styles.trendEmpty}>暂无签约采集数据</span>
+        </div>}
       </div>
       <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
     </section>
-    <section aria-label="区域近30日签约" className={styles.monthly}>
-      <h2>区域近30日签约</h2>
-      {!data.latest_signings ? <p className={styles.empty}>暂无签约采集数据</p> : (
-        <>
-          <div className={styles.cards}>
-            <div className={styles.card}>
-              <strong>{number.format(data.latest_signings.total)} <small>套</small></strong>
-              <span>{data.latest_signings.captured_date ? `采集于 ${data.latest_signings.captured_date}` : data.latest_signings.month}</span>
-              {data.latest_signings.mom_percent != null && (
-                <span className={styles.mom}>环比 {percent.format(data.latest_signings.mom_percent)}%</span>
-              )}
-            </div>
-          </div>
-          <p className={styles.note}>已收录小区「近 30 日签约」套数之和，为最近一次采集当日的网站截面值（非自然月成交），每小区取最新一次观测，非官方全量网签。</p>
-        </>
-      )}
-    </section>
+    {signings && <p className={styles.note}>已收录小区「近 30 日签约」套数之和，为最近一次采集当日的网站截面值（非自然月成交），每小区取最新一次观测，非官方全量网签。</p>}
     <section aria-label="区域月度均价走势" className={styles.monthly}>
       <h2>区域月度均价走势</h2>
       {(data.street_trends ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (
@@ -187,16 +219,22 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             aria-sort={sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
             <button type="button" onClick={() => selectSort(column.key)}>{column.name}{sort.key === column.key && <span aria-hidden="true"> {sort.direction === 'asc' ? '↑' : '↓'}</span>}</button>
           </th>)}</tr></thead>
-          <tbody>{rows.map(row => <tr key={row.community_id}>
-            <th scope="row">{row.community_name}</th><td>{row.street ?? '待确认'}</td>
+          <tbody>{rows.map(row => {
+            const allMissing = row.deal_avg_price === null && row.deal_count === null
+              && row.rent_to_sale_ratio === null;
+            return <tr key={row.community_id} className={allMissing ? styles.rowAllMissing : undefined}>
+            <th scope="row">{row.community_name}</th>
+            <td>{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
             <td>{row.price_trend && row.price_trend.length >= 2 ? <Sparkline trend={row.price_trend} /> : '—'}</td>
-            <td>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
-            <td>{row.mom_percent === null ? '—' : `${percent.format(row.mom_percent)}%`}</td>
-            <td>{row.deal_count ?? '—'}{row.deal_count !== null && row.counts_captured_at && <small>采集于 {captureDate(row.counts_captured_at)}</small>}</td>
-            <td className={row.rent_stale ? styles.staleRatio : undefined}>
+            <td className={styles.numCell}>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
+            <td className={styles.numCell}>{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
+            <td className={styles.numCell}>{row.deal_count ?? '—'}{row.deal_count !== null && row.counts_captured_at && <small>采集于 {captureDate(row.counts_captured_at)}</small>}</td>
+            <td className={`${styles.numCell} ${row.rent_stale ? styles.staleRatio : undefined}`}>
               {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}</>}
               {row.rent_sample_count !== null && <small>{row.rent_sample_count} 个整租样本{row.rent_captured_at && ` · ${captureDate(row.rent_captured_at)}`}</small>}</td>
-          </tr>)}</tbody>
+            {allMissing && <td colSpan={5} className={styles.rowMissingHint} aria-hidden="true">该小区暂无近期成交与租金记录</td>}
+          </tr>;
+          })}</tbody>
         </table>
         {rows.length === 0 && <p className={styles.empty}>{data.rows.length ? '没有符合条件的小区' : '暂无收录小区'}</p>}
       </div>
