@@ -202,13 +202,8 @@ export default function CurrentTab({
             <div className="model-line">
               模型：{KIND_LABELS[selected]}（{model.fit_start} – {model.fit_end}，{model.sample_count}
               个交易周）
-              <details className="model-details">
-                <summary>详情（版本 · 数据截至）</summary>
-                <div>
-                  版本 {model.algorithm_version} · 数据截至 {model.data_cutoff_week} · 末周收盘日{" "}
-                  {model.fit_last_trade_date} · {new Date(model.calculated_at).toLocaleString("zh-CN")}
-                </div>
-              </details>
+              <br />
+              数据截至 {model.data_cutoff_week}
             </div>
             <div className="channel-card-hint">点击卡片查看通道图（含约 1 年趋势延伸）→</div>
           </div>
@@ -239,10 +234,7 @@ export default function CurrentTab({
           )}
 
           <div className="weekly-hint">
-            当前页面的虚线延伸约为 1 年，仅为趋势参考，不是目标价。
-            <button className="inline-link" onClick={onGoHistory}>
-              查看历史回溯 →
-            </button>
+            📬 每周五 19:00 推送通道位置摘要；图中虚线延伸约 1 年，仅为趋势参考，不是目标价。
           </div>
           <div className="weekly-hint">
             📬 每周五 19:00（北京时间）发送一次通道位置摘要，模型为独立持久化配置，
