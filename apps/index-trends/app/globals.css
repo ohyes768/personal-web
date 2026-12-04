@@ -443,119 +443,67 @@ h1 {
   color: #263329;
 }
 
-/* —— 定投策略：三层对比逻辑 —— */
+/* —— 定投策略：三卡极简 —— */
 
-.star50-layers {
+.star50-grid {
   display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 
-.star50-layer {
-  border-top: 1px solid #eadcc9;
-  padding: 12px 0;
+@media (max-width: 640px) {
+  .star50-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.star50-card {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  justify-items: start;
+  border: 1px solid #eadcc9;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fdfaf4;
 }
 
-.star50-layer-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+.star50-card.is-cheap {
+  border-color: #b9d6b6;
+  background: #eef5ec;
 }
 
-.star50-layer-step {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #8a6a1f;
+.star50-card.is-rich {
+  border-color: #e8bcb6;
+  background: #fdf0ee;
 }
 
-.star50-layer-head .star50-layer-title {
-  font-weight: 700;
-  font-size: 0.95rem;
-  color: #3d3427;
+.star50-card.is-off {
+  opacity: 0.65;
 }
 
-.star50-compare {
-  margin: 4px 0 2px;
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: #263329;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+.star50-card-title {
+  font-size: 0.8rem;
+  color: #6b614f;
 }
 
-.star50-compare b {
+.star50-card-value {
   font-variant-numeric: tabular-nums;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #263329;
+}
+
+.star50-card.is-cheap .star50-card-value {
   color: #1f5c35;
 }
 
-.star50-dev {
-  font-size: 0.95rem;
-  font-weight: 700;
-  border-radius: 99px;
-  padding: 2px 12px;
-}
-
-.star50-dev.dev-cheap {
-  background: #e5f0e4;
-  color: #2e6b3f;
-}
-
-.star50-dev.dev-rich {
-  background: #fdeaea;
+.star50-card.is-rich .star50-card-value {
   color: #a5453c;
 }
 
-.star50-dev.dev-flat {
-  background: #f4efe6;
-  color: #8a6a1f;
-}
-
-.star50-layer-note {
-  font-size: 0.82rem;
-  color: #8a7f6a;
-}
-
-.star50-layer.is-degraded {
-  opacity: 0.72;
-}
-
-.star50-layer.is-fired {
-  background: #fdf0ee;
-  border-radius: 8px;
-  padding-left: 10px;
-  padding-right: 10px;
-}
-
-.star50-zone-badge {
+.star50-card-sub {
   font-size: 0.78rem;
-  font-weight: 600;
-  border-radius: 99px;
-  padding: 2px 10px;
-}
-
-.star50-zone-badge.zone-cheap {
-  background: #e5f0e4;
-  color: #2e6b3f;
-}
-
-.star50-zone-badge.zone-rich {
-  background: #fdeaea;
-  color: #a5453c;
-}
-
-.star50-zone-badge.zone-flat {
-  background: #f4efe6;
-  color: #8a6a1f;
-}
-
-.star50-footnote {
-  font-size: 0.8rem;
   color: #8a7f6a;
 }
 
