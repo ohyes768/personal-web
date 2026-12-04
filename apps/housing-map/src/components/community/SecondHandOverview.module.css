@@ -1,6 +1,6 @@
 .overview { --ink: #17322b; --muted: #4e655e; --line: #d4e1db; --accent: #17664e; max-width: 82rem; width: 100%; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); color: var(--ink); }
 .header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-bottom: 1.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
-.headerMeta { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
+.headerMeta { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: .25rem 1rem; min-width: 0; max-width: 100%; }
 /* 签约徽章: 页面右上角, 数字突出、说明弱化。 */
 .signingsChip { display: inline-flex; align-items: baseline; gap: .5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: .45rem; background: #fff; }
 .signingsChip strong { font-size: 1.15rem; }
@@ -35,8 +35,27 @@
 .legendDimmed { opacity: .4; }
 /* 坐标轴: Y 标签列在左, 绘图区居中, X 月份刻度在下。 */
 .chartFrame { display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'y plot' '. x'; column-gap: .5rem; background: #fff; border: 1px solid var(--line); border-radius: .45rem; padding: .6rem .8rem .35rem; }
+.chartToolbar { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .35rem; }
+.chartUnit { font-size: .7rem; color: var(--muted); }
+.rangeSwitch { display: inline-flex; border: 1px solid var(--line); border-radius: .35rem; overflow: hidden; background: #fff; }
+.rangeSwitch button { border: 0; background: none; color: var(--muted); font: inherit; font-size: .75rem; padding: .25rem .6rem; cursor: pointer; }
+.rangeSwitch button + button { border-left: 1px solid var(--line); }
+.rangeSwitch button[aria-pressed='true'], .rangeActive { background: #e9f4ee; color: var(--accent); font-weight: 600; }
+.momLow { color: #5b7168; }
+.momFlat { color: var(--muted); }
+.lowSampleTag { margin-left: .35rem; padding: 0 .3rem; border: 1px solid #d4e1db; border-radius: .25rem; font-size: .66rem; color: var(--muted); background: #f1f6f3; }
+.noPrice { font-size: .85rem; font-weight: 500; color: var(--muted); }
+.notes { margin: .65rem 0 1.5rem; }
+.notes summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
+.notes .note { margin: .4rem 0 0; }
+.quickFilters { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 0 .7rem; }
+.quickFilters button { border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font: inherit; font-size: .75rem; padding: .2rem .65rem; cursor: pointer; }
+.quickFilters button[aria-pressed='true'], .quickActive { background: #e9f4ee; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.backToTop { margin: 1rem auto 0; display: block; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--accent); font: inherit; font-size: .78rem; padding: .35rem .9rem; cursor: pointer; }
+/* 表格吸顶表头: 滚动时列名保持可见。 */
+.tableWrap { overflow: auto; max-height: 80vh; }
+.tableWrap thead th { position: sticky; top: 0; z-index: 1; background: #f1f6f3; }
 .chartYAxis { grid-area: y; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; padding: .15rem 0; }
-.chartYAxis span::after { content: ' 元/㎡'; font-size: .62rem; opacity: .8; }
 .chartPlot { grid-area: plot; position: relative; }
 .chartPlot svg { display: block; width: 100%; height: auto; }
 .chartXAxis { grid-area: x; position: relative; height: 1.1rem; margin-top: .25rem; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }

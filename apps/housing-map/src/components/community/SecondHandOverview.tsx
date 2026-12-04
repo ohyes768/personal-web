@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type TouchEvent } from 'react';
 import { compareNumericMissingLast } from '../../lib/rental-dashboard';
 import styles from './SecondHandOverview.module.css';
 
@@ -30,7 +30,6 @@ const columns: { key: SortKey; name: string }[] = [
   { key: 'deal_count', name: '近 30 日签约套数' }, { key: 'rent_to_sale_ratio', name: '月租售比' },
 ];
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
-const percent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 // 带 ▲▼/颜色表达方向的场景用无符号格式, 避免「▼ +12.2%」这种自相矛盾。
 const magnitude = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const shanghaiDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -120,12 +119,30 @@ export function axisTicks(length: number, maxTicks: number): number[] {
   return Array.from({ length: maxTicks }, (_, i) => Math.round(i * step));
 }
 
+// 时间范围切换: 默认近 12 个月, 早期月份样本极少(2~3 个小区)会把 y 轴撑爆。
+const RANGES = [
+  { key: '12m', label: '近 1 年', months: 12 },
+  { key: '36m', label: '近 3 年', months: 36 },
+  { key: 'all', label: '全部', months: 0 },
+] as const;
+type RangeKey = typeof RANGES[number]['key'];
+
+// 取最近 N 个月(按月份字符串排序后截尾); months=0 表示全部。
+export function sliceRecentMonths<T extends { month: string }>(points: T[], months: number): T[] {
+  if (months <= 0 || points.length <= months) return points;
+  const sorted = [...points].sort((a, b) => a.month.localeCompare(b.month));
+  return sorted.slice(sorted.length - months);
+}
+
 function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const width = 720;
   const height = 200;
   const [hovered, setHovered] = useState<string | null>(null);       // 图例悬停高亮的街道
   const [hoverIndex, setHoverIndex] = useState<number | null>(null); // 十字线所在月份下标
-  const active = trends.filter(t => t.points.length >= 2);
+  const [range, setRange] = useState<RangeKey>('12m');
+  const monthsWindow = RANGES.find(r => r.key === range)?.months ?? 12;
+  const windowed = trends.map(t => ({ ...t, points: sliceRecentMonths(t.points, monthsWindow) }));
+  const active = windowed.filter(t => t.points.length >= 2);
   if (!active.length) return <p className={styles.empty}>暂无区域月度均价数据</p>;
   // 所有线共用一个价格标尺, 保证线与线之间的高低可比较。
   const allPrices = active.flatMap(t => t.points.map(point => point.avg_price));
@@ -138,7 +155,7 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const toX = (month: string) => (monthIndex.get(month)! / (months.length - 1)) * width;
   const toY = (price: number) => height - ((price - min) / span) * height;
-  // Y 轴 4 档刻度(最低 ~ 最高), 与横向网格线一一对应。
+  // Y 轴 4 档刻度(最低 ~ 最高), 与横向网格线一一对应; 单位只在轴标题出现一次。
   const yTicks = [0, 1 / 3, 2 / 3, 1].map(fraction => min + span * fraction);
   const xTicks = axisTicks(months.length, 6);
   const hoverMonth = hoverIndex === null ? null : months[hoverIndex];
@@ -147,13 +164,28 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const hoverSide = hoverIndex === null ? 'center'
     : hoverIndex <= (months.length - 1) * 0.2 ? 'left'
       : hoverIndex >= (months.length - 1) * 0.8 ? 'right' : 'center';
-  const onMove = (event: MouseEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setHoverIndex(nearestIndex(rect.width ? (event.clientX - rect.left) / rect.width : 0, months.length));
+  // 鼠标与触摸共用同一套定位: 取触点/指针在图上的水平比例。
+  const locate = (clientX: number, target: SVGSVGElement) => {
+    const rect = target.getBoundingClientRect();
+    setHoverIndex(nearestIndex(rect.width ? (clientX - rect.left) / rect.width : 0, months.length));
+  };
+  const onMove = (event: MouseEvent<SVGSVGElement>) => locate(event.clientX, event.currentTarget);
+  const onTouch = (event: TouchEvent<SVGSVGElement>) => {
+    const touch = event.touches[0];
+    if (touch) locate(touch.clientX, event.currentTarget);
   };
   const clearHover = () => { setHoverIndex(null); setHovered(null); };
   const legendFor = hovered ? active.filter(t => t.name === hovered) : active;
   return <div className={styles.regionChart}>
+    <div className={styles.chartToolbar}>
+      <span className={styles.chartUnit}>元/㎡</span>
+      <span className={styles.rangeSwitch} role="group" aria-label="时间范围">
+        {RANGES.map(option => <button key={option.key} type="button"
+          aria-pressed={range === option.key}
+          className={range === option.key ? styles.rangeActive : undefined}
+          onClick={() => { setRange(option.key); setHoverIndex(null); }}>{option.label}</button>)}
+      </span>
+    </div>
     <div className={styles.chartFrame}>
       <div className={styles.chartYAxis} aria-hidden="true">
         {yTicks.slice().reverse().map(price => <span key={price}>{number.format(Math.round(price / 100) * 100)}</span>)}
@@ -161,7 +193,8 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
       <div className={styles.chartPlot}>
         <svg width="100%" viewBox={`0 0 ${width} ${height}`} role="img"
           aria-label={`区域月度均价走势，共 ${months.length} 个月，${active.length} 个街道`}
-          onMouseMove={onMove} onMouseLeave={clearHover}>
+          onMouseMove={onMove} onMouseLeave={clearHover}
+          onTouchStart={onTouch} onTouchMove={onTouch}>
           {yTicks.map(price => <line key={price} x1="0" x2={width}
             y1={toY(price)} y2={toY(price)} className={styles.chartGrid} />)}
           {hoverX !== null && <line x1={hoverX} x2={hoverX} y1="0" y2={height} className={styles.chartCrosshair} />}
@@ -177,7 +210,7 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
               {/* 终点实心标记: 指明每条线最新数据点位置 */}
               <circle cx={toX(last.month)} cy={toY(last.avg_price)} r={hovered === t.name ? 4 : 3}
                 fill={color} opacity={dimmed ? 0.25 : 1} />
-              {/* 悬停选点: 当前十字线月份上的数据点放大并加白边 */}
+              {/* 选点: 当前十字线月份上的数据点放大并加白边 */}
               {point && <circle cx={toX(point.month)} cy={toY(point.avg_price)} r="5.5"
                 fill={color} stroke="#fff" strokeWidth="2" opacity={dimmed ? 0.4 : 1} />}
             </g>;
@@ -204,25 +237,58 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
         const last = t.points[t.points.length - 1];
         return <span key={t.name}
           className={`${styles.legendItem} ${hovered && hovered !== t.name ? styles.legendDimmed : ''}`}
+          title={`${last.month} · ${last.community_count} 个小区参与`}
           onMouseEnter={() => setHovered(t.name)} onMouseLeave={() => setHovered(null)}>
           <i style={{ background: STREET_COLORS[t.name] ?? '#17664e' }} />
-          {t.name} {number.format(last.avg_price)} 元/㎡ · {last.month} · {last.community_count} 个小区
+          {t.name} <strong>{number.format(last.avg_price)}</strong>
         </span>;
       })}
     </div>
-    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。鼠标移入图表可查看各街道当月数值，悬停图例可高亮单条街道。</p>
+    <p className={styles.note}>各月为当月有成交价小区的等权平均，参与小区数逐月不同，仅作趋势参考。鼠标或手指移入图表可查看各街道当月数值，悬停图例可高亮单条街道。</p>
   </div>;
 }
 
-export function filterOverviewRows(rows: Row[], query: string, street: string | null, key: SortKey, direction: Direction) {
+// 快捷筛选: 只看有价 / 只看待确认街道 / 价格区间。
+type QuickFilter = 'all' | 'priced' | 'pending' | 'under3w' | '3w5w' | 'over5w';
+
+export function matchesQuickFilter(row: Row, filter: QuickFilter): boolean {
+  switch (filter) {
+    case 'priced': return row.deal_avg_price !== null;
+    case 'pending': return row.street === null;
+    case 'under3w': return row.deal_avg_price !== null && row.deal_avg_price < 30000;
+    case '3w5w': return row.deal_avg_price !== null && row.deal_avg_price >= 30000 && row.deal_avg_price < 50000;
+    case 'over5w': return row.deal_avg_price !== null && row.deal_avg_price >= 50000;
+    default: return true;
+  }
+}
+
+const QUICK_FILTERS: { key: QuickFilter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'priced', label: '只看有价' },
+  { key: 'pending', label: '待确认街道' },
+  { key: 'under3w', label: '3 万以下' },
+  { key: '3w5w', label: '3-5 万' },
+  { key: 'over5w', label: '5 万以上' },
+];
+
+export function filterOverviewRows(rows: Row[], query: string, street: string | null, key: SortKey, direction: Direction, quick: QuickFilter = 'all') {
   const term = query.trim().toLocaleLowerCase('zh-CN');
-  return rows.filter(row => (!street || row.street === street) && row.community_name.toLocaleLowerCase('zh-CN').includes(term))
+  return rows.filter(row => (!street || row.street === street)
+    && row.community_name.toLocaleLowerCase('zh-CN').includes(term)
+    && matchesQuickFilter(row, quick))
     .sort((a, b) => compareNumericMissingLast(a[key], b[key], direction) || a.community_name.localeCompare(b.community_name, 'zh-CN'));
 }
 
 // 环比涨跌色: 涨绿(行情惯例红涨绿跌在 A 股语境反了, 这里跟个人偏好: 正数绿、负数红见仁见智,
 // 统一用 涨=红 #c0392b 跌=绿 #1e8e5a 对齐 A 股习惯)。
-function MomTag({ value, prefix = '环比' }: { value: number; prefix?: string }) {
+function MomTag({ value, prefix = '环比', lowSample = false }: { value: number; prefix?: string; lowSample?: boolean }) {
+  // 样本少(< 3 个小区)时涨跌不可信: 标灰并加提示, 不用涨跌色误导。
+  if (lowSample) {
+    return <span className={`${styles.mom} ${styles.momLow}`} title="参与统计的小区少于 3 个，涨跌主要来自样本变化，仅供参考">
+      {prefix} {value >= 0 ? '▲' : '▼'} {magnitude.format(Math.abs(value))}%<small className={styles.lowSampleTag}>样本少</small>
+    </span>;
+  }
+  if (value === 0) return <span className={`${styles.mom} ${styles.momFlat}`}>{prefix} 持平</span>;
   const cls = value >= 0 ? styles.momUp : styles.momDown;
   const arrow = value >= 0 ? '▲' : '▼';
   return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {magnitude.format(Math.abs(value))}%</span>;
@@ -232,7 +298,9 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
   const [street, setStreet] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; direction: Direction }>({ key: 'deal_avg_price', direction: 'desc' });
-  const rows = filterOverviewRows(data.rows, query, street, sort.key, sort.direction);
+  const [quick, setQuick] = useState<QuickFilter>('all');
+  const rows = filterOverviewRows(data.rows, query, street, sort.key, sort.direction, quick);
+  const hasFilter = street !== null || query.trim() !== '' || quick !== 'all';
   const selectSort = (key: SortKey) => setSort(previous => ({ key, direction: previous.key === key && previous.direction === 'desc' ? 'asc' : 'desc' }));
   const signings = data.latest_signings;
   return <main className={styles.overview}>
@@ -258,18 +326,24 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
               {'label': '上月', 'month': item.previous_month, 'data': item.previous, 'primary': false}].map(side => <span
               key={side.label} className={`${styles.monthCol} ${side.primary ? styles.monthColPrimary : ''}`}>
               <span className={styles.monthLabel}>{side.label}{side.month ? ` ${side.month}` : ''}</span>
-              <strong>{side.data.avg_price === null ? '—' : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
+              <strong>{side.data.avg_price === null
+                ? <span className={styles.noPrice}>{side.primary ? '暂无成交价' : '—'}</span>
+                : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
               <span>{side.data.community_count} 个小区</span>
               <span>{side.data.deal_count === null ? '套数 —' : `签约 ${side.data.deal_count} 套`}</span>
             </span>)}
           </span>
           {item.mom_percent != null && item.current.avg_price !== null && (
-            <MomTag value={item.mom_percent} />
+            <MomTag value={item.mom_percent} lowSample={item.current.community_count < 3} />
           )}
         </button>)}
       </div>
-      <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
     </section>
+    <details className={styles.notes}>
+      <summary>口径说明</summary>
+      <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
+      <p className={styles.note}>「近30日签约」为最近一次采集当日的网站截面值之和（非自然月成交），每小区取最新一次观测，非官方全量网签。</p>
+    </details>
     <section aria-label="区域月度均价走势" className={styles.monthly}>
       <h2>区域月度均价走势</h2>
       {(data.street_trends ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (
@@ -280,7 +354,12 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
       <div className={styles.toolbar}>
         <h2>小区 <span>{rows.length}</span></h2>
         <label><span className={styles.visuallyHidden}>搜索小区</span><input type="search" placeholder="搜索小区" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {street && <button type="button" onClick={() => setStreet(null)}>查看全部街道</button>}
+        {hasFilter && <button type="button" onClick={() => { setStreet(null); setQuery(''); setQuick('all'); }}>清除筛选</button>}
+      </div>
+      <div className={styles.quickFilters} role="group" aria-label="快捷筛选">
+        {QUICK_FILTERS.map(option => <button key={option.key} type="button" aria-pressed={quick === option.key}
+          className={quick === option.key ? styles.quickActive : undefined}
+          onClick={() => setQuick(option.key)}>{option.label}</button>)}
       </div>
       <div className={styles.tableWrap}>
         <table>
@@ -297,7 +376,7 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             <td>{row.price_trend && row.price_trend.length >= 2 ? <Sparkline trend={row.price_trend} /> : '—'}</td>
             <td className={styles.numCell}>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
             <td className={styles.numCell}>{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
-            <td className={styles.numCell}>{row.deal_count ?? '—'}{row.deal_count !== null && row.counts_captured_at && <small>采集于 {captureDate(row.counts_captured_at)}</small>}</td>
+            <td className={styles.numCell} title={row.counts_captured_at ? `采集于 ${captureDate(row.counts_captured_at)}` : undefined}>{row.deal_count ?? '—'}</td>
             <td className={`${styles.numCell} ${row.rent_stale ? styles.staleRatio : undefined}`}>
               {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}</>}
               {row.rent_sample_count !== null && <small>{row.rent_sample_count} 个整租样本{row.rent_captured_at && ` · ${captureDate(row.rent_captured_at)}`}</small>}</td>
@@ -308,6 +387,7 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
         {rows.length === 0 && <p className={styles.empty}>{data.rows.length ? '没有符合条件的小区' : '暂无收录小区'}</p>}
       </div>
     </section>
+    <button type="button" className={styles.backToTop} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>回到顶部 ↑</button>
   </main>;
 }
 

@@ -74,7 +74,7 @@ test('all three streets and both priced and unpriced communities render', () => 
 
 test('street card shows fixed-sample mom only when priced', () => {
   const html = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
-  assert.match(html, /环比 ▲ 2.5%/);
+  assert.match(html, /环比 ▲ 2\.5%/);
   const unpriced = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     streets: data.streets.map(s => s.name === '西兴' ? { ...s, current: { ...s.current, avg_price: null }, mom_percent: 2.5 } : s),
@@ -109,8 +109,9 @@ test('multi-street trend chart renders four lines with legend; sparkline per row
   } }));
   assert.match(withCharts, /区域月度均价走势/);
   assert.match(withCharts, /均价走势/);
-  // 图例: 有足够点的街道才出现, 带最新均价/月份/参与数。
-  assert.match(withCharts, /西兴 36,000 元\/㎡ · 2026-11 · 1 个小区/);
+  // 图例: 紧凑 chips(名称+最新价), 月份/小区数移到 title。
+  assert.match(withCharts, /西兴 <strong>36,000<\/strong>/);
+  assert.match(withCharts, /title="2026-11 · 1 个小区参与"/);
   // 长河只有 1 个点(不足画线)不进图例; 也不渲染 NaN 路径。
   assert.doesNotMatch(withCharts, /长河 60,000/);
   assert.doesNotMatch(withCharts, /NaN/);
@@ -179,8 +180,8 @@ test('latest signings section renders the newest snapshot only, or empty state',
     latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: null },
   } }));
   assert.match(fallbackMonth, /2026-12/);
-  // 无签约数据: 页头不出现签约徽章。
+  // 无签约数据: 页头不出现签约徽章; 卡片区 = fixture 的 3 张街道卡。
   const empty = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
   assert.doesNotMatch(empty, /signingsChip/);
-  assert.equal((empty.match(/aria-pressed/g) ?? []).length, 3);
+  assert.equal((empty.match(/class="card"/g) ?? []).length, 3);
 });
