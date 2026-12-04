@@ -261,7 +261,7 @@ function PageInner() {
       )}
 
       {/* 创业板50：纯估值 */}
-      {!channelEnabled && !star50Selected && <ValuationTab code={code} reloadKey={tick} />}
+      {!channelEnabled && <ValuationTab code={code} reloadKey={tick} />}
 
       {historyOpen && overview && (
         <HistoryModal
