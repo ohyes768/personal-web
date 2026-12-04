@@ -188,19 +188,15 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             <MomTag value={item.mom_percent} />
           )}
         </button>)}
-        {signings ? <div className={`${styles.card} ${styles.signingsCard}`}>
-          <span className={styles.cardTitle}>区域近30日签约</span>
-          <strong className={styles.signingsTotal}>{number.format(signings.total)} <small>套</small></strong>
-          <span className={styles.monthLabel}>{signings.captured_date ? `采集于 ${signings.captured_date}` : signings.month}</span>
-          {signings.mom_percent != null && <MomTag value={signings.mom_percent} />}
-        </div> : <div className={`${styles.card} ${styles.signingsCard}`}>
-          <span className={styles.cardTitle}>区域近30日签约</span>
-          <span className={styles.trendEmpty}>暂无签约采集数据</span>
-        </div>}
       </div>
       <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
     </section>
-    {signings && <p className={styles.note}>「区域近30日签约」为最近一次采集当日（{signings.captured_date ?? signings.month}）的网站截面值之和（非自然月成交），每小区取最新一次观测，非官方全量网签。</p>}
+    {signings && <p className={styles.signingsLine}>
+      <strong className={styles.signingsTotal}>{number.format(signings.total)}<small> 套</small></strong>
+      <span className={styles.monthLabel}>区域近30日签约 · 采集于 {signings.captured_date ?? signings.month}</span>
+      {signings.mom_percent != null && <MomTag value={signings.mom_percent} />}
+      <span className={styles.monthLabel}>（最近一次采集当日的网站截面值之和，非自然月成交，非官方全量网签）</span>
+    </p>}
     <section aria-label="区域月度均价走势" className={styles.monthly}>
       <h2>区域月度均价走势</h2>
       {(data.street_trends ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (

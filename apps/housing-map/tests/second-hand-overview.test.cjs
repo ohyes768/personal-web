@@ -131,9 +131,10 @@ test('latest signings section renders the newest snapshot only, or empty state',
   assert.match(withSignings, /区域近30日签约/);
   assert.match(withSignings, /164/);
   assert.match(withSignings, /采集于 2026-12-03/);
-  // 签约区块只渲染最新截面; 2026-09 仍会出现在街道卡片的「上月」列, 这里只检查签约卡片内部。
-  const signingsCard = withSignings.slice(withSignings.indexOf('区域近30日签约'), withSignings.indexOf('区域月度均价走势'));
-  assert.doesNotMatch(signingsCard, /2026-09/);
+  // 签约行内联在卡片区下方, 不再是占高度的卡片; 只渲染最新截面, 不列历史月份。
+  const signingsLine = withSignings.slice(withSignings.indexOf('signingsLine'), withSignings.indexOf('区域月度均价走势'));
+  assert.match(signingsLine, /164/);
+  assert.doesNotMatch(signingsLine, /2026-09/);
   const withMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     latest_signings: { month: '2026-12', total: 164, mom_percent: 133.33, captured_date: '2026-12-03' },
@@ -145,7 +146,8 @@ test('latest signings section renders the newest snapshot only, or empty state',
     latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: null },
   } }));
   assert.match(fallbackMonth, /2026-12/);
-  // 空对象或 null: 整块显示空态文案。
+  // 无签约数据: 整行不渲染(顶部卡片区只有 4 张街道卡)。
   const empty = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
-  assert.match(empty, /暂无签约采集数据/);
+  assert.doesNotMatch(empty, /signingsLine/);
+  assert.equal((empty.match(/aria-pressed/g) ?? []).length, 3);
 });

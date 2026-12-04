@@ -17,10 +17,9 @@
 .monthCol:not(.monthColPrimary) strong { color: #5b7168; }
 .monthCol:not(.monthColPrimary) { opacity: .82; }
 .card:hover, .card[aria-pressed='true'] { background: #e9f4ee; border-color: var(--accent); }
-/* 区域签约卡: 并入顶部第 5 张, 无双月对照。 */
-.signingsCard { cursor: default; }
-.signingsCard:hover { background: #fff; border-color: var(--line); }
-.signingsTotal { font-variant-numeric: tabular-nums; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+/* 区域签约: 不占卡位, 一行内联在卡片区下方。 */
+.signingsLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: .25rem 0 1.5rem; }
+.signingsTotal { font-variant-numeric: tabular-nums; font-size: 1.3rem; font-weight: 700; }
 /* 环比涨跌色: 对齐 A 股习惯, 涨红跌绿。 */
 .mom { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; color: var(--ink); }
 .momUp { color: #c0392b; }
