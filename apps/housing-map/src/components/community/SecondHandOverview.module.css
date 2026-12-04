@@ -9,7 +9,8 @@
 .monthCol { display: grid; gap: .15rem; align-content: start; }
 .monthCol:first-child { border-right: 1px solid var(--line); padding-right: .6rem; }
 .monthLabel { font-size: .72rem; color: var(--muted); }
-.monthCol strong { font-variant-numeric: tabular-nums; font-size: clamp(.95rem, 2vw, 1.3rem); }
+.monthCol strong { font-variant-numeric: tabular-nums; font-size: clamp(.95rem, 2vw, 1.3rem); white-space: nowrap; }
+.monthCol strong small { font-size: .68em; }
 .monthCol span { font-size: .74rem; color: var(--muted); }
 /* 当月是主口径: 价格加大加粗; 上月是对照参考, 整体弱化。 */
 .monthColPrimary strong { font-size: clamp(1.05rem, 2.4vw, 1.45rem); font-weight: 700; }
