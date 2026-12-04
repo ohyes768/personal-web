@@ -865,3 +865,65 @@ h1 {
   padding: 16px 20px 20px;
   overflow-y: auto;
 }
+
+/* —— 通道卡头：标题 + 模型分段控件 —— */
+
+.channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.channel-head .channel-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #3d3427;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid #d8ccb4;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.segmented button {
+  font: inherit;
+  font-size: 0.84rem;
+  border: none;
+  background: transparent;
+  padding: 5px 14px;
+  color: #6b614f;
+  cursor: pointer;
+}
+
+.segmented button + button {
+  border-left: 1px solid #e5dcc9;
+}
+
+.segmented button[aria-current="true"] {
+  background: #eef5ec;
+  color: #1f5c35;
+  font-weight: 700;
+}
+
+/* —— 合并页分隔条 —— */
+
+.section-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #8a7f6a;
+  font-size: 0.78rem;
+  margin: 4px 0 0;
+}
+
+.section-divider::before,
+.section-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed #d8ccb4;
+}

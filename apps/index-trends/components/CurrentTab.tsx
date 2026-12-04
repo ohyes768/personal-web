@@ -101,17 +101,20 @@ export default function CurrentTab({
 
   return (
     <section>
-      <nav className="picker" aria-label="当前模型选择">
-        {MODEL_KINDS.map((kind) => (
-          <button
-            key={kind}
-            aria-current={selected === kind}
-            onClick={() => onSelect(kind)}
-          >
-            {KIND_LABELS[kind]}
-          </button>
-        ))}
-      </nav>
+      <div className="channel-head">
+          <span className="channel-title">① 当前通道</span>
+          <div className="segmented" role="tablist" aria-label="当前模型选择">
+            {MODEL_KINDS.map((kind) => (
+              <button
+                key={kind}
+                aria-current={selected === kind}
+                onClick={() => onSelect(kind)}
+              >
+                {KIND_LABELS[kind]}
+              </button>
+            ))}
+          </div>
+      </div>
 
       {state.loading && <div className="chart-skeleton">正在加载当前通道…</div>}
       {state.error && (

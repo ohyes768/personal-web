@@ -256,6 +256,7 @@ function PageInner() {
             onSelect={(model) => setQuery({ model })}
             onGoHistory={() => setQuery({ history: "1" })}
           />
+          <div className="section-divider">② 估值分位 · 独立口径（理杏仁 PB/PE，不叠通道）</div>
           <ValuationTab code={code} reloadKey={tick} hasChannel />
         </>
       )}
