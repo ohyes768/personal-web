@@ -73,7 +73,7 @@ class RefreshScheduler:
         if self._star50_fn is not None:
             self._scheduler.add_job(
                 self.run_star50,
-                CronTrigger.from_crontab("15 17 * * mon-fri", timezone=SHANGHAI_TZ),
+                CronTrigger.from_crontab("35 16 * * mon-fri", timezone=SHANGHAI_TZ),
                 id=JOB_STAR50,
                 misfire_grace_time=600,
                 coalesce=True,
