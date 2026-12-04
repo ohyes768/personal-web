@@ -1875,9 +1875,11 @@ body {
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
 }
 
-/* 详情弹框打开时把切换条推到弹框右侧, 不压在弹框上 */
+/* 详情弹框打开时把切换条推到弹框右侧, 不压在弹框上。
+   弹框宽 min(860px, calc(100vw - 32px)), 偏移必须跟弹框实际宽度走,
+   写死 560px 时弹框加宽到 860px 会压住右上角关闭按钮。 */
 .market-mode-dock.with-detail {
-  left: calc(560px + 24px);
+  left: calc(min(860px, 100vw - 32px) + 24px);
   transform: none;
 }
 

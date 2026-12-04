@@ -3,6 +3,7 @@
 // 地图上的房源类型切换: 二手房 / 新房 / 全部。
 // 计数按当前可见集合(名称、区域、物业类型等筛选之后)统计, 与地图上实际画出来的对象一致。
 
+import { useState } from 'react';
 import { MARKET_MODE_OPTIONS, type MarketMode } from '@/lib/market-map';
 
 export interface MarketModeCounts {
@@ -19,6 +20,7 @@ interface MarketModeFilterProps {
 }
 
 export default function MarketModeFilter({ mode, counts, onChange }: MarketModeFilterProps) {
+  const [countsOpen, setCountsOpen] = useState(false);
   return (
     <div>
       <div style={{ display: 'flex', gap: '6px' }} role="group" aria-label="房源类型">
@@ -34,11 +36,21 @@ export default function MarketModeFilter({ mode, counts, onChange }: MarketModeF
           </button>
         ))}
       </div>
-      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px', lineHeight: 1.6 }}>
-        当前可见 {counts.visible} 个 · 二手房 {counts.second_hand} · 新房 {counts.new_house}
-        {counts.unknown > 0 && <> · 房源类型待核实 {counts.unknown}</>}
+      {/* 计数行默认收起, 点小箭头展开; 摘要只留总数不占行高 */}
+      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span>当前可见 {counts.visible} 个</span>
+        <button type="button" onClick={() => setCountsOpen(v => !v)}
+          aria-expanded={countsOpen}
+          style={{ border: '0', background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '10px', padding: '0 2px' }}
+          aria-label={countsOpen ? '收起分类计数' : '展开分类计数'}>
+          {countsOpen ? '▾' : '▸'}
+        </button>
+        {countsOpen && <span>
+          二手房 {counts.second_hand} · 新房 {counts.new_house}
+          {counts.unknown > 0 && <> · 待核实 {counts.unknown}</>}
+        </span>}
       </div>
-      {mode !== 'all' && counts.unknown > 0 && (
+      {countsOpen && mode !== 'all' && counts.unknown > 0 && (
         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
           房源类型待核实的小区只在「全部」里出现
         </div>
