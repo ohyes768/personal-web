@@ -443,67 +443,20 @@ h1 {
   color: #263329;
 }
 
-/* —— 定投策略：三层逻辑改版 —— */
-
-.star50-verdict {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  background: #eef5ec;
-  border: 1px solid #cfe3cd;
-  border-radius: 10px;
-  padding: 14px 18px;
-}
-
-.star50-verdict.is-waiting {
-  background: #f4efe6;
-  border-color: #eadcc9;
-}
-
-.star50-verdict-label {
-  font-size: 0.95rem;
-  color: #5b4a3a;
-}
-
-.star50-verdict strong {
-  font-variant-numeric: tabular-nums;
-  font-size: 2.2rem;
-  font-weight: 800;
-  color: #1f5c35;
-  line-height: 1;
-}
-
-.star50-verdict-sub {
-  font-size: 0.84rem;
-  color: #6b614f;
-}
+/* —— 定投策略：三层对比逻辑 —— */
 
 .star50-layers {
   display: grid;
-  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: none;
 }
 
 .star50-layer {
   border-top: 1px solid #eadcc9;
   padding: 12px 0;
   display: grid;
-  gap: 6px;
-}
-
-.star50-layer.is-degraded {
-  opacity: 0.72;
-}
-
-.star50-layer.is-fired {
-  background: #fdf0ee;
-  border-radius: 8px;
-  padding-left: 10px;
-  padding-right: 10px;
+  gap: 4px;
 }
 
 .star50-layer-head {
@@ -525,45 +478,58 @@ h1 {
   color: #3d3427;
 }
 
-.star50-layer-sentence {
-  font-size: 0.88rem;
-  color: #6b614f;
-}
-
-.star50-layer-sentence b {
-  font-variant-numeric: tabular-nums;
-  color: #3d3427;
-}
-
-.star50-layer-numbers {
+.star50-compare {
+  margin: 4px 0 2px;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #263329;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 6px 10px;
 }
 
-.star50-layer-numbers strong {
-  margin: 0;
+.star50-compare b {
   font-variant-numeric: tabular-nums;
-  font-size: 1.3rem;
+  color: #1f5c35;
+}
+
+.star50-dev {
+  font-size: 0.95rem;
   font-weight: 700;
-  color: #263329;
+  border-radius: 99px;
+  padding: 2px 12px;
 }
 
-.star50-layer-numbers strong small {
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: #6b614f;
-}
-
-.star50-layer-numbers small {
-  font-size: 0.84rem;
-  color: #6b614f;
-}
-
-.tone-cheap .star50-zone-badge.zone-cheap {
+.star50-dev.dev-cheap {
   background: #e5f0e4;
   color: #2e6b3f;
+}
+
+.star50-dev.dev-rich {
+  background: #fdeaea;
+  color: #a5453c;
+}
+
+.star50-dev.dev-flat {
+  background: #f4efe6;
+  color: #8a6a1f;
+}
+
+.star50-layer-note {
+  font-size: 0.82rem;
+  color: #8a7f6a;
+}
+
+.star50-layer.is-degraded {
+  opacity: 0.72;
+}
+
+.star50-layer.is-fired {
+  background: #fdf0ee;
+  border-radius: 8px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 .star50-zone-badge {

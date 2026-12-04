@@ -107,55 +107,43 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
         <p>{data.as_of ? `信号日期 ${data.as_of}` : "等待已收盘行情"}</p>
       </header>
 
-      {/* 最终结论 */}
-      <div className={`star50-verdict${data.total_pct === null ? " is-waiting" : ""}`}>
-        <span className="star50-verdict-label">当期扣款比例</span>
-        <strong>{format(data.total_pct, "%")}</strong>
-        <span className="star50-verdict-sub">
-          {data.total_pct === null
-            ? `等待完整日线${data.price_as_of ? ` · 行情 ${data.price_as_of}` : ""}`
-            : `基准金额 × ${format(data.total_pct / 100)}`}
-        </span>
-      </div>
-
+      {/* 三层逻辑为主角 */}
       <ol className="star50-layers">
         {/* 第一层：MA120 主档 */}
         <li className={`star50-layer tone-${zone.tone}`}>
           <div className="star50-layer-head">
             <span className="star50-layer-step">①</span>
-            <span className="star50-layer-title">半年线定主档 · 现在便宜吗？</span>
+            <span className="star50-layer-title">半年线 · 现在便宜吗？</span>
             <span className={`star50-zone-badge zone-${zone.tone}`}>{zone.label}</span>
           </div>
-          <p className="star50-layer-sentence">
+          <p className="star50-compare">
             现价 <b>{format(data.close)}</b> vs 半年均价 <b>{format(data.ma120)}</b>
-            ，{data.ma120_bias_pct === null
-              ? "暂无数据"
-              : data.ma120_bias_pct <= -5
-                ? `低了 ${format(Math.abs(data.ma120_bias_pct), "%")}，跌得多就买得多`
-                : data.ma120_bias_pct >= 5
-                  ? `高了 ${format(data.ma120_bias_pct, "%")}，涨高了就少买`
-                  : "基本持平，按基准买"}
+            {data.ma120_bias_pct !== null && (
+              <span className={`star50-dev ${data.ma120_bias_pct <= -5 ? "dev-cheap" : data.ma120_bias_pct >= 5 ? "dev-rich" : "dev-flat"}`}>
+                {data.ma120_bias_pct <= -5 ? `低 ${format(Math.abs(data.ma120_bias_pct), "%")}` : data.ma120_bias_pct >= 5 ? `高 ${format(data.ma120_bias_pct, "%")}` : "基本持平"}
+              </span>
+            )}
           </p>
-          <div className="star50-layer-numbers">
-            <strong>{format(data.base_pct, "%")}</strong>
-            <small>基础档位（偏离 {format(data.ma120_bias_pct, "%", true)}）</small>
-          </div>
+          <small className="star50-layer-note">
+            {data.ma120_bias_pct === null ? "等待行情" : data.ma120_bias_pct <= -5 ? "跌得多就买得多" : data.ma120_bias_pct >= 5 ? "涨高了就少买" : "按基准买"} · 基础档 {format(data.base_pct, "%")}（偏离 {format(data.ma120_bias_pct, "%", true)}）
+          </small>
         </li>
 
         {/* 第二层：MA20 微调 */}
         <li className="star50-layer">
           <div className="star50-layer-head">
             <span className="star50-layer-step">②</span>
-            <span className="star50-layer-title">月线做微调 · 最近有异动吗？</span>
+            <span className="star50-layer-title">月线 · 最近有异动吗？</span>
           </div>
-          <p className="star50-layer-sentence">
+          <p className="star50-compare">
             现价 <b>{format(data.close)}</b> vs 月均价 <b>{format(data.ma20)}</b>
-            ，{data.ma20_bias_pct === null ? "暂无数据" : `偏离 ${format(data.ma20_bias_pct, "%", true)}`}
+            {data.ma20_bias_pct !== null && (
+              <span className={`star50-dev ${data.ma20_bias_pct > 3 ? "dev-rich" : data.ma20_bias_pct < -3 ? "dev-cheap" : "dev-flat"}`}>
+                {data.ma20_bias_pct > 3 ? `高 ${format(data.ma20_bias_pct, "%")}` : data.ma20_bias_pct < -3 ? `低 ${format(Math.abs(data.ma20_bias_pct), "%")}` : "基本持平"}
+              </span>
+            )}
           </p>
-          <div className="star50-layer-numbers">
-            <strong>{format(data.adjustment_points, " 个百分点", true)}</strong>
-            <small>{adjustNote(data.adjustment_points)}</small>
-          </div>
+          <small className="star50-layer-note">{adjustNote(data.adjustment_points)} · 微调 {format(data.adjustment_points, " 个百分点", true)}</small>
         </li>
 
         {/* 第三层：隐波刹车 */}
@@ -166,27 +154,22 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
             {ivFired && <span className="star50-zone-badge zone-rich">已触发 · 砍到 ×0.7</span>}
             {ivDegraded && <span className="star50-zone-badge zone-flat">数据不可用 · 放行</span>}
           </div>
-          <p className="star50-layer-sentence">
-            {ivDegraded
-              ? "期权数据过期或不足，本层不参与计算"
-              : ivFired
-                ? "情绪进入近一年最热 20%，主动降杠杆"
-                : `情绪分位 ${format(data.iv_percentile, "%")}，未超过 80% 警戒线，不用刹车`}
+          <p className="star50-compare">
+            情绪温度 <b>{format(data.iv_pct, "%")}</b>
+            {data.iv_percentile !== null && (
+              <span className={`star50-dev ${data.iv_percentile > 80 ? "dev-rich" : "dev-flat"}`}>
+                {data.iv_percentile > 80 ? `超 ${format(Math.abs(data.iv_percentile - 80), "%")} 越过警戒线` : `处于近一年 ${format(data.iv_percentile, "%")} 分位，未到 80% 警戒线`}
+              </span>
+            )}
           </p>
-          <div className="star50-layer-numbers">
-            <strong>
-              {format(data.iv_percentile, "%")}
-              <small> 分位 · ×{data.boost.toFixed(1)}</small>
-            </strong>
-            <small>
-              隐波 {format(data.iv_pct, "%")}{data.iv_as_of && ` · ${data.iv_as_of}`} · 历史样本 {data.iv_samples}/{data.iv_expected_samples}
-            </small>
-          </div>
+          <small className="star50-layer-note">
+            {ivDegraded ? "期权数据过期或不足，本层不参与计算" : ivFired ? "情绪进入近一年最热 20%，主动降杠杆" : "不用刹车"} · ×{data.boost.toFixed(1)} · 隐波 {data.iv_as_of ?? "—"} · 样本 {data.iv_samples}/{data.iv_expected_samples}
+          </small>
         </li>
       </ol>
 
       <p className="star50-footnote">
-        三层相乘得出扣款比例：{format(data.base_pct, "%")} {data.adjustment_points ? ` ${data.adjustment_points > 0 ? "+" : ""}${data.adjustment_points}pp` : ""} × {data.boost.toFixed(1)} = {format(data.total_pct, "%")}
+        扣款比例 = {format(data.base_pct, "%")} {data.adjustment_points ? ` ${data.adjustment_points > 0 ? "+" : ""}${data.adjustment_points}pp` : ""} × {data.boost.toFixed(1)} = {format(data.total_pct, "%")}
         {ivDegraded && ` · ${ivStatus[data.iv_state]}`}
       </p>
     </section>
