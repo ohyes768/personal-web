@@ -46,7 +46,7 @@ test('street cards render dual-month comparison with prices, counts, signings an
   assert.match(dual, /2 个小区/);
   assert.match(dual, /签约 102 套/);
   assert.match(dual, /签约 88 套/);
-  assert.match(dual, /环比 ▲ \+20%/);
+  assert.match(dual, /环比 ▲ 20%/);
   assert.match(dual, /momUp/);
   // 套数缺失显示「套数 —」而不是 0。
   const noCounts = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
@@ -74,7 +74,7 @@ test('all three streets and both priced and unpriced communities render', () => 
 
 test('street card shows fixed-sample mom only when priced', () => {
   const html = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
-  assert.match(html, /环比 ▲ \+2\.5%/);
+  assert.match(html, /环比 ▲ 2.5%/);
   const unpriced = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     streets: data.streets.map(s => s.name === '西兴' ? { ...s, current: { ...s.current, avg_price: null }, mom_percent: 2.5 } : s),
@@ -116,7 +116,7 @@ test('multi-street trend chart renders four lines with legend; sparkline per row
   assert.doesNotMatch(withCharts, /NaN/);
   // sparkline 下方标注区间涨跌(涨红+箭头)与月数; 30000→36000 为 +20%。
   assert.match(withCharts, /sparkMeta/);
-  assert.match(withCharts, /▲ \+20%/);
+  assert.match(withCharts, /▲ 20%/);
   assert.match(withCharts, /2 个月/);
   // 单点 price_trend: sparkline 列显示 —; street_trends 全空显示空态。
   const noTrend = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
@@ -172,7 +172,7 @@ test('latest signings section renders the newest snapshot only, or empty state',
     latest_signings: { month: '2026-12', total: 164, mom_percent: 133.33, captured_date: '2026-12-03' },
   } }));
   // 徽章内环比带箭头(prefix 为空, 「环比」二字由语义位置体现)。
-  assert.match(withMom, /▲ \+133\.33%/);
+  assert.match(withMom, /▲ 133.33%/);
   // 缺采集日期时兜底展示观测月份。
   const fallbackMonth = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,

@@ -31,6 +31,8 @@ const columns: { key: SortKey; name: string }[] = [
 ];
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+// 带 ▲▼/颜色表达方向的场景用无符号格式, 避免「▼ +12.2%」这种自相矛盾。
+const magnitude = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const shanghaiDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 function captureDate(value: string) {
@@ -73,7 +75,7 @@ function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] })
   // 区间涨跌: 末值相对首值。首值即区间起点, 百分比按绝对值展示, 方向由颜色与箭头表达。
   const change = (last.avg_price / first.avg_price - 1) * 100;
   const changeText = Number.isFinite(change)
-    ? `${change >= 0 ? '▲' : '▼'} ${percent.format(Math.abs(change))}%` : '—';
+    ? `${change >= 0 ? '▲' : '▼'} ${magnitude.format(Math.abs(change))}%` : '—';
   return <span className={styles.sparklineCell}>
     <svg className={styles.sparkline} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
       role="img" aria-label={label}>
@@ -223,7 +225,7 @@ export function filterOverviewRows(rows: Row[], query: string, street: string | 
 function MomTag({ value, prefix = '环比' }: { value: number; prefix?: string }) {
   const cls = value >= 0 ? styles.momUp : styles.momDown;
   const arrow = value >= 0 ? '▲' : '▼';
-  return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {percent.format(Math.abs(value))}%</span>;
+  return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {magnitude.format(Math.abs(value))}%</span>;
 }
 
 export function SecondHandOverviewView({ data }: { data: Overview }) {
