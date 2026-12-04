@@ -378,7 +378,8 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             <td className={styles.numCell}>{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
             <td className={styles.numCell} title={row.counts_captured_at ? `采集于 ${captureDate(row.counts_captured_at)}` : undefined}>{row.deal_count ?? '—'}</td>
             <td className={`${styles.numCell} ${row.rent_stale ? styles.staleRatio : undefined}`}>
-              {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}</>}
+              {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}
+                <small className={styles.yieldLine} title="年租金回报率 = 12 ÷ 月租售比，按整租挂牌单价中位数估算，未扣物业费/空置/税费">年回报 {(12 / row.rent_to_sale_ratio * 100).toFixed(2)}%</small></>}
               {row.rent_sample_count !== null && <small>{row.rent_sample_count} 个整租样本{row.rent_captured_at && ` · ${captureDate(row.rent_captured_at)}`}</small>}</td>
             {allMissing && <td colSpan={5} className={styles.rowMissingHint} aria-hidden="true">该小区暂无近期成交与租金记录</td>}
           </tr>;

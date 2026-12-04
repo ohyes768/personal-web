@@ -91,6 +91,7 @@
 .legendItem { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; cursor: pointer; }
 .legendItem i { width: .85rem; height: 3px; border-radius: 2px; display: inline-block; }
 .staleRatio { color: #8a9a93; }
+.yieldLine { color: var(--ink); font-weight: 600; }
 .staleTag { display: inline-block; margin-left: .3rem; padding: 0 .3rem; border: 1px solid #c3b37a; border-radius: .25rem; font-size: .7rem; color: #8a6d1a; background: #faf3dc; }
 .note { margin: .65rem 0 1.5rem; }
 .list { border-block: 1px solid var(--line); }
