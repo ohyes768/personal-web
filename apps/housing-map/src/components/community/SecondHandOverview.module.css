@@ -1,5 +1,10 @@
 .overview { --ink: #17322b; --muted: #4e655e; --line: #d4e1db; --accent: #17664e; max-width: 82rem; width: 100%; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); color: var(--ink); }
 .header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-bottom: 1.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
+.headerMeta { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
+/* 签约徽章: 页面右上角, 数字突出、说明弱化。 */
+.signingsChip { display: inline-flex; align-items: baseline; gap: .5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: .45rem; background: #fff; }
+.signingsChip strong { font-size: 1.15rem; }
+.signingsChip .monthLabel { font-size: .74rem; }
 .header h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0; }
 .header span, .note { color: var(--muted); font-size: .875rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; }
@@ -17,8 +22,6 @@
 .monthCol:not(.monthColPrimary) strong { color: #5b7168; }
 .monthCol:not(.monthColPrimary) { opacity: .82; }
 .card:hover, .card[aria-pressed='true'] { background: #e9f4ee; border-color: var(--accent); }
-/* 区域签约: 不占卡位, 一行内联在卡片区下方。 */
-.signingsLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: .25rem 0 1.5rem; }
 .signingsTotal { font-variant-numeric: tabular-nums; font-size: 1.3rem; font-weight: 700; }
 /* 环比涨跌色: 对齐 A 股习惯, 涨红跌绿。 */
 .mom { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; color: var(--ink); }

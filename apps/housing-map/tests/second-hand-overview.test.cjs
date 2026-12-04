@@ -128,26 +128,25 @@ test('latest signings section renders the newest snapshot only, or empty state',
     ...data,
     latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: '2026-12-03' },
   } }));
-  assert.match(withSignings, /区域近30日签约/);
-  assert.match(withSignings, /164/);
-  assert.match(withSignings, /采集于 2026-12-03/);
-  // 签约行内联在卡片区下方, 不再是占高度的卡片; 只渲染最新截面, 不列历史月份。
-  const signingsLine = withSignings.slice(withSignings.indexOf('signingsLine'), withSignings.indexOf('区域月度均价走势'));
-  assert.match(signingsLine, /164/);
-  assert.doesNotMatch(signingsLine, /2026-09/);
+  // 签约现在是页头右上角的徽章(signingsChip); 只渲染最新截面, 不列历史月份。
+  const chip = withSignings.slice(withSignings.indexOf('signingsChip'), withSignings.indexOf('三街道成交概览'));
+  assert.match(chip, /164/);
+  assert.match(chip, /近30日签约 · 2026-12-03/);
+  assert.doesNotMatch(chip, /2026-09/);
   const withMom = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     latest_signings: { month: '2026-12', total: 164, mom_percent: 133.33, captured_date: '2026-12-03' },
   } }));
-  assert.match(withMom, /环比 ▲ \+133\.33%/);
+  // 徽章内环比带箭头(prefix 为空, 「环比」二字由语义位置体现)。
+  assert.match(withMom, /▲ \+133\.33%/);
   // 缺采集日期时兜底展示观测月份。
   const fallbackMonth = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
     ...data,
     latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: null },
   } }));
   assert.match(fallbackMonth, /2026-12/);
-  // 无签约数据: 整行不渲染(顶部卡片区只有 4 张街道卡)。
+  // 无签约数据: 页头不出现签约徽章。
   const empty = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data }));
-  assert.doesNotMatch(empty, /signingsLine/);
+  assert.doesNotMatch(empty, /signingsChip/);
   assert.equal((empty.match(/aria-pressed/g) ?? []).length, 3);
 });

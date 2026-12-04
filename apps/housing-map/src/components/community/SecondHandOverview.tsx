@@ -166,9 +166,16 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
   return <main className={styles.overview}>
     <header className={styles.header}>
       <h1>滨江二手房全览</h1>
-      <span>数据来源：透明售房网 · 区域统计月份：{data.month ?? '—'}</span>
+      <span className={styles.headerMeta}>
+        数据来源：透明售房网 · 区域统计月份：{data.month ?? '—'}
+        {signings && <span className={styles.signingsChip}>
+          <strong className={styles.signingsTotal}>{number.format(signings.total)}<small> 套</small></strong>
+          <span className={styles.monthLabel}>近30日签约 · {signings.captured_date ?? signings.month}</span>
+          {signings.mom_percent != null && <MomTag value={signings.mom_percent} prefix="" />}
+        </span>}
+      </span>
     </header>
-    {/* 顶部卡片区: 4 街道 + 区域签约共 5 张, auto-fit 自适应换行 */}
+    {/* 顶部卡片区: 4 街道卡, auto-fit 自适应换行 */}
     <section aria-label="三街道成交概览">
       <div className={styles.cards}>
         {data.streets.map(item => <button type="button" key={item.name} aria-pressed={street === item.name}
@@ -191,12 +198,6 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
       </div>
       <p className={styles.note}>均价为当月有成交价小区的等权平均，非街道全量网签均价；签约套数为该街道小区当月观测之和。环比只对比两个月都有成交价的小区。</p>
     </section>
-    {signings && <p className={styles.signingsLine}>
-      <strong className={styles.signingsTotal}>{number.format(signings.total)}<small> 套</small></strong>
-      <span className={styles.monthLabel}>区域近30日签约 · 采集于 {signings.captured_date ?? signings.month}</span>
-      {signings.mom_percent != null && <MomTag value={signings.mom_percent} />}
-      <span className={styles.monthLabel}>（最近一次采集当日的网站截面值之和，非自然月成交，非官方全量网签）</span>
-    </p>}
     <section aria-label="区域月度均价走势" className={styles.monthly}>
       <h2>区域月度均价走势</h2>
       {(data.street_trends ?? []).length === 0 ? <p className={styles.empty}>暂无区域月度均价数据</p> : (
