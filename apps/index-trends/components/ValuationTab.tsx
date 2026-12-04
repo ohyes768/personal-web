@@ -175,11 +175,13 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
       {prices && (
         <div className="chart-card valuation-combined">
           <div className="close-line">
-            <span className="valuation-metric">
-              <small className="metric-label">最近收盘</small>
-              <b>{prices.close?.toFixed(2) ?? "—"}</b>
-              <small>{prices.price_as_of ?? "—"}</small>
-            </span>
+            {!hasChannel && (
+              <span className="valuation-metric">
+                <small className="metric-label">最近收盘</small>
+                <b>{prices.close?.toFixed(2) ?? "—"}</b>
+                <small>{prices.price_as_of?.slice(5) ?? "—"}</small>
+              </span>
+            )}
             <MetricReadout label="PB" y10={pbSnapshot} y5={pbSnapshot5y} />
             <MetricReadout label="PE" y10={peSnapshot} y5={peSnapshot5y} />
             <RoeReadout pbSnapshot={pbSnapshot} peSnapshot={peSnapshot} />

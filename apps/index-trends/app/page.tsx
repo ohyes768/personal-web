@@ -189,16 +189,6 @@ function PageInner() {
             </h1>
           </div>
           <div className="site-top-actions">
-            {channelEnabled && (
-              <button
-                type="button"
-                className="refresh"
-                disabled={!overview}
-                onClick={() => setQuery({ history: "1" })}
-              >
-                历史回溯
-              </button>
-            )}
             <button type="button" className="refresh" disabled={refreshing} onClick={onRefresh}>
               {refreshing ? "正在获取…" : "获取最新"}
             </button>

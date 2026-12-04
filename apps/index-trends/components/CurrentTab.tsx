@@ -68,6 +68,7 @@ export default function CurrentTab({
   });
 
   const [retryTick, setRetryTick] = useState(0); // 重试用：URL 不变时也强制重跑加载
+  const [chartOpen, setChartOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,10 +100,21 @@ export default function CurrentTab({
   const dataState = state.status?.data_status?.state ?? "ok";
   const stale = dataState === "stale";
 
+  useEffect(() => {
+    if (!chartOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setChartOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chartOpen]);
+
   return (
     <section>
       <div className="channel-head">
           <span className="channel-title">① 当前通道</span>
+          <div className="channel-head-actions">
+          <button type="button" className="mini-btn" onClick={onGoHistory}>历史回溯</button>
           <div className="segmented" role="tablist" aria-label="当前模型选择">
             {MODEL_KINDS.map((kind) => (
               <button
@@ -113,6 +125,7 @@ export default function CurrentTab({
                 {KIND_LABELS[kind]}
               </button>
             ))}
+          </div>
           </div>
       </div>
 
@@ -159,7 +172,8 @@ export default function CurrentTab({
             </div>
           )}
 
-          <div className="status-card">
+          <div className="status-card channel-card" onClick={() => setChartOpen(true)} role="button" tabIndex={0}
+               onKeyDown={(e) => { if (e.key === "Enter") setChartOpen(true); }}>
             <div className="close-line">
               <small className="metric-label">最近收盘</small>
               <b>{state.status.close?.toFixed(2)}</b>
@@ -196,18 +210,30 @@ export default function CurrentTab({
                 </div>
               </details>
             </div>
+            <div className="channel-card-hint">点击卡片查看通道图（含约 1 年趋势延伸）→</div>
           </div>
 
-          {state.chart && (
-            <div className="chart-card">
-              <TrendChart data={state.chart} chartId={`current-${selected}`} />
-              <OccupancyPanel data={state.chart} />
-              <div className="range-note">
-                <span>
-                  拟合区间 {state.chart.model.fit_start} – {state.chart.model.fit_end}
-                </span>
-                <span>拟合截止 {state.chart.fit_boundary_week}</span>
-                {state.chart.extend_note && <span>{state.chart.extend_note}</span>}
+          {chartOpen && state.chart && (
+            <div className="modal-backdrop" onClick={() => setChartOpen(false)} role="presentation">
+              <div className="modal-panel" role="dialog" aria-modal="true" aria-label="当前通道图"
+                   onClick={(e) => e.stopPropagation()}>
+                <header className="modal-head">
+                  <h2>当前通道 · {KIND_LABELS[selected]}</h2>
+                  <button type="button" className="modal-close" onClick={() => setChartOpen(false)} aria-label="关闭">✕</button>
+                </header>
+                <div className="modal-body">
+                  <div className="chart-card">
+                    <TrendChart data={state.chart} chartId={`current-${selected}`} />
+                    <OccupancyPanel data={state.chart} />
+                    <div className="range-note">
+                      <span>
+                        拟合区间 {state.chart.model.fit_start} – {state.chart.model.fit_end}
+                      </span>
+                      <span>拟合截止 {state.chart.fit_boundary_week}</span>
+                      {state.chart.extend_note && <span>{state.chart.extend_note}</span>}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           )}
