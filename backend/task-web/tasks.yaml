@@ -828,19 +828,29 @@ tasks:
     timeout: 1800
 
   # ---- daily-review（每日工作回顾，2026-11-27 上线）----
-  # 后端容器只读挂载 ~/.dsh，本机采集由 /ingest/sync-nas 完成（无需宿主脚本）；
-  # 2026-11-27 周报取消（用户要求），仅保留日报；后端 /reports/generate weekly 端点保留未启用。
+  # 2026-12-04 采集链路迁移：原后端容器自采（daily-review-sync curl /ingest/sync-nas）
+  # 改为 stock-info 业务镜像跑 daily_review_collect.py（脚本在 stock-info-dingding 仓库，
+  # --days 3 滚动窗口幂等可重跑；token 走业务仓 .env 的 DAILY_REVIEW_INGEST_TOKEN）。
+  # 后端 /ingest/sync-nas 端点保留未启用；周报已取消（用户要求），仅保留日报。
   # 报告默认回顾昨天/上周（_period_range），09:00 生成时上一周期已结束。
-  # 导入默认禁用（enabled=0），验证后页面手动启用。
-  - id: daily-review-sync
-    name: daily-review 记录同步
-    description: 触发 daily-review 后端解析 NAS 本机 ~/.dsh 会话/task board 并入库（幂等可重跑）
+  - id: daily-review-collect
+    name: daily-review 记录采集
+    description: stock-info 镜像采集 NAS ~/.dsh 会话/task board/git commit（--days 3 滚动幂等）上送 ingest API
     targets: [web]
     engine: docker
-    image: curlimages/curl:latest
-    command: '-s -X POST http://daily-review-backend:8103/api/review/ingest/sync-nas'
+    image: stock-info:latest
+    command: python daily_review_collect.py --days 3
+    cwd: /app
+    env_file: /workspace/stock-info-dingding/.env
+    volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
+      # 脚本默认 --repos 含本仓绝对路径（/home/ohyes768/stock-info-dingding），再 ro 挂一份
+      - "/home/ohyes768/stock-info-dingding:/home/ohyes768/stock-info-dingding:ro"
+      # 宿主 git 仓库：脚本只读 git log 采 commit
+      - "/home/ohyes768/personal-web:/home/ohyes768/personal-web:ro"
+      # DSH 会话数据：脚本只读解析
+      - "/home/ohyes768/.dsh:/home/ohyes768/.dsh:ro"
     network: nginx_nginx-bridge
-    # 2026-12-01：每小时 → 每 4 小时一班（文件级游标幂等，错过不丢数据，下班补齐）
     cron: "15 0,4,8,12,16,20 * * *"
     timeout: 600
 
