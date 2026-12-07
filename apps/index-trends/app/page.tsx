@@ -36,8 +36,13 @@ function resolveModel(raw: string | null): CurrentModel {
 
 function DataStatusBar({ status }: { status: DataStatus | null }) {
   if (!status) return null;
+  // ok 态只留两件事：数据截至 + 来源；其余元信息收进悬浮提示
+  const extra: string[] = [];
+  if (status.expected_close_date) extra.push(`应完成收盘 ${status.expected_close_date}`);
+  if (status.daily_last_date) extra.push(`日线 ${status.daily_last_date}`);
+  if (status.captured_at) extra.push(`抓取 ${new Date(status.captured_at).toLocaleString("zh-CN")}`);
   return (
-    <div className="data-status">
+    <div className="data-status" title={extra.join(" · ") || undefined}>
       {status.state === "empty" && (
         <span className="stale">暂无数据：等待首次刷新</span>
       )}
@@ -53,12 +58,7 @@ function DataStatusBar({ status }: { status: DataStatus | null }) {
       {status.data_cutoff_week && status.state === "ok" && (
         <span>数据截至 {status.data_cutoff_week}</span>
       )}
-      {status.provider && <span>来源 {status.provider}</span>}
-      {status.expected_close_date && <span>应完成收盘 {status.expected_close_date}</span>}
-      {status.daily_last_date && <span>日线 {status.daily_last_date}</span>}
-      {status.captured_at && (
-        <span>抓取 {new Date(status.captured_at).toLocaleString("zh-CN")}</span>
-      )}
+      {status.provider && status.state === "ok" && <span>来源 {status.provider}</span>}
     </div>
   );
 }
@@ -108,6 +108,26 @@ function PageInner() {
     const mapped = LEGACY_MODEL_MAP[rawModel];
     if (mapped) setQuery({ model: mapped });
   }, [rawModel, setQuery]);
+
+  // 键盘快捷：1/2/3 切页面 Tab（仅通道指数），←/→ 切指数；输入控件聚焦时不抢键
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const i = INDEX_OPTIONS.findIndex((o) => o.code === code);
+        const next = i < 0 ? 0 : (i + (e.key === "ArrowRight" ? 1 : -1) + INDEX_OPTIONS.length) % INDEX_OPTIONS.length;
+        e.preventDefault();
+        setQuery({ index: INDEX_OPTIONS[next].code });
+      } else if (channelEnabled && (e.key === "1" || e.key === "2" || e.key === "3")) {
+        const tabs: Tab[] = ["history", "current", "valuation"];
+        setQuery({ tab: tabs[Number(e.key) - 1] });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [code, channelEnabled, setQuery]);
 
   useEffect(() => {
     if (!channelEnabled) {
@@ -178,7 +198,7 @@ function PageInner() {
       {refreshNote && <div className="message">{refreshNote}</div>}
       {refreshError && <div className="message error">获取失败：{refreshError}</div>}
 
-      <nav className="tabs" aria-label="指数切换">
+      <nav className="picker" aria-label="指数切换">
         {INDEX_OPTIONS.map((option) => (
           <button
             key={option.code}
@@ -189,6 +209,10 @@ function PageInner() {
           </button>
         ))}
       </nav>
+
+      {rawIndex && rawIndex !== code && (
+        <div className="message">未收录指数 {rawIndex}，当前显示 {indexName(code)}。</div>
+      )}
 
       {channelEnabled && (
         <nav className="tabs" aria-label="页面切换">
@@ -231,7 +255,7 @@ function PageInner() {
             onSelect={(stableId) => setQuery({ tab: "history", window: stableId })}
           />
         ) : (
-          !overviewError && <div className="message">加载中…</div>
+          !overviewError && <div className="chart-skeleton">正在加载历史窗口…</div>
         ))}
 
       {channelEnabled && tab === "current" && (
@@ -247,13 +271,27 @@ function PageInner() {
       {channelEnabled && tab === "valuation" && (
         <ValuationTab code={code} reloadKey={tick} hasChannel />
       )}
+
+      {channelEnabled && (
+        <p className="keys-hint">键盘：← → 切换指数 · 1 / 2 / 3 切换页签</p>
+      )}
     </main>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<main>加载中…</main>}>
+    <Suspense
+      fallback={
+        <main>
+          <header className="site">
+            <div className="eyebrow">宽基趋势观察 · INDEX TRENDS</div>
+            <h1>加载中…</h1>
+          </header>
+          <div className="chart-skeleton">正在加载…</div>
+        </main>
+      }
+    >
       <PageInner />
     </Suspense>
   );

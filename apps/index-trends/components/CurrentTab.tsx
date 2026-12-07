@@ -101,7 +101,7 @@ export default function CurrentTab({
 
   return (
     <section>
-      <div className="picker" role="tablist" aria-label="当前模型选择">
+      <nav className="picker" aria-label="当前模型选择">
         {MODEL_KINDS.map((kind) => (
           <button
             key={kind}
@@ -111,9 +111,9 @@ export default function CurrentTab({
             {KIND_LABELS[kind]}
           </button>
         ))}
-      </div>
+      </nav>
 
-      {state.loading && <div className="message">加载中…</div>}
+      {state.loading && <div className="chart-skeleton">正在加载当前通道…</div>}
       {state.error && (
         <div className="message error">
           加载失败：{state.error}
@@ -158,7 +158,7 @@ export default function CurrentTab({
 
           <div className="status-card">
             <div className="close-line">
-              <small style={{ color: "#8c6847" }}>最近收盘</small>
+              <small className="metric-label">最近收盘</small>
               <b>{state.status.close?.toFixed(2)}</b>
               <small>收盘日 {state.status.price_as_of}</small>
               {state.status.projection_week &&
@@ -168,7 +168,9 @@ export default function CurrentTab({
                 )}
             </div>
             <div className="position-line">
-              <small style={{ color: "#8c6847" }}>通道位置</small>
+              <small className="metric-label" title="通道位置 = (收盘 − 下轨) ÷ (上轨 − 下轨) × 100；区域阈值 25/75 仅为阅读分层">
+                通道位置
+              </small>
               <b>{state.status.position_pct?.toFixed(1)}%</b>
               <span className={`region-badge region-${state.status.region}`}>
                 {REGION_LABELS[state.status.region ?? "middle"]}
@@ -183,10 +185,13 @@ export default function CurrentTab({
             <div className="model-line">
               模型：{KIND_LABELS[selected]}（{model.fit_start} – {model.fit_end}，{model.sample_count}
               个交易周）
-              <br />
-              版本 {model.algorithm_version} · 数据截至 {model.data_cutoff_week} · 末周收盘日{" "}
-              {model.fit_last_trade_date} ·{" "}
-              {new Date(model.calculated_at).toLocaleString("zh-CN")}
+              <details className="model-details">
+                <summary>详情（版本 · 数据截至）</summary>
+                <div>
+                  版本 {model.algorithm_version} · 数据截至 {model.data_cutoff_week} · 末周收盘日{" "}
+                  {model.fit_last_trade_date} · {new Date(model.calculated_at).toLocaleString("zh-CN")}
+                </div>
+              </details>
             </div>
           </div>
 
@@ -205,22 +210,14 @@ export default function CurrentTab({
           )}
 
           <div className="weekly-hint">
-            📬 每周五 19:00（北京时间）发送一次通道位置摘要，模型为独立持久化配置，
-            与本页临时切换互不影响；当前页面的虚线延伸约为 1 年，仅为趋势参考，不是目标价。
-            <button
-              onClick={onGoHistory}
-              style={{
-                background: "transparent",
-                color: "#c56722",
-                border: "none",
-                padding: 0,
-                font: "inherit",
-                cursor: "pointer",
-                textDecoration: "underline",
-              }}
-            >
+            当前页面的虚线延伸约为 1 年，仅为趋势参考，不是目标价。
+            <button className="inline-link" onClick={onGoHistory}>
               查看历史回溯 →
             </button>
+          </div>
+          <div className="weekly-hint">
+            📬 每周五 19:00（北京时间）发送一次通道位置摘要，模型为独立持久化配置，
+            与本页临时切换互不影响。
           </div>
 
           <div className="notes">

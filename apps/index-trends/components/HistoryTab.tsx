@@ -72,31 +72,33 @@ export default function HistoryTab({
 
   return (
     <section>
-      <div className="picker" role="tablist" aria-label="历史窗口选择">
+      <nav className="picker" aria-label="历史窗口选择">
         {overview.windows.map((w, i) => (
           <button
             key={w.stable_id}
             aria-current={selected === w.stable_id}
+            title={`拟合 ${w.fit_start} – ${w.fit_end}`}
             onClick={() => onSelect(w.stable_id)}
           >
-            窗口{w.window ?? i + 1} {w.fit_start}–{w.fit_end}
+            {i === overview.windows.length - 1
+              ? "近10年"
+              : `${w.fit_start.slice(0, 4)}–${w.fit_end.slice(0, 4)}`}
           </button>
         ))}
         {overview.all_history && (
           <button
             aria-current={selected === "all"}
+            title={`拟合 ${overview.all_history.fit_start} – ${overview.all_history.fit_end}`}
             onClick={() => onSelect("all")}
           >
-            全历史 {overview.all_history.fit_start}–{overview.all_history.fit_end}
+            全历史
           </button>
         )}
-      </div>
+      </nav>
 
-      <p className="range-note" style={{ borderTop: "none", padding: "4px 2px" }}>
-        {scopeText}
-      </p>
+      <p className="range-note range-note--plain">{scopeText}</p>
 
-      {state.loading && <div className="message">图表加载中…</div>}
+      {state.loading && <div className="chart-skeleton">正在加载历史窗口…</div>}
       {state.error && (
         <div className="message error">
           图表加载失败：{state.error}

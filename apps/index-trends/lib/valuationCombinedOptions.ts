@@ -202,7 +202,8 @@ export function buildValuationCombinedOption(
       splitLine: { lineStyle: { color: "#f0e6d4" } },
     },
     dataZoom: [
-      { type: "inside", start: 0, end: 100 },
+      // 关闭滚轮缩放：避免在图上滚页面被劫持；保留拖拽 + 底部 slider
+      { type: "inside", start: 0, end: 100, zoomOnMouseWheel: false },
       {
         type: "slider",
         height: 18,

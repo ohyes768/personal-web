@@ -39,6 +39,8 @@ function adjustNote(points: number | null): string {
 export default function Star50StrategyCard({ reloadKey }: { reloadKey: number }) {
   const [data, setData] = useState<Star50Strategy | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [waitedSec, setWaitedSec] = useState(0); // 隐波数据采集中已等待的秒数
+  const [retryTick, setRetryTick] = useState(0); // 错误后手动重试
 
   useEffect(() => {
     const request = new AbortController();
@@ -54,19 +56,45 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
         }
       } catch (err) {
         if (!request.signal.aborted) {
-          setError(err instanceof Error ? err.message : "加载失败");
+          // 原始 error 多为英文 fetch 报错，给用户可懂的中文兜底
+          setError(
+            err instanceof Error && /abort/i.test(err.message)
+              ? "请求被中断"
+              : "无法连接数据服务，请确认后端是否运行",
+          );
         }
       }
     }
+    setWaitedSec(0);
     void load();
+    const tick = setInterval(() => setWaitedSec((s) => s + 1), 1000);
     return () => {
       request.abort();
       clearTimeout(timer);
+      clearInterval(tick);
     };
-  }, [reloadKey]);
+  }, [reloadKey, retryTick]);
 
-  if (error) return <div className="message error">定投策略加载失败，{error}</div>;
-  if (!data) return <div className="message">正在加载定投策略…</div>;
+  if (error) {
+    return (
+      <div className="message error">
+        定投策略加载失败：{error}
+        <br />
+        <button className="retry-btn" onClick={() => setRetryTick((t) => t + 1)}>
+          重试
+        </button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="message">
+        {waitedSec > 10
+          ? `隐波数据采集中，已等待 ${Math.floor(waitedSec / 60)} 分 ${waitedSec % 60} 秒…`
+          : "正在加载定投策略…"}
+      </div>
+    );
+  }
 
   const zone = baseZone(data.ma120_bias_pct);
   const ivDegraded = data.iv_state !== "ready";

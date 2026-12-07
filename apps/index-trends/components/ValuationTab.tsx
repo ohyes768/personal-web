@@ -65,7 +65,8 @@ function MetricReadout({
   const pct = (s: ValuationMetricSnapshot | null) =>
     typeof s?.percentile_pct === "number" ? `${s.percentile_pct.toFixed(1)}%` : "—";
   const value = y10?.value;
-  const asOf = (y10?.as_of ?? y5?.as_of ?? "无数据").slice(5); // MM-DD，年份由页面语境给出
+  // 完整 YYYY-MM-DD：估值数据滞后，跨年时 MM-DD 会被误读成今年
+  const asOf = y10?.as_of ?? y5?.as_of ?? "无数据";
   return (
     <span className="valuation-metric">
       <small className="valuation-metric-name">{label}</small>
@@ -109,7 +110,7 @@ function RoeReadout({
       <small className="valuation-metric-name">ROE</small>
       <b>{typeof roe === "number" ? `${roe.toFixed(2)}%` : "—"}</b>
       <small className="valuation-metric-sub">
-        PB/PE 推导{asOf ? ` · ${asOf.slice(5)}` : ""}
+        PB/PE 推导{asOf ? ` · ${asOf}` : ""}
       </small>
     </span>
   );
@@ -160,7 +161,7 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
 
   return (
     <section>
-      {!valuation && !error && <div className="message">加载中…</div>}
+      {!valuation && !error && <div className="chart-skeleton">正在加载估值数据…</div>}
       {error && (
         <div className="message error">
           加载失败：{error}
@@ -175,9 +176,9 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
         <div className="chart-card valuation-combined">
           <div className="close-line">
             <span className="valuation-metric">
-              <small style={{ color: "#8c6847" }}>最近收盘</small>
+              <small className="metric-label">最近收盘</small>
               <b>{prices.close?.toFixed(2) ?? "—"}</b>
-              <small>{prices.price_as_of?.slice(5) ?? "—"}</small>
+              <small>{prices.price_as_of ?? "—"}</small>
             </span>
             <MetricReadout label="PB" y10={pbSnapshot} y5={pbSnapshot5y} />
             <MetricReadout label="PE" y10={peSnapshot} y5={peSnapshot5y} />
@@ -192,7 +193,9 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
               reloadKey={reloadKey + retryTick}
             />
           ) : (
-            <div className="valuation-muted">暂无数据</div>
+            <div className="valuation-muted">
+              暂无估值历史：等待理杏仁首次抓取。可点击右上角「获取最新」触发刷新。
+            </div>
           )}
 
           <div className="range-note">

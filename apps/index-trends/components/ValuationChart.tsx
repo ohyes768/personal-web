@@ -65,5 +65,17 @@ export default function ValuationChart({ prices, pbHistory, peHistory, reloadKey
     };
   }, []);
 
-  return <div ref={hostRef} className="valuation-canvas" />;
+  // 屏幕阅读器拿不到 canvas 内容：替代文本指向摘要行里的 PB/PE 分位读数
+  const range =
+    prices.bars.length > 0
+      ? `${prices.bars[0].date} 至 ${prices.bars[prices.bars.length - 1].date}`
+      : "";
+  return (
+    <div
+      ref={hostRef}
+      className="valuation-canvas"
+      role="img"
+      aria-label={`指数点数走势图（${range}），PB / PE 分位见上方摘要行`}
+    />
+  );
 }

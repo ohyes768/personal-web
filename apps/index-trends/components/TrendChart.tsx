@@ -10,7 +10,7 @@
  *
  * 配置本身在 lib/chartOptions.ts（纯函数，可离线测），这里只负责实例生命周期。
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as echarts from "echarts/core";
 import { CandlestickChart, LineChart } from "echarts/charts";
 import {
@@ -45,8 +45,12 @@ interface TrendChartProps {
 export default function TrendChart({ data, chartId }: TrendChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
+  const applyingPreset = useRef(false);
+  // 区间预设：键盘/读屏用户不拖 slider 也能缩放（滚轮已按 F13 关闭）
+  const [preset, setPreset] = useState<"all" | "3y" | "1y" | null>(null);
 
   useEffect(() => {
+    setPreset(null);
     const el = containerRef.current;
     if (!el || data.bars.length === 0) return; // 空数据不初始化
 
@@ -60,6 +64,10 @@ export default function TrendChart({ data, chartId }: TrendChartProps) {
       }
       const chart = echarts.init(el);
       chartRef.current = chart;
+      // 用户手动拖 slider 时取消预设高亮
+      chart.on("datazoom", () => {
+        if (!applyingPreset.current) setPreset(null);
+      });
       chart.setOption(buildChartOption(data), true);
     };
 
@@ -75,8 +83,44 @@ export default function TrendChart({ data, chartId }: TrendChartProps) {
     };
   }, [data, chartId]);
 
+  // 按交易周数截取末段（近 3 年 ≈ 156 周、近 1 年 ≈ 52 周），不足则回落到全部
+  const applyPreset = (key: "all" | "3y" | "1y") => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const n = data.bars.length;
+    const weeks = key === "3y" ? 156 : key === "1y" ? 52 : 0;
+    const span = Math.min(weeks, n);
+    const start = span === 0 ? 0 : Math.max(0, Math.round(((n - span) / n) * 100));
+    applyingPreset.current = true;
+    chart.dispatchAction({ type: "dataZoom", start, end: 100 });
+    setPreset(key);
+    window.setTimeout(() => (applyingPreset.current = false), 0);
+  };
+
   if (data.bars.length === 0) {
     return <div className="empty">暂无可用行情数据</div>;
   }
-  return <div ref={containerRef} className="chart-box" />;
+  // 屏幕阅读器拿不到 canvas 内容，给替代文本：周K + 通道 + 拟合区间
+  // 外层单个 .chart-main：保持 .chart-card 两列网格（图 | 线以下停留）的单元数不变
+  return (
+    <div className="chart-main">
+      <div className="zoom-presets" role="group" aria-label="区间缩放">
+        <button type="button" aria-pressed={preset === "all"} onClick={() => applyPreset("all")}>
+          全部
+        </button>
+        <button type="button" aria-pressed={preset === "3y"} onClick={() => applyPreset("3y")}>
+          近3年
+        </button>
+        <button type="button" aria-pressed={preset === "1y"} onClick={() => applyPreset("1y")}>
+          近1年
+        </button>
+      </div>
+      <div
+        ref={containerRef}
+        className="chart-box"
+        role="img"
+        aria-label={`周K线与线性回归通道图，拟合区间 ${data.model.fit_start} 至 ${data.model.fit_end}`}
+      />
+    </div>
+  );
 }
