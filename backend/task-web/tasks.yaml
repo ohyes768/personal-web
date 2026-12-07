@@ -78,22 +78,31 @@ tasks:
     timeout: 600
 
   # ---- 黄金播报已改为 Hermes skill（gold-price-brief），DeepSeek 版脚本退役 ----
-  # 原 gold-price-push（脚本内置 DeepSeek 分析）删除；AI 分析由 skill 完成
+  # 原 gold-price-push（脚本内置 DeepSeek 分析）删除；AI 分析由 skill 完成。
+  # 2026-12-07 统一推送：skill 只取数+研判+compose 落盘 sidecar，钉钉推送走
+  # task-web 内置 deliver（channel=gold）；webhook 在 task-web 调度环境
+  # TASKWEB_DELIVER_GOLD_DINGTALK_WEBHOOK（关键词：黄金），推送状态见 delivery_status。
   - id: hermes-gold-price
     name: 黄金走势研判（钉钉）
     group: ai
-    description: 经 Hermes Runs API 触发 gold-price-brief skill（取数→AI 研判→钉钉推送）
+    description: 经 Hermes Runs API 触发 gold-price-brief skill（取数→AI 研判→落盘 sidecar；推送由 task-web deliver 投递）
     targets: [dingtalk]
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      按 gold-price-brief skill 执行当日黄金走势研判：运行取数脚本获取数据（失败则中止不推送），基于数据完成研判并落盘 markdown，然后 PUSH_MODE=1 推送钉钉；最终回复只写研判要点与推送结果。
+      按 gold-price-brief skill 执行当日黄金走势研判：运行取数脚本获取数据（失败则中止），基于数据完成研判落盘 markdown，再运行 compose 子命令组装推送正文 sidecar（data/gold_msg_YYYYMMDD.md）。脚本不推送钉钉——推送由 task-web 在 run 成功后统一投递，不要自行发送或重试推送。最终回复只写研判要点两三句。
     skills: [gold-price-brief]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
     cron: "30 9,15 * * mon-fri"
     timeout: 1800
+    deliver:
+      kind: dingtalk
+      channel: gold
+      title: 黄金走势研判
+      payload_from_path: /skills/investment-analysis/gold-price-brief/data/gold_msg_{today}.md
+      timeout: 120
 
   # 迁移来源：n8n「Fund M120 Push」14:40
   - id: fund-m120-push
@@ -559,98 +568,74 @@ tasks:
     cron: "0 10 * * *"
     timeout: 3600
 
-  # ohyes768 profile（gateway 8643）4 个宏观周报；UTC 1 点档 = 北京 9 点档
-  # 调度归属：四条全部已迁到 Hermes 侧 no_agent 脚本 job
-  # （profile ohyes768，cron 0/15/30/45 1 * * 1 UTC），
-  # 这里的 task-web 调度在 DB 里全部 enabled=0（yaml 的 enabled 不生效，
-  # ensure_schedule 是 ON CONFLICT DO NOTHING，DB 优先）。
-  # 2026-12-07 起 monetary-policy 也迁走（原为 agent 驱动，耗时 13-14 分钟；
-  # 迁 no_agent 后脚本直跑约 2 秒）。迁移后 task-web 这四条全部停用，
-  # 避免同一分钟撞车双推。下面各条 command/skills 字段按实际 wrapper
-  # 里传入的 finance-macro skill 目录名登记。
-  # 该 profile 走 HERMES_PROFILE=ohyes768（.env 默认即此值，显式声明防漂移）；
-  # env_file=.env 供 BASE_URL/API_KEY（8643 网关），network 同样必须 nginx_nginx-bridge
+  # 宏观周采集四条（2026-12-07 迁回 task-web 统一管理，方案 A）
+  # 执行：docker 引擎 + finance-macro-runner 镜像（Dockerfile 在 ~/skills/finance-macro，
+  # python3.13-slim + uv，UV_PYTHON=3.13 锁版本），命令直跑 cron_run_skill.sh，
+  # 不再经过 hermes_trigger / agent。finance-macro 目录 bind mount 进容器，
+  # env_file 用 /skills/finance-macro/.env（task-web 容器内只读挂载，含上传 token 与 Tavily/DeepSeek key）。
+  # network 必须 nginx_nginx-bridge（上传走 https://web.duomi77.cn:9443）。
+  # cron 北京 9:00/9:15/9:30/9:45 错开，timeout 900s（实测直跑 2s，含依赖检查留足余量）。
+  # 注意：镜像更新后需 docker build -f Dockerfile.runner -t finance-macro-runner:latest .
   - id: hermes-macro-monetary-weekly
-    name: 货币政策采集（Hermes/ohyes768）
+    name: 货币政策采集
     group: ai
-    description: monetary-policy-skill（抓 MLF/LPR）；no_agent 脚本任务
+    description: monetary-policy-skill（抓 MLF/LPR）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
-    image: hermes-trigger:latest
-    command: python hermes_trigger.py
-    prompt: |-
-      每周一 09:00 (Asia/Shanghai) 抓 MLF/LPR 并推送 macro_signal.json 到 personal-web。no_agent 脚本任务，输出即结果。
-    skills: [monetary-policy-skill]
-    env_file: /hermes-home/gw-8643.env
+    image: finance-macro-runner:latest
+    command: bash scripts/cron_run_skill.sh monetary-policy-skill
+    cwd: /fm
+    env_file: /skills/finance-macro/.env
+    volumes:
+      - "/home/ohyes768/skills/finance-macro:/fm"
     network: nginx_nginx-bridge
-    env:
-      HERMES_PROFILE: "ohyes768"
     cron: "0 9 * * mon"
-    timeout: 3600
-    # 限流转投 52：试点任务（2026-12-07）。52 用 pi 补跑同 prompt，结果回 NAS 存档；
-    # 抓取/推送仍在 hermes 侧优先执行，仅 HTTP 429/用量上限时降级。
-    fallback: worker52
-    deliver:
-      kind: archive
-
+    timeout: 900
   - id: hermes-macro-money-supply-weekly
-    name: 金融数据采集（Hermes/ohyes768）
+    name: 金融数据采集
     group: ai
-    description: money-supply-skill（抓 M1/M2/社融）；no_agent 脚本任务
+    description: money-supply-skill（抓 M1/M2/社融）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
-    image: hermes-trigger:latest
-    command: python hermes_trigger.py
-    prompt: |-
-      每周一 09:15 (Asia/Shanghai) 抓 M1/M2/社融 并推送 macro_signal.json 到 personal-web。no_agent 脚本任务，输出即结果。
-    skills: [money-supply-skill]
-    env_file: /hermes-home/gw-8643.env
+    image: finance-macro-runner:latest
+    command: bash scripts/cron_run_skill.sh money-supply-skill
+    cwd: /fm
+    env_file: /skills/finance-macro/.env
+    volumes:
+      - "/home/ohyes768/skills/finance-macro:/fm"
     network: nginx_nginx-bridge
-    env:
-      HERMES_PROFILE: "ohyes768"
     cron: "15 9 * * mon"
-    timeout: 3600
-
+    timeout: 900
   - id: hermes-macro-entity-weekly
-    name: 实体经济采集（Hermes/ohyes768）
+    name: 实体经济采集
     group: ai
-    description: entity-economy-skill（抓 PMI/工增/固投/社零）；no_agent 脚本任务
+    description: entity-economy-skill（抓 PMI/工增/固投/社零）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
-    image: hermes-trigger:latest
-    command: python hermes_trigger.py
-    prompt: |-
-      每周一 09:30 (Asia/Shanghai) 抓 PMI/工增/固投/社零 并推送 macro_signal.json 到 personal-web。no_agent 脚本任务，输出即结果。
-    skills: [entity-economy-skill]
-    env_file: /hermes-home/gw-8643.env
+    image: finance-macro-runner:latest
+    command: bash scripts/cron_run_skill.sh entity-economy-skill
+    cwd: /fm
+    env_file: /skills/finance-macro/.env
+    volumes:
+      - "/home/ohyes768/skills/finance-macro:/fm"
     network: nginx_nginx-bridge
-    env:
-      HERMES_PROFILE: "ohyes768"
     cron: "30 9 * * mon"
-    timeout: 3600
-
-  # 调度归属已迁到 Hermes profile ohyes768 的 no_agent 脚本 job
-  # （cron 45 1 * * 1 UTC = 北京 09:45，与下面 cron 表达式同一时刻）。
-  # 保留 yaml 条目仅作登记，enabled=false 由 DB 控制（DB 优先于 yaml）。
-  # 2026-12-07 起四条宏观任务 task-web 侧全部停用。
+    timeout: 900
   - id: hermes-macro-inflation-weekly
-    name: 通胀数据采集（Hermes/ohyes768）
+    name: 通胀数据采集
     group: ai
-    description: inflation-skill（抓 CPI/PPI/核心CPI）；no_agent 脚本任务
+    description: inflation-skill（抓 CPI/PPI/核心CPI）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
-    image: hermes-trigger:latest
-    command: python hermes_trigger.py
-    prompt: |-
-      每周一 09:45 (Asia/Shanghai) 抓 CPI/PPI/核心CPI 并推送 macro_signal.json 到 personal-web。no_agent 脚本任务，输出即结果。
-    skills: [inflation-skill]
-    env_file: /hermes-home/gw-8643.env
+    image: finance-macro-runner:latest
+    command: bash scripts/cron_run_skill.sh inflation-skill
+    cwd: /fm
+    env_file: /skills/finance-macro/.env
+    volumes:
+      - "/home/ohyes768/skills/finance-macro:/fm"
     network: nginx_nginx-bridge
-    env:
-      HERMES_PROFILE: "ohyes768"
     cron: "45 9 * * mon"
-    timeout: 3600
-
+    timeout: 900
   - id: damai-hz-push
     name: 大麦活动-杭州
     description: 大麦网杭州热门活动抓取与钉钉推送（周一/三/五 11:00）
