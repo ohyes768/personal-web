@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint, deliveryBadge } from "@/lib/api";
+import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint, deliveryBadge, parseUsage } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -117,6 +117,21 @@ function RunDetailClient({ runId }: { runId: string }) {
               <span className="mono">{run.exit_code ?? "-"}</span>
               <span className="muted">（退出码 0 只代表进程正常退出，不代表业务投递成功）</span>
             </td></tr>
+          {(() => {
+            const u = parseUsage(run.usage);
+            if (!u) return null;
+            const k = (n?: number) => (n == null ? "-" : n.toLocaleString());
+            return (
+              <tr><th>Token 用量</th>
+                <td className="mono">
+                  {u.model && <span className="muted">{u.model}　</span>}
+                  in {k(u.input_tokens)} ／ out {k(u.output_tokens)}
+                  {u.cache_read_tokens ? <> ／ cache {k(u.cache_read_tokens)}</> : null}
+                  ／ <strong>计 {k(u.total_tokens)}</strong>
+                  {u.duration_ms ? <span className="muted">（pi 推理 {(u.duration_ms / 1000).toFixed(1)}s）</span> : null}
+                </td></tr>
+            );
+          })()}
           <tr>
             <th>推送</th>
             <td>

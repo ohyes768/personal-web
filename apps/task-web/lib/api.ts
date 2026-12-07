@@ -17,6 +17,38 @@ export interface Run {
   missed_schedule_at: string | null;
   /** 推送结果（2026-12-07 统一推送）：sent/duplicate/unknown/failed/done/skipped；null=无推送动作 */
   delivery_status: string | null;
+  /** 52 worker pi token 用量（JSON 字符串；仅 worker52 触发的 run 有值） */
+  usage?: string | null;
+}
+
+export interface PiUsage {
+  model?: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  total_tokens?: number;
+  duration_ms?: number;
+}
+
+/** 解析 run.usage（后端存 JSON 字符串；坏数据返回 null） */
+export function parseUsage(u: string | null | undefined): PiUsage | null {
+  if (!u) return null;
+  try {
+    const o = JSON.parse(u);
+    return typeof o === "object" && o !== null ? (o as PiUsage) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** token 用量紧凑展示：「in 12.3k / out 678 / 计 13.0k」；无数据返回 null */
+export function usageBrief(u: string | null | undefined): string | null {
+  const p = parseUsage(u);
+  if (!p || !p.total_tokens) return null;
+  const k = (n?: number) => (n == null ? "-" : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const parts = [`in ${k(p.input_tokens)}`, `out ${k(p.output_tokens)}`, `计 ${k(p.total_tokens)}`];
+  if (p.duration_ms) parts.push(`${(p.duration_ms / 1000).toFixed(1)}s`);
+  return parts.join(" / ");
 }
 
 /** delivery_status 徽章：颜色 + 人话（推送失败不影响 run 终态，所以独立一列） */

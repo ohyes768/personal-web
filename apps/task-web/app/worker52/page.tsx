@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { API, apiGet, apiSend, statusColor, statusLabel } from "@/lib/api";
+import { API, apiGet, apiSend, statusColor, statusLabel, usageBrief } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -27,6 +27,7 @@ interface HistoryEntry {
     finished_at: string | null;
     duration_ms: number | null;
     log_path: string | null;
+    usage?: string | null;
   };
   origin: { run_id: string; status: string; finished_at: string | null } | null;
 }
@@ -221,6 +222,7 @@ export default function Worker52Page() {
                     <td className="muted">
                       {fmtTime(h.run.finished_at)}
                       <div>{h.run.duration_ms != null ? `${(h.run.duration_ms / 1000).toFixed(1)}s` : "-"}</div>
+                      {usageBrief(h.run.usage) && <div title="52 pi token 用量（in / out / 总计 / pi 耗时）">{usageBrief(h.run.usage)}</div>}
                     </td>
                     <td>
                       {(artifactNames[h.run.run_id] || []).length === 0
