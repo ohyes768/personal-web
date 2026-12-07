@@ -133,6 +133,18 @@ def test_deliver_message_missing_path_falls_back_final_response(client, env, tmp
     assert "缺失" in source
 
 
+def test_deliver_message_path_falls_back_to_same_name_artifact(client, env, tmp_path):
+    """52 兜底：sidecar 在 NAS 不存在，但同名产物已回传 → 用产物（带图版正文）。"""
+    from src import queue
+    art = tmp_path / "natgeo_msg_20261207.md"
+    art.write_text("### 国家地理 · Caught by the Tide\n\n![photo](https://x.jpg)",
+                   encoding="utf-8")
+    cfg = {"payload_from_path": f"/skills/photo/natgeo-daily/data/{art.name}"}
+    message, source = queue._deliver_message(cfg, "纯文本回复", [str(art)], "r1")
+    assert "![photo]" in message
+    assert source == f"path_text:{art.name}"
+
+
 def test_deliver_message_template_safe_missing_field(client, env):
     from src import queue
     cfg = {"template": "A {nope} B"}

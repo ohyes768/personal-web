@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -505,6 +506,14 @@ def _deliver_message(cfg: dict, final_response: str, artifacts: list[str],
     if path_tpl:
         from . import notify
         path = notify.render_payload_path(path_tpl)
+        if not path.is_file():
+            # 52 兜底路径：sidecar 落在 52 本地，NAS 读不到；但 52 会把它作为
+            # 产物回传（同名文件存进 artifacts）→ 优先用回传产物，拿到带图版正文
+            base = path.name
+            for art in artifacts or []:
+                if os.path.basename(art) == base:
+                    path = Path(art)
+                    break
         if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
             if path.suffix.lower() == ".json":
@@ -526,10 +535,11 @@ def _deliver_message(cfg: dict, final_response: str, artifacts: list[str],
                 return f"{{{key}=?}}"
         message = template.format_map(_SafeDict(payload))
         return message, source
-    if (final_response or "").strip():
-        return final_response, source
+    # 无模板：落盘正文（sidecar/产物，含图版）优先于 final_response（纯文字摘要）
     for key in ("file_text", "artifact_text"):
         if (payload.get(key) or "").strip():
             return payload[key], source
+    if (final_response or "").strip():
+        return final_response, source
     text = json.dumps(payload, ensure_ascii=False)
     return ("" if text.strip() in ("{}", "null") else text), source
