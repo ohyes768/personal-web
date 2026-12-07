@@ -262,7 +262,15 @@ def sweep_expired() -> int:
         fh.close()
         conn.execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
         logger.warning("worker52 run %s 领取超时，标记 failed", run_id)
-    if rows:
+    # run 已是终态但队列行残留（重启 interrupted / abandon 等路径漏清）→ 补清
+    stale = conn.execute(
+        """SELECT q.run_id FROM worker_queue q
+           JOIN runs r ON r.run_id = q.run_id
+           WHERE r.status NOT IN ('running','queued','waiting')""").fetchall()
+    for r2 in stale:
+        conn.execute("DELETE FROM worker_queue WHERE run_id=?", (r2["run_id"],))
+        logger.info("清理终态残留队列行: %s (status=%s)", r2["run_id"], r2["status"])
+    if rows or stale:
         conn.commit()
     return len(rows)
 
