@@ -578,7 +578,7 @@ tasks:
   # 注意：镜像更新后需 docker build -f Dockerfile.runner -t finance-macro-runner:latest .
   - id: hermes-macro-monetary-weekly
     name: 货币政策采集
-    group: ai
+    group: script
     description: monetary-policy-skill（抓 MLF/LPR）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
@@ -593,7 +593,7 @@ tasks:
     timeout: 900
   - id: hermes-macro-money-supply-weekly
     name: 金融数据采集
-    group: ai
+    group: script
     description: money-supply-skill（抓 M1/M2/社融）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
@@ -608,7 +608,7 @@ tasks:
     timeout: 900
   - id: hermes-macro-entity-weekly
     name: 实体经济采集
-    group: ai
+    group: script
     description: entity-economy-skill（抓 PMI/工增/固投/社零）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
@@ -623,7 +623,7 @@ tasks:
     timeout: 900
   - id: hermes-macro-inflation-weekly
     name: 通胀数据采集
-    group: ai
+    group: script
     description: inflation-skill（抓 CPI/PPI/核心CPI）推送 macro_signal.json；纯脚本 docker 任务
     targets: [web]
     engine: docker
