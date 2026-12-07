@@ -230,9 +230,17 @@ def complete(run_id: str, final_response: str,
     }, ensure_ascii=False)
     db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
     db.get_conn().commit()
-    _run_deliver(deliver, final_response, saved, run_id)
+    _run_deliver_and_record(deliver, final_response, saved, run_id)
     logger.info("run %s worker52 完成: %s artifacts=%d", run_id, status, len(saved))
     return {"status": status, "artifacts": saved}
+
+
+def _run_deliver_and_record(cfg: dict, final_response: str,
+                            artifacts: list[str], run_id: str) -> None:
+    """执行 deliver 并把结果写入 runs.delivery_status（页面可见，不改 run 终态）。"""
+    delivery_status = _run_deliver(cfg, final_response, artifacts, run_id)
+    if delivery_status:
+        db.update_run(run_id, delivery_status=delivery_status)
 
 
 def sweep_expired() -> int:
@@ -399,29 +407,116 @@ def _save_artifact(run_id: str, task_id: str, name: str, content: str) -> Path:
 
 
 def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
-                 run_id: str) -> None:
-    """deliver 分发。v1：archive 已在 complete() 落盘；shell 把产物路径经 env
-    交给外部命令（dingtalk/rss 推送后续接 dingtalk-push / push_rss.py）。
-    deliver 失败只记日志，不影响 run 终态。"""
+                 run_id: str) -> str | None:
+    """deliver 分发，返回 runs.delivery_status（None = 无推送动作）。
+
+    v2（2026-12-07 统一推送 initiative）：内置 dingtalk/rss 渠道走 notify.py，
+    凭证集中 task-web 环境按 channel 映射；shell 保留旧路径（产物路径经 env
+    交给外部命令）。deliver 失败只记日志与 delivery_status，不影响 run 终态。
+    """
     kind = cfg.get("kind")
     try:
         if kind in ("none", "archive", None):
-            return
+            return None
+        if kind in ("dingtalk", "rss"):
+            from . import notify
+            title = (cfg.get("title") or "").strip()
+            if not title:
+                run = db.get_run(run_id) or {}
+                task = db.get_task(run.get("task_id", "")) or {}
+                title = task.get("name") or run.get("task_id") or kind
+            message, payload_note = _deliver_message(cfg, final_response,
+                                                     artifacts, run_id)
+            if not (message or "").strip():
+                logger.info("run %s deliver 无正文可推，跳过（%s）",
+                            run_id, payload_note)
+                return "skipped"
+            dedupe_key = (cfg.get("dedupe_key") or "").strip() or None
+            status, detail = notify.push(kind, cfg.get("channel") or "",
+                                         title, message, dedupe_key)
+            _, fh = _append_log(run_id)
+            fh.write(f"[deliver] {kind}/{cfg.get('channel')} -> {status}"
+                     f" {detail}\n".encode())
+            fh.close()
+            logger.info("run %s deliver %s/%s: %s", run_id, kind,
+                        cfg.get("channel"), status)
+            return status
         if kind == "shell":
             command = cfg.get("command")
             if not command:
-                return
+                return None
             from . import executor
             env = {
                 "TASKWEB_RUN_ID": run_id,
                 "TASKWEB_FINAL_RESPONSE": final_response or "",
                 "TASKWEB_ARTIFACTS": "\n".join(artifacts),
             }
-            executor.execute_run(f"{run_id}-deliver", command,
-                                 cfg.get("cwd") or None,
-                                 int(cfg.get("timeout", 300)), env_extra=env)
-            return
-        logger.warning("run %s deliver.kind=%s 未实现（v1 支持 none/archive/shell）",
-                       run_id, kind)
+            exit_code = executor.execute_run(f"{run_id}-deliver", command,
+                                             cfg.get("cwd") or None,
+                                             int(cfg.get("timeout", 300)),
+                                             env_extra=env)
+            return "done" if exit_code == "success" else "failed"
+        logger.warning("run %s deliver.kind=%s 未实现（支持 none/archive/shell/"
+                       "dingtalk/rss）", run_id, kind)
     except Exception as e:
         logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
+        return "failed"
+    return None
+
+
+def _deliver_message(cfg: dict, final_response: str, artifacts: list[str],
+                     run_id: str) -> tuple[str, str]:
+    """组装推送正文：payload_from(回传产物 JSON) / payload_from_path(本地文件)
+    提供 payload 后经 template 渲染；无 template 时回退 final_response 或文件文本。
+    返回 (正文, 数据来源说明)。"""
+    payload: dict = {
+        "run_id": run_id,
+        "final_response": final_response or "",
+    }
+    source = "final_response"
+    name = (cfg.get("payload_from") or "").strip()
+    if name:
+        safe = re.sub(r"[^A-Za-z0-9._\-]", "_", name)
+        path = _artifact_dir(run_id, (db.get_run(run_id) or {}).get("task_id", "")) / safe
+        if path.is_file():
+            try:
+                payload.update(json.loads(path.read_text(encoding="utf-8")))
+                source = f"artifact:{name}"
+            except ValueError:
+                payload["artifact_text"] = path.read_text(encoding="utf-8",
+                                                          errors="replace")
+                source = f"artifact_text:{name}"
+        else:
+            source = f"artifact:{name} 缺失"
+    path_tpl = (cfg.get("payload_from_path") or "").strip()
+    if path_tpl:
+        from . import notify
+        path = notify.render_payload_path(path_tpl)
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if path.suffix.lower() == ".json":
+                try:
+                    payload.update(json.loads(text))
+                    source = f"path_json:{path.name}"
+                except ValueError:
+                    payload["file_text"] = text
+                    source = f"path_text:{path.name}"
+            else:
+                payload["file_text"] = text
+                source = f"path_text:{path.name}"
+        else:
+            source = f"{source}; path:{path.name} 缺失"
+    template = (cfg.get("template") or "").strip()
+    if template:
+        class _SafeDict(dict):
+            def __missing__(self, key):  # 模板字段缺失不炸，留空提示
+                return f"{{{key}=?}}"
+        message = template.format_map(_SafeDict(payload))
+        return message, source
+    if (final_response or "").strip():
+        return final_response, source
+    for key in ("file_text", "artifact_text"):
+        if (payload.get(key) or "").strip():
+            return payload[key], source
+    text = json.dumps(payload, ensure_ascii=False)
+    return ("" if text.strip() in ("{}", "null") else text), source

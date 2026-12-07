@@ -119,9 +119,15 @@ def sync_registry() -> list[str]:
         deliver = t.get("deliver") or {}
         if not isinstance(deliver, dict):
             raise ValueError(f"任务 {t['id']} deliver 必须是对象: {deliver!r}")
-        if deliver.get("kind") not in (None, "none", "archive", "shell"):
+        if deliver.get("kind") not in (None, "none", "archive", "shell",
+                                       "dingtalk", "rss"):
             raise ValueError(f"任务 {t['id']} deliver.kind 非法: {deliver.get('kind')}"
-                             f"（可选 none/archive/shell）")
+                             f"（可选 none/archive/shell/dingtalk/rss）")
+        if deliver.get("kind") in ("dingtalk", "rss"):
+            channel = str(deliver.get("channel") or "")
+            if not _SKILL_NAME_RE.match(channel):
+                raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
+                                 f"如 natgeo；映射环境变量前缀 TASKWEB_DELIVER_）: {channel!r}")
         db.upsert_task({
             "id": t["id"],
             "name": t.get("name", t["id"]),

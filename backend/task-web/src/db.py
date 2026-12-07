@@ -126,6 +126,9 @@ def init_db() -> None:
     rcols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
     if "output" not in rcols:
         conn.execute("ALTER TABLE runs ADD COLUMN output TEXT")
+    # 旧卷无损升级：runs 表补 delivery_status（2026-12-07 统一推送 initiative）
+    if "delivery_status" not in rcols:
+        conn.execute("ALTER TABLE runs ADD COLUMN delivery_status TEXT")
     conn.commit()
 
 

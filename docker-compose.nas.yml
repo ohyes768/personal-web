@@ -657,6 +657,10 @@ services:
                   # Hermes profile 目录覆盖（JSON）；留空用代码内默认
                   # default → .env.hermes-default + ~/.hermes/cron，ohyes768 → .env + profiles/ohyes768/cron
                   "TASK_WEB_HERMES_PROFILES=${TASK_WEB_HERMES_PROFILES:-}",
+                  # 统一推送组件（notify.py）渠道凭证，按 channel 映射前缀
+                  # TASKWEB_DELIVER_<CH>_DINGTALK_WEBHOOK / _DINGTALK_KEYWORD / _RSS_SOURCE
+                  "TASKWEB_DELIVER_NATGEO_DINGTALK_WEBHOOK=${TASKWEB_DELIVER_NATGEO_DINGTALK_WEBHOOK:-}",
+                  "TASKWEB_DELIVER_NATGEO_DINGTALK_KEYWORD=${TASKWEB_DELIVER_NATGEO_DINGTALK_KEYWORD:-}",
                   TASK_WEB_DB_PATH=/app/data/taskweb.sqlite3,
                   TASK_WEB_LOG_DIR=/app/data/logs,
                   TASK_WEB_WORKSPACE_ROOT=/workspace]

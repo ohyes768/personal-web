@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint } from "@/lib/api";
+import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint, deliveryBadge } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -117,6 +117,17 @@ function RunDetailClient({ runId }: { runId: string }) {
               <span className="mono">{run.exit_code ?? "-"}</span>
               <span className="muted">（退出码 0 只代表进程正常退出，不代表业务投递成功）</span>
             </td></tr>
+          <tr>
+            <th>推送</th>
+            <td>
+              {(() => {
+                const b = deliveryBadge(run.delivery_status);
+                return b ? (
+                  <span className="badge" style={{ background: b.color }} title={b.hint}>{b.label}</span>
+                ) : <span className="muted">无推送动作</span>;
+              })()}
+            </td>
+          </tr>
         </tbody>
       </table>
 
@@ -196,7 +207,7 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
       <table>
         <thead>
           <tr>
-            <th>run_id</th><th>任务</th><th>状态</th><th>触发</th>
+            <th>run_id</th><th>任务</th><th>状态</th><th>推送</th><th>触发</th>
             <th>计划时间</th><th>开始</th><th>结束</th><th>耗时</th><th>退出码</th>
           </tr>
         </thead>
@@ -224,6 +235,14 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
                     style={{ display: "inline-block", width: 8, height: 8, marginLeft: 5,
                              border: "2px dashed #6d28d9", borderRadius: "50%", verticalAlign: "middle" }} />
                 )}
+              </td>
+              <td>
+                {(() => {
+                  const b = deliveryBadge(r.delivery_status);
+                  return b ? (
+                    <span className="badge" style={{ background: b.color }} title={b.hint}>{b.label}</span>
+                  ) : <span className="muted">-</span>;
+                })()}
               </td>
               <td>{r.trigger === "manual" ? "手动" : "定时"}</td>
               <td className="muted" title={r.scheduled_at || undefined}>{fmtTime(r.scheduled_at)}</td>

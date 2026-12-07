@@ -15,6 +15,22 @@ export interface Run {
   status: RunStatus;
   exit_code: number | null;
   missed_schedule_at: string | null;
+  /** 推送结果（2026-12-07 统一推送）：sent/duplicate/unknown/failed/done/skipped；null=无推送动作 */
+  delivery_status: string | null;
+}
+
+/** delivery_status 徽章：颜色 + 人话（推送失败不影响 run 终态，所以独立一列） */
+export function deliveryBadge(s: string | null): { label: string; color: string; hint: string } | null {
+  if (!s) return null;
+  const map: Record<string, { label: string; color: string; hint: string }> = {
+    sent: { label: "推送·已送达", color: "#16a34a", hint: "钉钉/RSS 投递成功" },
+    duplicate: { label: "推送·重复跳过", color: "#16a34a", hint: "同内容此前已送达，按回执跳过" },
+    done: { label: "推送·完成", color: "#16a34a", hint: "deliver 外部命令执行成功" },
+    unknown: { label: "推送·结果未知", color: "#d97706", hint: "投递结果未知（可能已进群），先核对群消息再决定是否重发" },
+    failed: { label: "推送·失败", color: "#dc2626", hint: "推送失败：查 run 日志 [deliver] 行；不影响任务本身的成功/失败" },
+    skipped: { label: "推送·跳过", color: "#6b7280", hint: "无正文可推，跳过" },
+  };
+  return map[s] || { label: `推送·${s}`, color: "#6b7280", hint: `未知推送状态：${s}` };
 }
 
 export interface TaskView {

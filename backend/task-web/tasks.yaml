@@ -689,19 +689,25 @@ tasks:
     cron: 0 11 * * mon,wed,fri
     timeout: 600
   # natgeo 已改造成 Hermes skill（skills/photo/natgeo-daily，翻译由 Hermes 模型
-  # 或 DeepSeek 完成，脚本自推钉钉），经 ohyes768 profile 的 Runs API 触发
+  # 或 DeepSeek 完成）。2026-12-07 起推送统一走 task-web 内置 deliver（notify.py
+  # + 公共 dingtalk-push CLI），skill 脚本只抓取+翻译+落盘（JSON + 消息 sidecar）。
+  # webhook 集中在 task-web 调度环境：TASKWEB_DELIVER_NATGEO_DINGTALK_WEBHOOK
+  # （群机器人安全设置用自定义关键词「国家地理」，勿加签；关键词缺省即 channel 名）。
+  # 推送结果记 runs.delivery_status，不影响 run 终态；正文优先取
+  # payload_from_path 的消息 sidecar，52 兜底路径上该文件不存在时回退
+  # final_response（pi 结构化中文报告）。
   - id: hermes-natgeo
     name: 国家地理每日一图（Hermes）
     group: ai
-    description: natgeo-daily skill 经 Runs API 触发（ohyes768 profile）
+    description: natgeo-daily skill 经 Runs API 触发（ohyes768 profile）；推送由 task-web deliver 统一投递
     targets: [dingtalk]
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      运行 python3 /home/ohyes768/skills/photo/natgeo-daily/scripts/natgeo_daily.py（自动抓取国家地理每日一图、翻译描述并推送钉钉）。完成后汇报：标题、摄影师、一句中文摘要、是否推送成功；脚本退出码非 0 时原样转述 stderr。
-      退出码语义：0=成功（输出含「按回执跳过」说明该内容此前已送达）；2=当日照片提取失败；3=钉钉推送被拒；5=投递结果未知（消息可能已进群）。
-      **退出码 5 时禁止重跑脚本或重新推送**——先核对群消息是否已有该条，确认没有再决定是否重发（重发同内容也会被回执去重）。
+      运行 python3 /home/ohyes768/skills/photo/natgeo-daily/scripts/natgeo_daily.py（自动抓取国家地理每日一图并翻译描述，数据与推送正文落盘 skill data/ 目录；脚本本身不推送钉钉，推送由 task-web 在 run 成功后统一投递）。完成后汇报：标题、摄影师、一句中文摘要；脚本退出码非 0 时原样转述 stderr。
+      退出码语义：0=抓取落盘成功；2=当日照片提取失败；4=其他异常。
+      脚本失败时不要自行重试推送（没有推送环节），只需如实汇报。
     skills: [natgeo-daily]
     env_file: /hermes-home/gw-8643.env
     network: nginx_nginx-bridge
@@ -712,8 +718,12 @@ tasks:
     # 首例 e2e：2026-12-07 hermes-natgeo-...-w52 于 52 成功，29 秒回传双语报告。
     fallback: worker52
     deliver:
-      kind: shell
-      command: python3 /skills/photo/natgeo-daily/scripts/push_fallback_result.py
+      kind: dingtalk
+      channel: natgeo
+      title: 国家地理每日一图
+      # 正常路径：脚本把 markdown 消息写到该 sidecar（含图链与图片）；52 兜底
+      # 路径文件在 52 侧不存在 → 自动回退 final_response（同旧 push_fallback_result 行为）
+      payload_from_path: /skills/photo/natgeo-daily/data/natgeo_msg_{today}.md
       timeout: 120
     # 13:15 避开每周一 13:30 路由器定时重启的断网窗口（11-09/16/23 三个周一
     # 均因重启期 DNS 失败导致 run 首次模型调用 APIConnectionError，详见记忆）

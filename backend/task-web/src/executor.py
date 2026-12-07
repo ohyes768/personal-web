@@ -260,8 +260,32 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
                 status = "fallback"
     db.update_run(run_id, finished_at=finished, duration_ms=_diff_ms(started, finished),
                   status=status, exit_code=exit_code)
+    if status == "success":
+        _deliver_after_success(run_id, task)
     logger.info("run %s 结束: %s exit=%s", run_id, status, exit_code)
     return status
+
+
+def _deliver_after_success(run_id: str, task: dict) -> None:
+    """普通执行路径的成功后内置推送（dingtalk/rss）。
+
+    仅 success 才推（失败/超时不把半成品推给群）；shell deliver 仍只在
+    worker52 回传路径生效（queue.complete），避免既有语义变化。
+    推送结果记 runs.delivery_status，失败不影响 run 终态。"""
+    try:
+        deliver_raw = task.get("deliver")
+        if not deliver_raw:
+            return
+        cfg = json.loads(deliver_raw) if isinstance(deliver_raw, str) else deliver_raw
+        if not isinstance(cfg, dict) or cfg.get("kind") not in ("dingtalk", "rss"):
+            return
+        from . import queue as _queue
+        delivery_status = _queue._run_deliver(cfg, final_response="", artifacts=[],
+                                              run_id=run_id)
+        if delivery_status:
+            db.update_run(run_id, delivery_status=delivery_status)
+    except Exception as e:
+        logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
 
 
 def execute_run(run_id: str, command: str, cwd_resolved: str | None,
