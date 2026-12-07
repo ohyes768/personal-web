@@ -168,3 +168,19 @@ def test_manual_run_worker52_channel(client):
     r = client.post("/api/tasks/demo-ai/run",
                     json={"password": "wrong", "channel": "worker52"})
     assert r.status_code == 401
+
+
+def test_worker_queue_requeue_allows_terminal_states(client):
+    from src import queue as wq
+    r = client.post("/api/tasks/demo-ai/run",
+                    json={"password": "test-pass", "channel": "worker52"})
+    run_id = r.json()["run_id"]
+    # 模拟 worker 领取后被回收成 interrupted
+    wq.claim()
+    db.update_run(run_id, status="interrupted", finished_at=db.now_str())
+    # 终态可以重投（重投按钮的核心场景）
+    assert wq.requeue(run_id) is True
+    assert db.get_run(run_id)["status"] == "queued"
+    # success 不允许重投
+    db.update_run(run_id, status="success")
+    assert wq.requeue(run_id) is False

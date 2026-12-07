@@ -83,6 +83,9 @@ export default function Worker52Page() {
     try {
       await apiSend("POST", `/worker-queue/${runId}/${action}`);
       await load();
+    } catch (e) {
+      // 失败必须有可见反馈（例如对 success run 重投会被后端 404 拒绝）
+      setError(String(e));
     } finally {
       setBusy("");
     }

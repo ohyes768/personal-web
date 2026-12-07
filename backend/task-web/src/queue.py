@@ -273,11 +273,15 @@ def _diff_ms(started: str, finished: str) -> int | None:
 
 
 def requeue(run_id: str) -> bool:
-    """页面管理动作：claimed/running 的 run 重新置回 queued（等 52 再领）。"""
+    """页面管理动作：重投——queued/running 重置排队，终态（interrupted/failed/
+    timeout）也重新排队等 52 再领（这正是「重投」按钮的用途）。
+    success 不允许重投（已完成的事不重跑，要重跑用「立即执行」）。
+    """
     row = db.get_conn().execute(
         "SELECT 1 FROM worker_queue WHERE run_id=?", (run_id,)).fetchone()
     run = db.get_run(run_id)
-    if row is None or run is None or run["status"] not in ("running", "queued"):
+    if row is None or run is None or run["status"] not in (
+            "running", "queued", "interrupted", "failed", "timeout"):
         return False
     db.get_conn().execute(
         "UPDATE worker_queue SET claimed_at=NULL, deadline=NULL WHERE run_id=?", (run_id,))
