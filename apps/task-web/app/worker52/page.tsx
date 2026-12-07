@@ -49,6 +49,7 @@ export default function Worker52Page() {
   const [busy, setBusy] = useState("");
   const [openArtifact, setOpenArtifact] = useState<{ run: string; name: string; content: string } | null>(null);
   const [artifactNames, setArtifactNames] = useState<Record<string, string[]>>({});
+  const [tab, setTab] = useState<"queue" | "history">("queue");
 
   const load = useCallback(async () => {
     try {
@@ -106,112 +107,143 @@ export default function Worker52Page() {
         <span className="muted">（每 15 秒自动刷新）</span>
       </p>
 
-      {/* 队列区 */}
-      <h2 style={{ fontSize: "1.05rem" }}>队列</h2>
-      {items.length === 0 ? (
-        <p className="muted">队列为空——hermes 限流失败的任务会出现在这里等 52 领取。</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>任务 / run</th><th>状态</th><th>等待 / 剩余</th><th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((it) => {
-              const left = minutesLeft(it.deadline);
-              const risk = left != null && left <= 0 ? "已超时待回收" : left != null && left < 10 ? `剩 ${left} 分钟` : null;
-              return (
-                <tr key={it.run_id}>
-                  <td>
-                    <strong>{it.name ? taskDisplayName(it.name) : it.task_id}</strong>
-                    <div className="mono muted truncate" title={it.run_id}>{it.run_id}</div>
-                  </td>
-                  <td>
-                    <span className="badge" style={{ background: statusColor(it.status) }}>
-                      {it.status === "queued" ? "待领取" : statusLabel(it.status)}
-                    </span>
-                    {risk && <span className="error-text"> {risk}</span>}
-                  </td>
-                  <td className="muted">
-                    {it.claimed_at
-                      ? <>领取于 {fmtTime(it.claimed_at)}</>
-                      : <>入队于 {fmtTime(it.scheduled_at)}</>}
-                    {left != null && left > 0 && <div>截止剩 {left} 分钟</div>}
-                  </td>
-                  <td>
-                    <button disabled={busy === it.run_id + "requeue"} onClick={() => act(it.run_id, "requeue")}>重投</button>{" "}
-                    <button disabled={busy === it.run_id + "abandon"} onClick={() => act(it.run_id, "abandon")}>放弃</button>
-                  </td>
+      {/* tabs */}
+      <div style={{ display: "flex", gap: 8, borderBottom: "1px solid #e2e5ea", marginBottom: 12 }}>
+        {(
+          [
+            ["queue", `队列（${items.length}）`],
+            ["history", `转投历史（${history.length}）`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            style={{
+              border: "none",
+              background: "none",
+              padding: "6px 4px",
+              marginBottom: -1,
+              borderBottom: tab === key ? "2px solid #1a66d6" : "2px solid transparent",
+              fontWeight: tab === key ? 600 : 400,
+              color: tab === key ? "#1a66d6" : "inherit",
+              cursor: "pointer",
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "queue" && (
+        <>
+          {items.length === 0 ? (
+            <p className="muted">队列为空——hermes 限流失败的任务会出现在这里等 52 领取。</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>任务 / run</th><th>状态</th><th>等待 / 剩余</th><th>操作</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {items.map((it) => {
+                  const left = minutesLeft(it.deadline);
+                  const risk = left != null && left <= 0 ? "已超时待回收" : left != null && left < 10 ? `剩 ${left} 分钟` : null;
+                  return (
+                    <tr key={it.run_id}>
+                      <td>
+                        <strong>{it.name ? taskDisplayName(it.name) : it.task_id}</strong>
+                        <div className="mono muted truncate" title={it.run_id}>{it.run_id}</div>
+                      </td>
+                      <td>
+                        <span className="badge" style={{ background: statusColor(it.status) }}>
+                          {it.status === "queued" ? "待领取" : statusLabel(it.status)}
+                        </span>
+                        {risk && <span className="error-text"> {risk}</span>}
+                      </td>
+                      <td className="muted">
+                        {it.claimed_at
+                          ? <>领取于 {fmtTime(it.claimed_at)}</>
+                          : <>入队于 {fmtTime(it.scheduled_at)}</>}
+                        {left != null && left > 0 && <div>截止剩 {left} 分钟</div>}
+                      </td>
+                      <td>
+                        <button disabled={busy === it.run_id + "requeue"} onClick={() => act(it.run_id, "requeue")}>重投</button>{" "}
+                        <button disabled={busy === it.run_id + "abandon"} onClick={() => act(it.run_id, "abandon")}>放弃</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </>
       )}
 
-      {/* 历史区 */}
-      <h2 style={{ fontSize: "1.05rem" }}>转投历史</h2>
-      {history.length === 0 ? (
-        <p className="muted">还没有转投记录。</p>
-      ) : (
-        <table>
-          <thead>
-            <tr><th>任务 / run</th><th>链路</th><th>时间 / 耗时</th><th>产物</th></tr>
-          </thead>
-          <tbody>
-            {history.map((h) => (
-              <tr key={h.run.run_id}>
-                <td>
-                  <strong>{taskDisplayName(h.run.task_id)}</strong>
-                  <div className="mono muted truncate" title={h.run.run_id}>{h.run.run_id}</div>
-                </td>
-                <td>
-                  {h.origin && (
-                    <span className="muted">
-                      hermes(
-                      <Link href={`/runs?runId=${h.origin.run_id}`} className="muted">
-                        {statusLabel(h.origin.status)}
-                      </Link>
-                      ) →{" "}
-                    </span>
-                  )}
-                  <span className="badge" style={{ background: statusColor(h.run.status) }}>
-                    52 {statusLabel(h.run.status)}
-                  </span>
-                  <div className="muted">
-                    <Link href={`/runs?runId=${h.run.run_id}`}>详情</Link>
-                  </div>
-                </td>
-                <td className="muted">
-                  {fmtTime(h.run.finished_at)}
-                  <div>{h.run.duration_ms != null ? `${(h.run.duration_ms / 1000).toFixed(1)}s` : "-"}</div>
-                </td>
-                <td>
-                  {(artifactNames[h.run.run_id] || []).length === 0
-                    ? <span className="muted">-</span>
-                    : (artifactNames[h.run.run_id] || []).map((n) => (
-                        <button key={n} onClick={() => openArtifactView(h.run.run_id, n)}>{n}</button>
-                      ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      {tab === "history" && (
+        <>
+          {history.length === 0 ? (
+            <p className="muted">还没有转投记录。</p>
+          ) : (
+            <table>
+              <thead>
+                <tr><th>任务 / run</th><th>链路</th><th>时间 / 耗时</th><th>产物</th></tr>
+              </thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.run.run_id}>
+                    <td>
+                      <strong>{taskDisplayName(h.run.task_id)}</strong>
+                      <div className="mono muted truncate" title={h.run.run_id}>{h.run.run_id}</div>
+                    </td>
+                    <td>
+                      {h.origin && (
+                        <span className="muted">
+                          hermes(
+                          <Link href={`/runs?runId=${h.origin.run_id}`} className="muted">
+                            {statusLabel(h.origin.status)}
+                          </Link>
+                          ) →{" "}
+                        </span>
+                      )}
+                      <span className="badge" style={{ background: statusColor(h.run.status) }}>
+                        52 {statusLabel(h.run.status)}
+                      </span>
+                      <div className="muted">
+                        <Link href={`/runs?runId=${h.run.run_id}`}>详情</Link>
+                      </div>
+                    </td>
+                    <td className="muted">
+                      {fmtTime(h.run.finished_at)}
+                      <div>{h.run.duration_ms != null ? `${(h.run.duration_ms / 1000).toFixed(1)}s` : "-"}</div>
+                    </td>
+                    <td>
+                      {(artifactNames[h.run.run_id] || []).length === 0
+                        ? <span className="muted">-</span>
+                        : (artifactNames[h.run.run_id] || []).map((n) => (
+                            <button key={n} onClick={() => openArtifactView(h.run.run_id, n)}>{n}</button>
+                          ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
 
-      {/* 产物查看 */}
-      {openArtifact && (
-        <div style={{ marginTop: 16 }}>
-          <h2 style={{ fontSize: "1.05rem" }}>
-            产物：{openArtifact.name}
-            <span className="mono muted">（{openArtifact.run}）</span>
-          </h2>
-          <pre className="mono" style={{ whiteSpace: "pre-wrap", background: "#f6f7f9", padding: 12, borderRadius: 6 }}>
-            {openArtifact.content}
-          </pre>
-          <button onClick={() => setOpenArtifact(null)}>收起</button>
-        </div>
+          {/* 产物查看 */}
+          {openArtifact && (
+            <div style={{ marginTop: 16 }}>
+              <h2 style={{ fontSize: "1.05rem" }}>
+                产物：{openArtifact.name}
+                <span className="mono muted">（{openArtifact.run}）</span>
+              </h2>
+              <pre className="mono" style={{ whiteSpace: "pre-wrap", background: "#f6f7f9", padding: 12, borderRadius: 6 }}>
+                {openArtifact.content}
+              </pre>
+              <button onClick={() => setOpenArtifact(null)}>收起</button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
