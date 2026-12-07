@@ -42,8 +42,8 @@ def _channel_env(channel: str, suffix: str) -> str:
     return os.environ.get(f"TASKWEB_DELIVER_{channel.upper().replace('-', '_')}_{suffix}", "")
 
 
-def _resolve_cli(env_var: str, relative: list[str], what: str) -> Path:
-    """定位正本脚本路径（不加载模块）：显式环境变量 > /skills > ~/skills。"""
+def _locate_module(env_var: str, relative: list[str], what: str) -> Path:
+    """定位正本模块文件路径：显式环境变量 > 容器 /skills 挂载 > 宿主 skills 目录。"""
     candidates: list[Path] = []
     configured = os.environ.get(env_var)
     if configured:
@@ -58,25 +58,15 @@ def _resolve_cli(env_var: str, relative: list[str], what: str) -> Path:
         f"未找到{what}正本（设 {env_var} 指向其 scripts 目录，"
         f"或确认 skills 仓库已挂载到 /skills）")
 
+
 def _load_module(env_var: str, relative: list[str], what: str):
-    """加载正本模块：显式环境变量 > 容器 /skills 挂载 > 宿主 skills 目录探测。"""
-    candidates: list[Path] = []
-    configured = os.environ.get(env_var)
-    if configured:
-        candidates.append(Path(configured).expanduser())
-    for base in ("/skills", str(Path.home() / "skills")):
-        for rel in relative:
-            candidates.append(Path(base) / rel)
-    for path in candidates:
-        if path.is_file():
-            spec = importlib.util.spec_from_file_location(
-                f"taskweb_notify_{path.stem}", path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module
-    raise RuntimeError(
-        f"未找到{what}正本（设 {env_var} 指向其 scripts 目录，"
-        f"或确认 skills 仓库已挂载到 /skills）")
+    """加载正本模块（dingtalk_push 需要函数调用）。"""
+    path = _locate_module(env_var, relative, what)
+    spec = importlib.util.spec_from_file_location(
+        f"taskweb_notify_{path.stem}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def push_dingtalk(channel: str, title: str, text: str,
@@ -120,7 +110,7 @@ def push_rss(channel: str, title: str, text: str,
             f"未设置 TASKWEB_DELIVER_{channel.upper().replace('-', '_')}_RSS_SOURCE"
             "（或 deliver.source）后重试")
     try:
-        cli = _resolve_cli(
+        cli = _locate_module(
             "TASKWEB_RSS_RELAY_DIR",
             ["knowledge/rss-relay-publish/scripts/rss_publish.py"],
             "rss-relay-publish CLI")

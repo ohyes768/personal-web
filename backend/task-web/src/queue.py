@@ -480,8 +480,9 @@ def read_artifact(run_id: str, name: str) -> str | None:
 
 
 def _artifact_dir(run_id: str, task_id: str) -> Path:
-    root = get_workspace_root() or Path("/tmp")
-    return root / "deliver" / task_id / run_id
+    # 2026-12-07 修复：产物原先放 /workspace/deliver（容器可写层，不在任何卷里），
+    # 容器重建即丢失（16:42 hk-ipo run 的报告即此因）。挪到 /app/data 持久卷。
+    return get_log_dir().parent / "deliver" / task_id / run_id
 
 
 def _deliver_cfg(task: dict) -> dict:
