@@ -118,6 +118,7 @@ export function statusLabel(s: string): string {
   const map: Record<string, string> = {
     waiting: "等待", running: "运行中", success: "成功", failed: "失败",
     timeout: "超时", interrupted: "中断", skipped: "跳过",
+    queued: "待领取", fallback: "已转投52",
   };
   return map[s] ?? s;
 }
@@ -132,6 +133,8 @@ export function statusHint(s: string): string {
     timeout: "超时：超过该任务配置的超时时间被强杀",
     interrupted: "中断：进程被打断；含漏执行补记（到点没跑，事后补一条记录）",
     skipped: "跳过：该时刻被主动跳过，不视为异常",
+    queued: "52 队列待领取：hermes 限流失败转投，52 机器会来领取",
+    fallback: "已转投：hermes 限流失败（429 等），任务已转投 52 队列补跑",
   };
   return map[s] ?? "";
 }
@@ -141,6 +144,7 @@ export function statusColor(s: string): string {
   const map: Record<string, string> = {
     waiting: "#92400e", running: "#1d4ed8", success: "#15803d",
     failed: "#b91c1c", timeout: "#c2410c", interrupted: "#6d28d9", skipped: "#4b5563",
+    queued: "#0e7490", fallback: "#6d28d9",
   };
   return map[s] ?? "#374151";
 }

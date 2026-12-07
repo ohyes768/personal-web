@@ -236,6 +236,105 @@ def _diff_ms(started: str, finished: str) -> int | None:
         return None
 
 
+def requeue(run_id: str) -> bool:
+    """页面管理动作：claimed/running 的 run 重新置回 queued（等 52 再领）。"""
+    row = db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE run_id=?", (run_id,)).fetchone()
+    run = db.get_run(run_id)
+    if row is None or run is None or run["status"] not in ("running", "queued"):
+        return False
+    db.get_conn().execute(
+        "UPDATE worker_queue SET claimed_at=NULL, deadline=NULL WHERE run_id=?", (run_id,))
+    db.update_run(run_id, status="queued", started_at=None, finished_at=None)
+    db.get_conn().commit()
+    _, fh = _append_log(run_id)
+    fh.write("[task-web] 页面操作：重投（重置为 queued）\n".encode())
+    fh.close()
+    return True
+
+
+def abandon(run_id: str, reason: str = "") -> bool:
+    """页面管理动作：放弃该转投（run 置 failed，队列行清除）。"""
+    row = db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE run_id=?", (run_id,)).fetchone()
+    run = db.get_run(run_id)
+    if row is None or run is None or run["status"] not in ("running", "queued"):
+        return False
+    finished = db.now_str()
+    started = run.get("started_at") or finished
+    db.update_run(run_id, finished_at=finished, duration_ms=_diff_ms(started, finished),
+                  status="failed", exit_code=None)
+    db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
+    db.get_conn().commit()
+    _, fh = _append_log(run_id)
+    fh.write(f"[task-web] 页面操作：放弃该转投 {reason}\n".encode())
+    fh.close()
+    return True
+
+
+def list_queue() -> list[dict]:
+    """队列区数据：worker_queue join runs（含 deadline/claimed_at，页面算倒计时）。"""
+    rows = db.get_conn().execute(
+        """SELECT q.run_id, q.task_id, q.claimed_at, q.deadline,
+                  r.status, r.started_at, r.finished_at, r.scheduled_at, t.name
+           FROM worker_queue q
+           JOIN runs r ON r.run_id = q.run_id
+           LEFT JOIN tasks t ON t.id = q.task_id
+           ORDER BY q.rowid"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def list_history(limit: int = 50) -> list[dict]:
+    """历史区：转投相关 run（worker52 触发或 fallback 终态），含原 hermes run 链。"""
+    runs = db.list_runs(limit=500)
+    out: list[dict] = []
+    for r in runs:
+        if r["trigger"] != "worker52" and r["status"] != "fallback":
+            continue
+        orig = None
+        if r["trigger"] == "worker52":
+            # 找同任务紧邻的前一条非 worker52 run（转投来源）
+            for x in runs:
+                if (x["task_id"] == r["task_id"] and x["run_id"] != r["run_id"]
+                        and x["trigger"] != "worker52"
+                        and (x.get("finished_at") or "") <= (r.get("scheduled_at") or r["run_id"])):
+                    orig = {"run_id": x["run_id"], "status": x["status"],
+                            "finished_at": x.get("finished_at")}
+                    break
+        out.append({"run": r, "origin": orig})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def list_artifacts(run_id: str) -> list[dict]:
+    """run 的 deliver 产物清单（workspace/deliver/<task>/<run>/）。"""
+    run = db.get_run(run_id)
+    if run is None:
+        return []
+    d = _artifact_dir(run_id, run["task_id"])
+    if not d.exists():
+        return []
+    return [{"name": p.name, "size": p.stat().st_size} for p in sorted(d.iterdir()) if p.is_file()]
+
+
+def read_artifact(run_id: str, name: str) -> str | None:
+    run = db.get_run(run_id)
+    if run is None:
+        return None
+    safe = re.sub(r"[^A-Za-z0-9._\-]", "_", name)
+    p = _artifact_dir(run_id, run["task_id"]) / safe
+    if not p.is_file():
+        return None
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def _artifact_dir(run_id: str, task_id: str) -> Path:
+    root = get_workspace_root() or Path("/tmp")
+    return root / "deliver" / task_id / run_id
+
+
 def _deliver_cfg(task: dict) -> dict:
     raw = task.get("deliver")
     if not raw:
