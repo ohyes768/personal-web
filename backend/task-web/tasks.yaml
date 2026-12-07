@@ -376,7 +376,7 @@ tasks:
   - id: hermes-hk-ipo-research
     name: 港股IPO每日研究（Hermes）
     group: ai
-    description: hk-ipo-research skill，产出推 RSS（已核实 prompt 内置推送步骤）
+    description: hk-ipo-research skill，产出落盘后由 task-web deliver 逐篇推 RSS（2026-12-07 起）
     targets: [rss]
     engine: docker
     image: hermes-trigger:latest
@@ -395,29 +395,13 @@ tasks:
          - 拿不到时仍可推送，但保留 `quality_warnings`
       4. 一次性写 **1 只 = 1 篇 Markdown**，路径 `~/.hermes/cron/output/hk-ipo-daily-{YYYY-MM-DD}-{code}.md`
       5. Markdown 包含 references/report-contract.md 的 8 个二级标题（必备章节尽量齐全）
-      6. **重要**：生成 Markdown 后**立即调用** publish_report.py 推送，每只都必须显式带 `--allow-duplicate`（PITFALL #30：批次内第 2-N 只不加会被 relay 误判 duplicate 而丢报告）：
+      6. **不要自行调用任何推送脚本**（2026-12-07 起推送由 task-web 在 run 成功后统一投递：deliver 逐篇读取 `~/.hermes/cron/output/hk-ipo-daily-{今日}-*.md` 推 RSS）。你只负责把每篇 Markdown 写到上述路径，写完即止。
 
-      ```bash
-      python3 ~/.hermes/skills/hk-ipo-research/scripts/publish_report.py <md-path> \
-        --title "YYYY-MM-DD 港股打新｜公司名（00000.HK）｜66分 B" \
-        --endpoint https://web.duomi77.cn:9443/rss/api/rss-relay/post \
-        --source hk-ipo-research \
-        --insecure \
-        --allow-duplicate
-      ```
-
-      推送成功后从返回 JSON 里直接取 `detail_url` 字段（relay 已现成拼好 `/view/{id}` 完整链接），**不要自己拼**。若 `detail_url` 为空则用 `id` 字段拼 `https://web.duomi77.cn:9443/rss/view/{id}` 兜底。
-
-      7. 财务字段未找到时，RSS 会告警但默认继续推；如想强制门禁，追加 `--strict`。
-      8. 不要合并多只新股；每只独立生成 + 独立推送。
-      9. 用中文输出，时间使用 Asia/Hong_Kong。
-      10. **工具调用预算**：≤ 30 次；每只新股 ≤ 8 次。
-
-      不要超过 20 分钟。报告存在关键占位符时不得推送。
+      不要超过 20 分钟。报告存在关键占位符时不得写盘（视为未完成）。
 
       ## ⭐ 微信摘要（final response 必填，最后一步）
 
-      所有 publish_report.py 都跑完后，你的 final response（也就是 cron 自动 deliver 到 Home 微信 + 飞书的内容）必须是 **≤ 500 字的极简摘要**，严格按以下格式输出，不要复述报告全文、不要把 Markdown 粘贴进 final response（PITFALL #10a：完整报告约 37000 字符会被切 18 次发 iLink 触发限流）：
+      所有 Markdown 写盘完成后，你的 final response（也就是 cron 自动 deliver 到 Home 微信 + 飞书的内容）必须是 **≤ 500 字的极简摘要**，严格按以下格式输出，不要复述报告全文、不要把 Markdown 粘贴进 final response（PITFALL #10a：完整报告约 37000 字符会被切 18 次发 iLink 触发限流）：
 
       ```
       【YYYY-MM-DD 港股打新｜共 N 只新股】
@@ -425,14 +409,12 @@ tasks:
       • 03228 景旺电子（10.8-10.15 招股）｜62 B-｜现金 1 手｜风险：H1 净利 -25.3%
       • 03757 罗博特科（10.13-10.16 招股）｜35 C｜建议回避｜风险：2025 由盈转亏 -204%
 
-      📄 03228 完整阅读：<detail_url 或 https://web.duomi77.cn:9443/rss/view/{RSS_ID_1}>
-      📄 03757 完整阅读：<detail_url 或 https://web.duomi77.cn:9443/rss/view/{RSS_ID_2}>
-
-      ⚠️ 仅为研究参考，不构成认购或买卖建议。
+      ⚠️ 仅为研究参考，不构成认购或买卖建议。完整报告稍后见 RSS（task-web 自动推送）。
       ```
 
       硬规则：
       - 每只 1 行 bullet：代码 + 招股期 + 评分 + 1 句建议 + 1 句核心风险
+      - **不要**输出「完整阅读」链接：推送由 task-web 统一投递，你写摘要时链接尚未生成
       - N = 0 时 final response 只发一行：`【YYYY-MM-DD 港股打新】今日无新股可申购`
       - 完整 Markdown 已落 `~/.hermes/cron/output/hk-ipo-daily-YYYY-MM-DD-<code>.md`
       - 禁止把 Markdown 全文、表格、免责声明复制到 final response
@@ -441,11 +423,23 @@ tasks:
     network: nginx_nginx-bridge
     cron: "30 8 * * mon-fri"
     timeout: 3600
+    # 2026-12-07 统一推送：run 成功后 deliver 逐篇推 RSS。
+    # 正常路径读 ~/.hermes（容器内 /hermes-home）当日产物；52 兜底路径回传的
+    # 同名产物也纳入（artifact_glob）；0 篇 = 无新股，记 skipped 不算失败。
+    deliver:
+      kind: rss
+      channel: hkipo
+      insecure: true
+      source: hk-ipo-research
+      multi:
+        path_glob: /hermes-home/cron/output/hk-ipo-daily-{today_iso}-*.md
+        artifact_glob: "hk-ipo-daily-*.md"
+      timeout: 120
 
   - id: hermes-hk-ipo-backtest
     name: 港股IPO回测审计（Hermes）
     group: ai
-    description: hk-ipo-backtest skill，推 RSS（已核实 prompt 内置推送步骤）
+    description: hk-ipo-backtest skill，产出落盘后由 task-web deliver 逐篇推 RSS（2026-12-07 起）
     targets: [rss]
     engine: docker
     image: hermes-trigger:latest
@@ -464,20 +458,10 @@ tasks:
       7. 解锁后读取真实结果（最终发售价、暗盘、上市首日开盘/最高/最低/收盘）
       8. 按 references/report-contract.md 输出：暗盘方向是否命中、首日开盘方向是否命中、推荐股票表现、高分破发反例、低分上涨反例
       9. **每只独立**生成 Markdown，路径 `~/.hermes/cron/output/hk-ipo-backtest-{YYYY-MM-DD}-{code}.md`
-      10. **重要**：生成 Markdown 后**立即调用** publish_report.py：
+      10. **不要自行调用任何推送脚本**（2026-12-07 起推送由 task-web 在 run 成功后统一投递：deliver 逐篇读取 `~/.hermes/cron/output/hk-ipo-backtest-{今日}-*.md` 推 RSS，source=hk-ipo-backtest）。你只负责把每篇 Markdown 写到上述路径，写完即止。
 
-      ```bash
-      python3 ~/.hermes/skills/hk-ipo-research/scripts/publish_report.py <md-path> \
-        --report-type backtest \
-        --title "YYYY-MM-DD 港股IPO回测｜公司名（00000.HK）｜预测命中" \
-        --endpoint https://web.duomi77.cn:9443/rss/api/rss-relay/post \
-        --source hk-ipo-backtest \
-        --insecure
-      ```
-
-      11. 当天有 N 只成熟案例就推送 N 篇；无成熟案例则不推送。
+      11. 当天有 N 只成熟案例就写 N 篇；无成熟案例则不写（0 篇时 final response 说明「今日无成熟回测案例」）。
       12. 结论只能是 `预测命中` / `部分命中` / `预测未命中`。
-      13. 财务/股东字段未找到时 RSS 会告警但默认继续推；如想强制门禁，追加 `--strict`。
 
       不要超过 20 分钟。**严禁未来数据泄漏**。工具调用预算 ≤ 30 次。
     skills: [hk-ipo-backtest]
@@ -485,6 +469,16 @@ tasks:
     network: nginx_nginx-bridge
     cron: "0 16 * * mon-fri"
     timeout: 3600
+    # 2026-12-07 统一推送：同 research 任务，逐篇推 RSS，source=hk-ipo-backtest。
+    deliver:
+      kind: rss
+      channel: hkipo
+      insecure: true
+      source: hk-ipo-backtest
+      multi:
+        path_glob: /hermes-home/cron/output/hk-ipo-backtest-{today_iso}-*.md
+        artifact_glob: "hk-ipo-backtest-*.md"
+      timeout: 120
 
   - id: hermes-a-share-macro-impact
     name: A股宏观影响周报（Hermes）

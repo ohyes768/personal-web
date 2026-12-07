@@ -244,6 +244,92 @@ def _run_deliver_and_record(cfg: dict, final_response: str,
         db.update_run(run_id, delivery_status=delivery_status)
 
 
+# ---------------------------------------------------------------------------
+# deliver.multi：一次 run 推多条（如 hk-ipo 每股一篇报告）
+# ---------------------------------------------------------------------------
+
+def _deliver_multi_files(cfg: dict, artifacts: list[str]) -> list[Path]:
+    """汇总待推文件：payload 路径 glob（NAS 本地）+ 同名模式匹配的回传产物。"""
+    from . import notify
+    files: dict[str, Path] = {}
+    multi = cfg.get("multi") or {}
+    path_glob = str(multi.get("path_glob") or "").strip()
+    if path_glob:
+        rendered = notify.render_payload_path(path_glob)
+        base = rendered.parent
+        for p in sorted(base.glob(rendered.name)):
+            if p.is_file():
+                files[str(p)] = p
+    artifact_glob = str(multi.get("artifact_glob") or "").strip()
+    if artifact_glob:
+        import fnmatch
+        for art in artifacts or []:
+            p = Path(art)
+            if p.is_file() and fnmatch.fnmatch(p.name, artifact_glob):
+                files.setdefault(str(p), p)
+    return list(files.values())
+
+
+def _deliver_title_from_content(text: str, path: Path,
+                                title_regex: str) -> str:
+    """条目标题：title_regex 首个捕获组 > 首个 markdown 一级标题 > 文件名。"""
+    import re as _re
+    if title_regex:
+        m = _re.search(title_regex, text, _re.M)
+        if m:
+            return (m.group(1) if m.groups() else m.group(0)).strip()
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return path.stem
+
+
+def _run_deliver_multi(kind: str, cfg: dict, final_response: str,
+                       artifacts: list[str], run_id: str) -> str:
+    """多条推送：逐文件调 notify，返回聚合 delivery_status。
+
+    单条失败不影响其他条；聚合口径：全 ok → sent；部分 ok → partial；
+    全不 ok → unknown（有 unknown）否则 failed；无匹配文件 → skipped。"""
+    from . import notify
+    channel = (cfg.get("channel") or "").strip()
+    multi = cfg.get("multi") or {}
+    title_regex = str(multi.get("title_regex") or "").strip()
+    files = _deliver_multi_files(cfg, artifacts)
+    _, fh = _append_log(run_id)
+    if not files:
+        fh.write(f"[deliver] multi/{channel} 无匹配文件，跳过\n".encode())
+        fh.close()
+        logger.info("run %s deliver multi/%s 无匹配文件，跳过", run_id, channel)
+        return "skipped"
+    ok, unknown, failed = 0, 0, 0
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            failed += 1
+            fh.write(f"[deliver] multi {path.name} 读取失败 {e}\n".encode())
+            continue
+        title = _deliver_title_from_content(text, path, title_regex)
+        status, detail = notify.push(kind, channel, title, text,
+                                     source=(cfg.get("source") or "").strip() or None,
+                                     insecure=bool(cfg.get("insecure")))
+        if status in (notify.STATUS_SENT, notify.STATUS_DUPLICATE):
+            ok += 1
+        elif status == notify.STATUS_UNKNOWN:
+            unknown += 1
+        else:
+            failed += 1
+        fh.write(f"[deliver] multi[{path.name}] 「{title}」-> {status} {detail}\n".encode())
+        logger.info("run %s deliver multi %s: %s", run_id, path.name, status)
+    fh.close()
+    total = len(files)
+    if ok == total:
+        return notify.STATUS_SENT
+    if ok:
+        return "partial"
+    return notify.STATUS_UNKNOWN if unknown else notify.STATUS_FAILED
+
+
 def sweep_expired() -> int:
     """claim 后超 deadline 未回传 → run failed（52 掉线防悬挂）。"""
     conn = db.get_conn()
@@ -434,6 +520,9 @@ def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
             return None
         if kind in ("dingtalk", "rss"):
             from . import notify
+            if isinstance(cfg.get("multi"), dict):
+                return _run_deliver_multi(kind, cfg, final_response,
+                                          artifacts, run_id)
             title = (cfg.get("title") or "").strip()
             if not title:
                 run = db.get_run(run_id) or {}
@@ -447,7 +536,9 @@ def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
                 return "skipped"
             dedupe_key = (cfg.get("dedupe_key") or "").strip() or None
             status, detail = notify.push(kind, cfg.get("channel") or "",
-                                         title, message, dedupe_key)
+                                         title, message, dedupe_key,
+                                         source=(cfg.get("source") or "").strip() or None,
+                                         insecure=bool(cfg.get("insecure")))
             _, fh = _append_log(run_id)
             fh.write(f"[deliver] {kind}/{cfg.get('channel')} -> {status}"
                      f" {detail}\n".encode())

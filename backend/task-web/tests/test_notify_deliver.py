@@ -160,3 +160,86 @@ def test_runs_table_has_delivery_status(env):
     cols = {r[1] for r in db.get_conn().execute(
         "PRAGMA table_info(runs)").fetchall()}
     assert "delivery_status" in cols
+
+
+# ---------------------------------------------------------------------------
+# deliver.multi：一次 run 逐篇推多条
+# ---------------------------------------------------------------------------
+
+def test_registry_multi_requires_glob(client, env):
+    try:
+        _sync(env, 'tasks:\n  - id: m1\n    command: x\n'
+                   '    deliver: {kind: rss, channel: hkipo, multi: {}}\n')
+    except ValueError as e:
+        assert "path_glob 或 artifact_glob" in str(e)
+    else:
+        raise AssertionError("multi 缺 glob 未拒绝")
+
+
+def test_registry_multi_ok(client, env):
+    _sync(env, 'tasks:\n  - id: m2\n    command: x\n'
+               '    deliver: {kind: rss, channel: hkipo, source: hk-ipo-research,\n'
+               '               insecure: true,\n'
+               '               multi: {path_glob: "/tmp/x-{today}-*.md"}}\n')
+    deliver = json.loads(db.get_task("m2")["deliver"])
+    assert deliver["multi"]["path_glob"] == "/tmp/x-{today}-*.md"
+    assert deliver["source"] == "hk-ipo-research"
+    assert deliver["insecure"] is True
+
+
+def test_multi_files_from_path_glob(client, env, tmp_path):
+    from datetime import date
+    from src import queue
+    d = date.today().isoformat()
+    (tmp_path / f"hk-ipo-daily-{d}-03228.md").write_text("# A\n正文", encoding="utf-8")
+    (tmp_path / f"hk-ipo-daily-{d}-03757.md").write_text("# B\n正文", encoding="utf-8")
+    (tmp_path / "hk-ipo-other.md").write_text("# C\n不该匹配", encoding="utf-8")
+    cfg = {"multi": {"path_glob": f"{tmp_path}/hk-ipo-daily-{{today_iso}}-*.md"}}
+    files = queue._deliver_multi_files(cfg, [])
+    assert len(files) == 2
+
+
+def test_multi_files_artifact_glob_dedupes(client, env, tmp_path):
+    from src import queue
+    art = tmp_path / "hk-ipo-backtest-2026-12-08-09999.md"
+    art.write_text("# 回测", encoding="utf-8")
+    cfg = {"multi": {"path_glob": f"{tmp_path}/nope-{{today}}-*.md",
+                     "artifact_glob": "hk-ipo-backtest-*.md"}}
+    files = queue._deliver_multi_files(cfg, [str(art)])
+    assert [p.name for p in files] == [art.name]
+
+
+def test_title_from_first_heading_then_regex(client, env):
+    from src import queue
+    assert queue._deliver_title_from_content("# 12-08 港股打新｜甲（00001.HK）\n正文",
+                                             __import__("pathlib").Path("x.md"),
+                                             "") == "12-08 港股打新｜甲（00001.HK）"
+    assert queue._deliver_title_from_content("无标题正文", __import__("pathlib").Path("back-09999.md"),
+                                             "") == "back-09999"
+    assert queue._deliver_title_from_content("v1 甲\n# 其他", __import__("pathlib").Path("x.md"),
+                                             r"^v1 (.+)$") == "甲"
+
+
+def test_run_deliver_multi_aggregates(client, env, tmp_path, monkeypatch):
+    from src import queue
+    from src import notify
+    run_id = _insert_run("m9-20261208-000000-xyz", "m9")
+    good = tmp_path / "a-1.md"
+    good.write_text("# 甲\n正文", encoding="utf-8")
+    bad = tmp_path / "a-2.md"
+    bad.write_text("# 乙\n正文", encoding="utf-8")
+
+    def fake_push(kind, channel, title, text, dedupe_key=None, **kw):
+        return (notify.STATUS_SENT, "ok") if title == "甲" else (notify.STATUS_FAILED, "boom")
+
+    monkeypatch.setattr(notify, "push", fake_push)
+    cfg = {"kind": "rss", "channel": "hkipo",
+           "multi": {"path_glob": f"{tmp_path}/a-*.md"}}
+    assert queue._run_deliver(cfg, "", [], run_id) == "partial"
+
+    monkeypatch.setattr(notify, "push", lambda *a, **k: (notify.STATUS_SENT, "ok"))
+    assert queue._run_deliver(cfg, "", [], run_id) == notify.STATUS_SENT
+
+    cfg_empty = {"kind": "rss", "channel": "hkipo",
+                 "multi": {"path_glob": f"{tmp_path}/none-*.md"}}
+    assert queue._run_deliver(cfg_empty, "", [], run_id) == "skipped"

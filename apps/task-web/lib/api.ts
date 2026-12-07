@@ -28,7 +28,8 @@ export function deliveryBadge(s: string | null): { label: string; color: string;
     done: { label: "推送·完成", color: "#16a34a", hint: "deliver 外部命令执行成功" },
     unknown: { label: "推送·结果未知", color: "#d97706", hint: "投递结果未知（可能已进群），先核对群消息再决定是否重发" },
     failed: { label: "推送·失败", color: "#dc2626", hint: "推送失败：查 run 日志 [deliver] 行；不影响任务本身的成功/失败" },
-    skipped: { label: "推送·跳过", color: "#6b7280", hint: "无正文可推，跳过" },
+    partial: { label: "推送·部分成功", color: "#d97706", hint: "多条推送部分成功：逐条结果见 run 日志 [deliver] multi 行" },
+    skipped: { label: "推送·跳过", color: "#6b7280", hint: "无正文/无匹配文件可推，跳过" },
   };
   return map[s] || { label: `推送·${s}`, color: "#6b7280", hint: `未知推送状态：${s}` };
 }

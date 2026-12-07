@@ -90,13 +90,19 @@ def push_dingtalk(channel: str, title: str, text: str,
 
 def push_rss(channel: str, title: str, text: str,
              dedupe_key: str | None = None,
-             timeout: float = 20.0) -> tuple[str, str]:
-    """经公共 rss-relay-publish CLI 发一条RSS条目，返回 (status, detail)。"""
-    source = _channel_env(channel, "RSS_SOURCE").strip()
+             timeout: float = 20.0,
+             source: str | None = None,
+             insecure: bool = False) -> tuple[str, str]:
+    """经公共 rss-relay-publish CLI 发一条RSS条目，返回 (status, detail)。
+
+    source 缺省取 TASKWEB_DELIVER_<CH>_RSS_SOURCE；调用方（deliver cfg）
+    也可直接给非密的 source（如 hk-ipo-research / hk-ipo-backtest）。
+    """
+    source = (source or _channel_env(channel, "RSS_SOURCE")).strip()
     if not source:
         return STATUS_FAILED, (
             f"未设置 TASKWEB_DELIVER_{channel.upper().replace('-', '_')}_RSS_SOURCE"
-            "（写入 task-web 后端调度环境后重试）")
+            "（或 deliver.source）后重试")
     try:
         cli = _load_module(
             "TASKWEB_RSS_RELAY_DIR",
@@ -114,6 +120,8 @@ def push_rss(channel: str, title: str, text: str,
             "--title", title, "--channel", channel, "--source", source,
             "--dedupe-key", dedupe_key or f"{channel}:{title}",
             "--timeout", str(timeout)]
+    if insecure:
+        args.append("--insecure")
     base_url = os.environ.get("RSS_RELAY_BASE_URL", "").strip()
     if base_url:
         args.extend(["--base-url", base_url])
@@ -128,6 +136,13 @@ def push_rss(channel: str, title: str, text: str,
     detail = ((proc.stdout or "") + (proc.stderr or "")).strip()[-500:]
     code = proc.returncode
     if code in _RSS_EXIT_OK:
+        # CLI 退出码 0 覆盖 published/duplicate/preview：从 stdout JSON 里分辨
+        try:
+            status = str(json.loads((proc.stdout or "").strip()).get("status") or "")
+        except (ValueError, TypeError):
+            status = ""
+        if status == "duplicate":
+            return STATUS_DUPLICATE, detail
         return STATUS_SENT, detail
     if "unknown" in detail.lower():
         return STATUS_UNKNOWN, detail
@@ -135,11 +150,14 @@ def push_rss(channel: str, title: str, text: str,
 
 
 def push(kind: str, channel: str, title: str, text: str,
-         dedupe_key: str | None = None) -> tuple[str, str]:
+         dedupe_key: str | None = None,
+         source: str | None = None,
+         insecure: bool = False) -> tuple[str, str]:
     if kind == "dingtalk":
         return push_dingtalk(channel, title, text, dedupe_key)
     if kind == "rss":
-        return push_rss(channel, title, text, dedupe_key)
+        return push_rss(channel, title, text, dedupe_key,
+                        source=source, insecure=insecure)
     return STATUS_FAILED, f"未知推送渠道 kind={kind}"
 
 

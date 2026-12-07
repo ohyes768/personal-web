@@ -128,6 +128,16 @@ def sync_registry() -> list[str]:
             if not _SKILL_NAME_RE.match(channel):
                 raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
                                  f"如 natgeo；映射环境变量前缀 TASKWEB_DELIVER_）: {channel!r}")
+            multi = deliver.get("multi")
+            if multi is not None:
+                if not isinstance(multi, dict):
+                    raise ValueError(f"任务 {t['id']} deliver.multi 必须是对象: {multi!r}")
+                if not (multi.get("path_glob") or multi.get("artifact_glob")):
+                    raise ValueError(f"任务 {t['id']} deliver.multi 至少要配 "
+                                     f"path_glob 或 artifact_glob 之一")
+                for opt in ("source", "title_regex"):
+                    if not isinstance(deliver.get(opt), (str, type(None))):
+                        raise ValueError(f"任务 {t['id']} deliver.{opt} 必须是字符串")
         db.upsert_task({
             "id": t["id"],
             "name": t.get("name", t["id"]),
