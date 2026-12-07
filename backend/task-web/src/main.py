@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api import routes
 from src.api.routes import router
+from src.api.worker import router as worker_router
 from src.config import get_server_host, get_server_port, get_timezone
 from src.db import init_db
 from src.profiles import catalog as profile_catalog
@@ -59,6 +60,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router, prefix="/api")
+app.include_router(worker_router, prefix="/api")
 
 
 if __name__ == "__main__":

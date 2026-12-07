@@ -35,6 +35,8 @@ VALID_GROUPS = ("script", "ai")
 _LEGACY_GROUPS = {"hermes": "ai"}  # 旧值兼容
 # 输出目的（多选）：钉钉 / 微信 / RSS 中转服务
 VALID_TARGETS = ("dingtalk", "wechat", "rss", "web")
+# 降级算力节点：仅限流类失败转投（见 queue.py）；52 机器经 nginx 反代拉取
+VALID_FALLBACK = ("worker52",)
 # 涉及的 skill 名：Hermes skill 目录名（如 gold-price-brief）。只允许目录名安全字符，
 # 免得写进 yaml 的是说明文字/路径，页面上展示出来也没法对应到真实 skill。
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]*$")
@@ -111,6 +113,15 @@ def sync_registry() -> list[str]:
         skills = _parse_skills(t.get("skills"))
         prompt = t.get("prompt")
         prompt = prompt.strip() if isinstance(prompt, str) and prompt.strip() else None
+        fallback = t.get("fallback")
+        if fallback is not None and fallback not in VALID_FALLBACK:
+            raise ValueError(f"任务 {t['id']} fallback 非法: {fallback}（可选 {VALID_FALLBACK}）")
+        deliver = t.get("deliver") or {}
+        if not isinstance(deliver, dict):
+            raise ValueError(f"任务 {t['id']} deliver 必须是对象: {deliver!r}")
+        if deliver.get("kind") not in (None, "none", "archive", "shell"):
+            raise ValueError(f"任务 {t['id']} deliver.kind 非法: {deliver.get('kind')}"
+                             f"（可选 none/archive/shell）")
         db.upsert_task({
             "id": t["id"],
             "name": t.get("name", t["id"]),
@@ -130,6 +141,8 @@ def sync_registry() -> list[str]:
             "targets": json.dumps(targets, ensure_ascii=False),
             "skills": json.dumps(skills, ensure_ascii=False) if skills else None,
             "prompt": prompt,
+            "fallback": fallback,
+            "deliver": json.dumps(deliver, ensure_ascii=False) if deliver else None,
         })
         db.ensure_schedule(t["id"], t.get("cron", ""), int(t.get("timeout", 600)))
         ids.append(t["id"])

@@ -101,6 +101,13 @@ class TaskScheduler:
     def _tick(self) -> None:
         db.set_heartbeat()
         try:
+            from . import queue
+            expired = queue.sweep_expired()
+            if expired:
+                logger.warning("worker52 队列回收 %d 条超时 run", expired)
+        except Exception:
+            logger.exception("worker52 队列回收异常")
+        try:
             self._detect_missed()
         except Exception:
             logger.exception("漏执行检测异常")

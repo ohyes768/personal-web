@@ -250,6 +250,14 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
         err_fh.close()
 
     finished = db.now_str()
+    # fallback: worker52 —— 仅限流/配额类失败转投 52 拉取队列（queue.py），
+    # 其他失败维持 failed 不掩盖（2026-12-07 定稿）
+    if status == "failed" and task.get("fallback") == "worker52":
+        from . import queue as _queue
+        err_text = _queue.read_run_logs(run_id)
+        if _queue.is_rate_limit_failure(err_text):
+            if _queue.enqueue_fallback(run_id, task, err_text):
+                status = "fallback"
     db.update_run(run_id, finished_at=finished, duration_ms=_diff_ms(started, finished),
                   status=status, exit_code=exit_code)
     logger.info("run %s 结束: %s exit=%s", run_id, status, exit_code)

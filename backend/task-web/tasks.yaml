@@ -586,6 +586,11 @@ tasks:
       HERMES_PROFILE: "ohyes768"
     cron: "0 9 * * mon"
     timeout: 3600
+    # 限流转投 52：试点任务（2026-12-07）。52 用 pi 补跑同 prompt，结果回 NAS 存档；
+    # 抓取/推送仍在 hermes 侧优先执行，仅 HTTP 429/用量上限时降级。
+    fallback: worker52
+    deliver:
+      kind: archive
 
   - id: hermes-macro-money-supply-weekly
     name: 金融数据采集（Hermes/ohyes768）

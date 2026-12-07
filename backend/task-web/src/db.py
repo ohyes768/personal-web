@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     group_name TEXT DEFAULT 'script',
     targets TEXT,
     skills TEXT,
-    prompt TEXT
+    prompt TEXT,
+    fallback TEXT,
+    deliver TEXT
 );
 
 CREATE TABLE IF NOT EXISTS task_schedules (
@@ -70,6 +72,15 @@ CREATE TABLE IF NOT EXISTS scheduler_heartbeat (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     updated_at TEXT NOT NULL
 );
+
+-- 52 拉取队列：fallback 转投的 AI 任务，由 52 机器主动 claim（见 queue.py）
+CREATE TABLE IF NOT EXISTS worker_queue (
+    run_id TEXT PRIMARY KEY REFERENCES runs(run_id),
+    task_id TEXT NOT NULL,
+    claimed_at TEXT,
+    deadline TEXT,
+    result TEXT
+);
 """
 
 RUN_ACTIVE_STATUSES = ("waiting", "running")
@@ -106,6 +117,8 @@ def init_db() -> None:
         ("targets", "TEXT"),
         ("skills", "TEXT"),
         ("prompt", "TEXT"),
+        ("fallback", "TEXT"),
+        ("deliver", "TEXT"),
     ):
         if name not in cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {ddl}")
@@ -145,10 +158,10 @@ def upsert_task(row: dict) -> None:
     get_conn().execute(
         """INSERT INTO tasks (id, name, description, command, cwd, default_cron, default_timeout,
              engine, image, env_file, env, volumes, network, run_user, group_name, targets, skills,
-             prompt)
+             prompt, fallback, deliver)
            VALUES (:id, :name, :description, :command, :cwd, :default_cron, :default_timeout,
              :engine, :image, :env_file, :env, :volumes, :network, :run_user, :group_name, :targets,
-             :skills, :prompt)
+             :skills, :prompt, :fallback, :deliver)
            ON CONFLICT(id) DO UPDATE SET
              name=excluded.name, description=excluded.description,
              command=excluded.command, cwd=excluded.cwd,
@@ -157,11 +170,12 @@ def upsert_task(row: dict) -> None:
              env_file=excluded.env_file, env=excluded.env,
              volumes=excluded.volumes, network=excluded.network, run_user=excluded.run_user,
              group_name=excluded.group_name, targets=excluded.targets, skills=excluded.skills,
-             prompt=excluded.prompt""",
+             prompt=excluded.prompt, fallback=excluded.fallback, deliver=excluded.deliver""",
         {
             "engine": "shell", "image": None, "env_file": None, "env": None,
             "volumes": None, "network": None, "run_user": None,
-            "group_name": "script", "targets": None, "skills": None, "prompt": None, **row,
+            "group_name": "script", "targets": None, "skills": None, "prompt": None,
+            "fallback": None, "deliver": None, **row,
         },
     )
     get_conn().commit()

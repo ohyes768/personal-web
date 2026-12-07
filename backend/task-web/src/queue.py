@@ -1,0 +1,286 @@
+"""
+52 拉取队列（worker52 fallback）。
+
+设计（docs/task-web-52-worker-plan.md 定稿）：
+- 52 是 Hermes 的降级算力：AI 任务先走 hermes_trigger，仅限流/配额类失败
+  （HTTP 429 / 用量上限 / rate limit / quota）且登记了 fallback: worker52 时，
+  才把任务转投本队列，由 52 主动 claim。
+- 52 → NAS 单向出站：claim / result / heartbeat 三个接口（api/worker.py）。
+- 回传契约：{final_response, artifacts:[{name, content}]}，deliver 按
+  tasks.yaml deliver 段在 NAS 本地处理。
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from pathlib import Path
+
+from . import db
+from .config import get_log_dir, get_workspace_root
+
+logger = logging.getLogger("task-web.queue")
+
+# 仅限流/配额类失败才转投（2026-12-07 定稿）；其他失败维持 failed 不掩盖
+RATE_LIMIT_PATTERNS = (
+    "HTTP 429",
+    "已达到 Token Plan 用量上限",
+    "rate limit",
+    "rate_limit",
+    "quota",
+)
+QUEUE_GRACE_SECONDS = 300  # claim 后 timeout+300s 未回传未心跳 → failed
+
+
+def is_rate_limit_failure(err_text: str) -> bool:
+    lowered = err_text.lower()
+    return any(p.lower() in lowered for p in RATE_LIMIT_PATTERNS)
+
+
+def read_run_logs(run_id: str) -> str:
+    """聚合 run 的 out/err 日志尾部（限流判定与转投原因留证用）。"""
+    parts: list[str] = []
+    for ext in ("err", "out"):
+        p: Path = get_log_dir() / f"{run_id}.{ext}"
+        if p.exists():
+            try:
+                parts.append(p.read_text(encoding="utf-8", errors="replace")[-4000:])
+            except OSError:
+                pass
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# 转投（executor 在 hermes 失败后调用）
+# ---------------------------------------------------------------------------
+
+def enqueue_fallback(run_id: str, task: dict, reason: str) -> str | None:
+    """把失败的 hermes run 转投队列：新开一条 worker52 run（status=queued）。
+
+    原 run 状态改写为 fallback（终态，页面可见"已转投"），新 run 的 err 日志
+    记录转投原因与原 run_id。返回新 run_id；已存在同 run 转投时返回 None。
+    """
+    if db.get_run(run_id) is None:
+        return None
+    if db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE task_id=? AND run_id!=?",
+        (task["id"], run_id),
+    ).fetchone():
+        # 已有同任务排队中的转投，避免叠加（互斥与 start_run 同口径）
+        logger.info("任务 %s 已有排队中的 worker52 run，跳过重复转投", task["id"])
+        return None
+
+    new_run_id = f"{db.new_run_id(task['id'])}-w52"
+    timeout = task.get("timeout_seconds") or task.get("default_timeout") or 600
+    deadline = db.now_str()  # 实际 deadline 在 claim 时按 timeout 重算
+    db.insert_run({
+        "run_id": new_run_id, "task_id": task["id"],
+        "scheduled_at": db.get_run(run_id).get("scheduled_at"),
+        "started_at": None, "finished_at": None, "duration_ms": None,
+        "trigger": "worker52", "status": "queued", "exit_code": None,
+        "log_path": str(get_log_dir() / f"{new_run_id}.err"),
+        "missed_schedule_at": None,
+    })
+    db.get_conn().execute(
+        """INSERT INTO worker_queue (run_id, task_id, claimed_at, deadline, result)
+           VALUES (?, ?, NULL, ?, NULL)""",
+        (new_run_id, task["id"], deadline),
+    )
+    db.get_conn().commit()
+    db.update_run(run_id, status="fallback")
+    _, fh_err = _append_log(new_run_id)
+    fh_err.write(
+        f"[task-web] hermes 失败转投 worker52：原 run {run_id}\n"
+        f"[task-web] 转投原因（限流判定命中）：{reason[:500]}\n".encode()
+    )
+    fh_err.close()
+    logger.warning("任务 %s 转投 worker52（原 run %s → 新 run %s）",
+                   task["id"], run_id, new_run_id)
+    return new_run_id
+
+
+def _append_log(run_id: str):
+    log_dir = get_log_dir()
+    log_dir.mkdir(parents=True, exist_ok=True)
+    fh = open(log_dir / f"{run_id}.err", "ab")
+    return None, fh
+
+
+# ---------------------------------------------------------------------------
+# claim / result / heartbeat / sweep（api/worker.py 调用）
+# ---------------------------------------------------------------------------
+
+def claim() -> dict | None:
+    """领取最早入队的一条：run → running，queue 行写 claimed_at/deadline。"""
+    conn = db.get_conn()
+    row = conn.execute(
+        """SELECT q.run_id, q.task_id FROM worker_queue q
+           JOIN runs r ON r.run_id = q.run_id
+           WHERE r.status='queued'
+           ORDER BY q.rowid LIMIT 1"""
+    ).fetchone()
+    if row is None:
+        return None
+    run = db.get_run(row["run_id"])
+    task = db.get_task(row["task_id"])
+    if run is None or task is None:
+        return None
+    timeout = int(task.get("timeout_seconds") or task.get("default_timeout") or 600)
+    from datetime import datetime, timedelta
+    deadline = (datetime.now() + timedelta(seconds=timeout + QUEUE_GRACE_SECONDS)
+                ).isoformat(timespec="seconds")
+    conn.execute(
+        "UPDATE worker_queue SET claimed_at=?, deadline=? WHERE run_id=?",
+        (db.now_str(), deadline, row["run_id"]),
+    )
+    db.update_run(row["run_id"], started_at=db.now_str(), status="running")
+    conn.commit()
+    _, fh = _append_log(row["run_id"])
+    fh.write(f"[task-web] 已被 52 领取（deadline {deadline}）\n".encode())
+    fh.close()
+    return {
+        "run_id": row["run_id"],
+        "task_id": task["id"],
+        "name": task.get("name"),
+        "prompt": task.get("prompt"),
+        "timeout": timeout,
+        "deadline": deadline,
+    }
+
+
+def heartbeat(run_id: str, extend_seconds: int = 300) -> str | None:
+    row = db.get_conn().execute(
+        "SELECT claimed_at FROM worker_queue WHERE run_id=?", (run_id,)
+    ).fetchone()
+    if row is None or row["claimed_at"] is None:
+        return None
+    from datetime import datetime, timedelta
+    deadline = (datetime.now() + timedelta(seconds=extend_seconds)).isoformat(timespec="seconds")
+    db.get_conn().execute(
+        "UPDATE worker_queue SET deadline=? WHERE run_id=?", (deadline, run_id))
+    db.get_conn().commit()
+    return deadline
+
+
+def complete(run_id: str, final_response: str,
+             artifacts: list[dict], success: bool) -> dict:
+    """回传落库：run 终态 + 产物存档 + deliver 分发 + 队列行清除。"""
+    finished = db.now_str()
+    started = (db.get_run(run_id) or {}).get("started_at") or finished
+    status = "success" if success else "failed"
+    db.update_run(run_id, finished_at=finished,
+                  duration_ms=_diff_ms(started, finished),
+                  status=status,
+                  exit_code=0 if success else 1)
+    _, fh = _append_log(run_id)
+    fh.write(f"[task-web] worker52 回传：status={status}\n".encode())
+    if final_response:
+        fh.write(f"[final_response]\n{final_response}\n".encode())
+    saved: list[str] = []
+    task = db.get_task((db.get_run(run_id) or {}).get("task_id", "")) or {}
+    deliver = _deliver_cfg(task)
+    for art in artifacts or []:
+        name = str(art.get("name") or "artifact.txt")
+        safe = re.sub(r"[^A-Za-z0-9._\-]", "_", name)
+        path = _save_artifact(run_id, task.get("id", "unknown"), safe,
+                              str(art.get("content") or ""))
+        saved.append(str(path))
+        fh.write(f"[artifact] {path}\n".encode())
+    fh.write(f"[deliver] kind={deliver.get('kind')} artifacts={saved}\n".encode())
+    fh.close()
+    queue_result = json.dumps({
+        "final_response": final_response, "artifacts": saved,
+    }, ensure_ascii=False)
+    db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
+    db.get_conn().commit()
+    _run_deliver(deliver, final_response, saved, run_id)
+    logger.info("run %s worker52 完成: %s artifacts=%d", run_id, status, len(saved))
+    return {"status": status, "artifacts": saved}
+
+
+def sweep_expired() -> int:
+    """claim 后超 deadline 未回传 → run failed（52 掉线防悬挂）。"""
+    conn = db.get_conn()
+    rows = conn.execute(
+        """SELECT q.run_id FROM worker_queue q
+           JOIN runs r ON r.run_id = q.run_id
+           WHERE q.claimed_at IS NOT NULL AND q.deadline IS NOT NULL
+             AND q.deadline < ? AND r.status IN ('running','queued')""",
+        (db.now_str(),),
+    ).fetchall()
+    for r in rows:
+        run_id = r["run_id"]
+        finished = db.now_str()
+        db.update_run(run_id, finished_at=finished, status="failed", exit_code=None)
+        _, fh = _append_log(run_id)
+        fh.write("[task-web] 领取超时未回传，标记 failed\n".encode())
+        fh.close()
+        conn.execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
+        logger.warning("worker52 run %s 领取超时，标记 failed", run_id)
+    if rows:
+        conn.commit()
+    return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# deliver（NAS 侧回传后处理）
+# ---------------------------------------------------------------------------
+
+def _diff_ms(started: str, finished: str) -> int | None:
+    from datetime import datetime
+    try:
+        fmt = "%Y-%m-%dT%H:%M:%S"
+        d = datetime.strptime(finished, fmt) - datetime.strptime(started, fmt)
+        return int(d.total_seconds() * 1000)
+    except Exception:
+        return None
+
+
+def _deliver_cfg(task: dict) -> dict:
+    raw = task.get("deliver")
+    if not raw:
+        return {"kind": "archive"}
+    try:
+        cfg = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, TypeError):
+        return {"kind": "archive"}
+    if not isinstance(cfg, dict) or not cfg.get("kind"):
+        return {"kind": "archive"}
+    return cfg
+
+
+def _save_artifact(run_id: str, task_id: str, name: str, content: str) -> Path:
+    root = get_workspace_root() or Path("/tmp")
+    d = root / "deliver" / task_id / run_id
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / name
+    p.write_text(content, encoding="utf-8")
+    return p
+
+
+def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
+                 run_id: str) -> None:
+    """deliver 分发。v1：archive 已在 complete() 落盘；shell 把产物路径经 env
+    交给外部命令（dingtalk/rss 推送后续接 dingtalk-push / push_rss.py）。
+    deliver 失败只记日志，不影响 run 终态。"""
+    kind = cfg.get("kind")
+    try:
+        if kind in ("none", "archive", None):
+            return
+        if kind == "shell":
+            command = cfg.get("command")
+            if not command:
+                return
+            from . import executor
+            import os
+            env = dict(os.environ)
+            env["TASKWEB_RUN_ID"] = run_id
+            env["TASKWEB_FINAL_RESPONSE"] = final_response or ""
+            env["TASKWEB_ARTIFACTS"] = "\n".join(artifacts)
+            executor.execute_run(f"{run_id}-deliver", command,
+                                 cfg.get("cwd") or None, int(cfg.get("timeout", 300)))
+            return
+        logger.warning("run %s deliver.kind=%s 未实现（v1 支持 none/archive/shell）",
+                       run_id, kind)
+    except Exception as e:
+        logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
