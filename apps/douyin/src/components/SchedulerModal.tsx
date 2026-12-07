@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { schedulerApi } from '@/lib/api';
 import type { SchedulerJob, SchedulerJobRun } from '@/lib/types';
+import { Modal } from './shared-ui/Modal';
 
 const STATUS_META: Record<SchedulerJobRun['status'], { label: string; cls: string }> = {
   success: { label: '成功', cls: 'bg-success/10 text-success border-success/30' },
@@ -123,7 +124,7 @@ export function SchedulerModal({ onClose }: { onClose: () => void }) {
   const handleRun = async (job: SchedulerJob) => {
     if (runningIds.has(job.id)) return;
     setRunningIds((s) => new Set(s).add(job.id));
-    setToast({ kind: 'success', msg: `${job.name} 已触发，几秒后可刷新历史` });
+    setToast({ kind: 'success', msg: `${job.name} 已触发，历史将自动刷新` });
     try {
       await schedulerApi.runNow(job.id);
       // 3 秒后刷新（该任务已展开时）+ 刷新 last_run
@@ -161,15 +162,8 @@ export function SchedulerModal({ onClose }: { onClose: () => void }) {
   }, [toast]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-md p-4 sm:p-6 flex items-start sm:items-center justify-center"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-[680px] max-h-[calc(100vh-32px)] sm:max-h-[calc(100vh-48px)] bg-paper rounded-[14px] shadow-[0_24px_64px_rgba(43,42,40,0.18)] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 头部 */}
+    <Modal onClose={onClose} label="定时任务管理" maxWidthClassName="max-w-[680px]">
+      {/* 头部 */}
         <header className="shrink-0 relative px-6 sm:px-8 pt-7 pb-4 border-b border-rule">
           <button
             onClick={onClose}
@@ -220,8 +214,7 @@ export function SchedulerModal({ onClose }: { onClose: () => void }) {
             ))
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -250,6 +243,16 @@ function JobCard({
   onToggleExpand,
   onRefreshRuns,
 }: JobCardProps) {
+  const [copiedErr, setCopiedErr] = useState(false);
+  const copyError = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedErr(true);
+      setTimeout(() => setCopiedErr(false), 1500);
+    } catch (e) {
+      console.error('复制失败:', e);
+    }
+  };
   return (
     <div className="border border-rule rounded-lg overflow-hidden bg-paper-card">
       <div className="p-4 space-y-2">
@@ -321,7 +324,7 @@ function JobCard({
           <button
             onClick={onRun}
             disabled={running}
-            className="px-3 py-1.5 rounded-md text-[13px] border border-accent text-accent bg-accent/[0.04] hover:bg-accent hover:text-paper transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="px-3 py-1.5 rounded-md text-[13px] border border-accent text-accent-text bg-accent/[0.04] hover:bg-accent hover:text-paper transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {running ? '触发中…' : '立即执行'}
           </button>
@@ -341,7 +344,7 @@ function JobCard({
             <span className="text-[12px] text-ink-muted">最近 20 条历史（最新在前）</span>
             <button
               onClick={onRefreshRuns}
-              className="text-[12px] text-accent hover:underline disabled:opacity-50"
+              className="text-[12px] text-accent-text hover:underline disabled:opacity-50"
               disabled={runsLoading}
             >
               {runsLoading ? '加载中…' : '刷新'}
@@ -377,13 +380,17 @@ function JobCard({
                   )}
                   {r.reason && <span className="text-ink-soft">({r.reason})</span>}
                   {r.error && (
-                    <span
-                      className="text-danger flex-1 min-w-0 truncate"
-                      title={r.error}
-                      onClick={() => navigator.clipboard?.writeText(r.error || '')}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      {r.error}
+                    <span className="text-danger flex-1 min-w-0 flex items-center gap-1.5">
+                      <span className="min-w-0 truncate" title={r.error}>
+                        {r.error}
+                      </span>
+                      <button
+                        onClick={() => copyError(r.error || '')}
+                        className="shrink-0 text-[11px] text-accent-text hover:underline cursor-pointer whitespace-nowrap"
+                        aria-label="复制错误信息"
+                      >
+                        {copiedErr ? '已复制' : '复制'}
+                      </button>
                     </span>
                   )}
                 </div>

@@ -15,6 +15,9 @@
   --color-rule:         #E8E3D8;
 
   --color-accent:       #B85C38;
+  /* accent 的文字专用深档：对 paper(#FAF8F3) ≥ 4.5:1（AA）。
+     原 #B85C38 约 4.3:1 仅够大字，11px 时间戳/置信度等小字用 accent-text 达标。 */
+  --color-accent-text:  #9A4526;
   --color-success:      #5C7A4F;
   --color-danger:       #A03333;
 

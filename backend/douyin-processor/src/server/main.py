@@ -51,8 +51,10 @@ async def lifespan(app: FastAPI):
     # 初始化各组件
     # 2026-11-25 v3：去掉 file-system-go，改为宿主共享目录（collector 直写 WAV）
     from src.processor.local_audio_store import LocalAudioStore
+    # DOUYIN_AUDIO_DIR：本地 dev 覆盖容器内固定路径 /app/audio（生产不设此变量，行为不变）
     audio_store = LocalAudioStore(
-        audio_dir=app_config.get("audio_store", {}).get("dir", "/app/audio"),
+        audio_dir=os.getenv("DOUYIN_AUDIO_DIR")
+        or app_config.get("audio_store", {}).get("dir", "/app/audio"),
     )
 
     # 2026-11-25：ASR 切换到本机 FunASR 容器（SenseVoiceSmall），

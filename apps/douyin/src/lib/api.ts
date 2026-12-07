@@ -57,6 +57,32 @@ export const douyinApi = {
    */
   deleteWithFile: (videoId: string): Promise<void> =>
     directClient.delete<void>(`/api/aweme/${videoId}`),
+
+  /**
+   * 把一条视频重新标记为 pending（供「重新识别」使用）
+   * 后端 MarkPendingRequest 要求 audio_filename（必填），其余可选
+   */
+  markPending: (
+    videoId: string,
+    meta: {
+      title?: string;
+      author?: string;
+      description?: string;
+      video_publish_time?: string | null;
+    } = {},
+  ): Promise<{ success: boolean; message: string }> =>
+    directClient.post<{ success: boolean; message: string }>(
+      `/api/aweme/${videoId}/pending`,
+      {
+        audio_filename: `${videoId}.wav`,
+        title: meta.title ?? '',
+        author: meta.author ?? '',
+        description: meta.description ?? '',
+        ...(meta.video_publish_time
+          ? { video_publish_time: meta.video_publish_time }
+          : {}),
+      },
+    ),
 };
 
 /**
