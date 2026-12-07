@@ -150,6 +150,9 @@ def manual_run(task_id: str, body: ManualRunRequest):
     if body.password != expected:
         raise HTTPException(401, "密码错误")
     if body.channel == "worker52":
+        # 52 是 hermes 的降级算力，只有 AI 任务才有"没额度借公司算力"的需求
+        if (task.get("group_name") or "script") != "ai":
+            raise HTTPException(400, "只有 AI 任务可投 52 队列；脚本任务请用本地 hermes 通道")
         from .. import queue
         run_id = queue.enqueue_manual(task)
         if run_id is None:

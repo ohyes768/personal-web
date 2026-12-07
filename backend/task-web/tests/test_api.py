@@ -18,9 +18,9 @@ def test_tasks_registered(client):
     assert r.status_code == 200
     r = client.get("/api/tasks")
     body = r.json()
-    assert body["total"] == 2
+    assert body["total"] == 3
     ids = {t["id"] for t in body["tasks"]}
-    assert ids == {"demo-success", "demo-failure"}
+    assert ids == {"demo-success", "demo-failure", "demo-ai"}
     # 导入默认禁用
     assert all(t["enabled"] is False for t in body["tasks"])
 
@@ -136,8 +136,13 @@ def test_manual_run_worker52_channel(client):
     run_id = r.json()["run_id"]
     assert db.get_run(run_id)["trigger"] == "manual"
 
-    # worker52 通道：直接入队，不跑 hermes
+    # 脚本任务不允许投 52 队列（52 是 hermes 的降级算力，只有 AI 任务用）
     r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "test-pass", "channel": "worker52"})
+    assert r.status_code == 400
+
+    # AI 任务 worker52 通道：直接入队，不跑 hermes
+    r = client.post("/api/tasks/demo-ai/run",
                     json={"password": "test-pass", "channel": "worker52"})
     assert r.status_code == 200
     queued_id = r.json()["run_id"]
@@ -150,16 +155,16 @@ def test_manual_run_worker52_channel(client):
     ).fetchone()
 
     # 同任务重复投递被拒（409）
-    r = client.post("/api/tasks/demo-success/run",
+    r = client.post("/api/tasks/demo-ai/run",
                     json={"password": "test-pass", "channel": "worker52"})
     assert r.status_code == 409
 
     # 未知通道 400
-    r = client.post("/api/tasks/demo-success/run",
+    r = client.post("/api/tasks/demo-ai/run",
                     json={"password": "test-pass", "channel": "nope"})
     assert r.status_code == 400
 
     # worker52 通道密码校验同样生效
-    r = client.post("/api/tasks/demo-success/run",
+    r = client.post("/api/tasks/demo-ai/run",
                     json={"password": "wrong", "channel": "worker52"})
     assert r.status_code == 401

@@ -58,6 +58,13 @@ def client(env):
     cwd: ""
     cron: "0 9 * * *"
     timeout: 30
+  - id: demo-ai
+    name: 演示-AI任务
+    group: ai
+    command: echo ai-ok
+    cwd: ""
+    cron: "0 9 * * *"
+    timeout: 30
 """
     Path(env["tasks_yaml"]).write_text(registry_yaml, encoding="utf-8")
     registry.sync_registry()

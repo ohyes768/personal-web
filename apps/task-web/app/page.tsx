@@ -343,6 +343,7 @@ export default function TasksPage() {
       {pwdTarget && (
         <PasswordDialog
           taskName={taskDisplayName(pwdTarget.name)}
+          taskGroup={pwdTarget.group}
           error={pwdError}
           onCancel={() => { setPwdTarget(null); setPwdError(""); }}
           onSubmit={manualRun}
@@ -491,8 +492,9 @@ function ProfileCell({ task, profiles, onChanged, onError }: {
   );
 }
 
-function PasswordDialog({ taskName, error, onCancel, onSubmit, busy }: {
+function PasswordDialog({ taskName, taskGroup, error, onCancel, onSubmit, busy }: {
   taskName: string;
+  taskGroup: "script" | "ai";
   error?: string;
   onCancel: () => void;
   onSubmit: (password: string, channel: string) => void;
@@ -529,17 +531,22 @@ function PasswordDialog({ taskName, error, onCancel, onSubmit, busy }: {
         ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>手动执行「{taskName}」</h3>
         <p className="muted">该操作会真实执行任务命令，请输入管理密码确认。</p>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-          执行通道
-          <select value={channel} disabled={busy} onChange={(e) => setChannel(e.target.value)}>
-            <option value="hermes">本地 hermes（立即跑）</option>
-            <option value="worker52">推 52 队列（等 worker 领取）</option>
-          </select>
-        </label>
-        {channel === "worker52" && (
-          <p className="muted" style={{ marginTop: -4, marginBottom: 8 }}>
-            直投 52 拉取队列，由 52 worker 异步领取执行；同任务已有排队 run 时会拒绝重复投递。
-          </p>
+        {/* 52 是 hermes 的降级算力：只有 AI 任务可借公司算力，脚本任务固定本地执行 */}
+        {taskGroup === "ai" && (
+          <>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              执行通道
+              <select value={channel} disabled={busy} onChange={(e) => setChannel(e.target.value)}>
+                <option value="hermes">本地 hermes（立即跑）</option>
+                <option value="worker52">推 52 队列（等 worker 领取）</option>
+              </select>
+            </label>
+            {channel === "worker52" && (
+              <p className="muted" style={{ marginTop: -4, marginBottom: 8 }}>
+                直投 52 拉取队列，由 52 worker 异步领取执行；同任务已有排队 run 时会拒绝重复投递。
+              </p>
+            )}
+          </>
         )}
         <input
           type="password" autoFocus value={pwd}
