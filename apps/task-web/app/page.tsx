@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { apiGet, apiSend, statusColor, statusLabel, statusHint, ProfileInfo, TaskView } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
@@ -23,6 +24,7 @@ const GROUP_TABS: { key: "script" | "ai"; label: string }[] = [
 const CRON_RE = /^(\S+\s+){4}\S+$/;
 
 export default function TasksPage() {
+  const router = useRouter();
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [error, setError] = useState("");
@@ -89,8 +91,10 @@ export default function TasksPage() {
       setPwdError("");
       setError("");
       // 立即执行后直接跳转该次运行详情（最高风险动作必须有可见回执，而不是干等 5s 轮询）
+      // router.push 而非 window.location：basePath /tasks 只有 router 感知，
+      // 手写绝对路径会跳到 /runs → nginx 404
       if (data?.run_id) {
-        window.location.href = `/runs?runId=${encodeURIComponent(data.run_id)}`;
+        void router.push(`/runs?runId=${encodeURIComponent(data.run_id)}`);
         return;
       }
       setTimeout(load, 500);
