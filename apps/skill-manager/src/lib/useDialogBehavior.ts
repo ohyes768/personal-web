@@ -30,9 +30,9 @@ export function resetDialogLevelForTests() {
 export function useDialogBehavior(
   containerRef: RefObject<HTMLElement | null>,
   onEscape: (() => void) | null,
-  opts: { allowEscape?: boolean; enabled?: boolean } = {},
+  opts: { allowEscape?: boolean; enabled?: boolean; triggerRef?: RefObject<HTMLElement | null> } = {},
 ) {
-  const { allowEscape = true, enabled = true } = opts;
+  const { allowEscape = true, enabled = true, triggerRef } = opts;
   const escapeRef = useRef({ onEscape, allowEscape });
   escapeRef.current = { onEscape, allowEscape };
   // undefined=尚未捕获；null=打开时 body 持有焦点（无处可归还）
@@ -45,9 +45,13 @@ export function useDialogBehavior(
     activeLevels.push(myLevel);
     const isTop = () => activeLevels[activeLevels.length - 1] === myLevel;
     if (prevFocusRef.current === undefined) {
-      prevFocusRef.current = (typeof document.activeElement === 'object'
+      const raw = (typeof document.activeElement === 'object'
         ? document.activeElement
         : null) as HTMLElement | null;
+      // 常驻挂载的弹窗（open 态切换）：点击触发动作的默认焦点处理可能落在 body，
+      // 此时把触发器记为归还目标，保证"焦点从哪来回哪去"。
+      const bodyFocused = typeof document.body !== 'undefined' && raw === document.body;
+      prevFocusRef.current = bodyFocused && triggerRef?.current ? triggerRef.current : raw;
     }
     const previous = prevFocusRef.current;
     const container = containerRef.current;
@@ -97,5 +101,5 @@ export function useDialogBehavior(
         previous.focus();
       }
     };
-  }, [containerRef, onEscape, enabled]);
+  }, [containerRef, onEscape, enabled, triggerRef]);
 }

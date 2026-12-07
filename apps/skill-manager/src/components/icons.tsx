@@ -130,3 +130,11 @@ export function SyncIcon() {
     </svg>
   );
 }
+
+export function ChevronDownIcon() {
+  return (
+    <svg {...BADGE_STROKE_PROPS}>
+      <path d="m6 9.5 6 6 6-6" />
+    </svg>
+  );
+}

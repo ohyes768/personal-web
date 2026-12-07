@@ -6,7 +6,7 @@ import { collectionStats, type SkillCollection } from '@/lib/collections';
 import { isInstallTarget, type ExportTargetKey } from '@/lib/targets';
 import type { TargetKey } from '@/lib/queue';
 import type { SkillCard, TargetDeployment } from '@/lib/types';
-import { AlertTriangleIcon, CheckIcon, CollectionIcon, DownloadIcon, SyncIcon } from '@/components/icons';
+import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CollectionIcon, DownloadIcon, PlusIcon, SyncIcon } from '@/components/icons';
 import { dangerButton } from '@/lib/ui';
 import { useDialogBehavior } from '@/lib/useDialogBehavior';
 
@@ -96,8 +96,10 @@ export default function CollectionDialog({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const { current } = useInstallTargets();
   const dialogRef = useRef<HTMLDivElement>(null);
-  // Esc 关闭 + 焦点圈定（替代原先仅 Esc 的独立监听）
-  useDialogBehavior(dialogRef, onClose);
+  // Esc 关闭 + 焦点圈定（替代原先仅 Esc 的独立监听）。
+  // enabled=open：组件常驻挂载，只有打开时才捕获触发器焦点（查看成员按钮）
+  // 并圈定焦点；否则挂载时（关闭态）会把 body 误捕获为触发器，关闭后焦点无处归还。
+  useDialogBehavior(dialogRef, onClose, { enabled: open });
 
   // 打开时重置选择状态
   useEffect(() => {
@@ -221,6 +223,8 @@ export default function CollectionDialog({
             </button>
             <span className="text-slate-500">已选 {selectedIds.size} 项</span>
           </div>
+          {/* 2026-12 评审 #7/#8：高频操作直按（安装所选/更新整个/下架整个/检查更新），
+              低频操作（下载合集/添加成员）收进原生 <details>「更多」，工具条 6→4+1。 */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -249,23 +253,6 @@ export default function CollectionDialog({
             >
               下架整个
             </button>
-            {onDownloadCollection ? <button
-              type="button"
-              disabled={!!missingCache || !collection.repository || !!downloadingCollection}
-              title={downloadingCollection === collection.key ? undefined : missingCache ? '存在缓存缺失成员，补齐缓存后可打包' : !collection.repository ? '仓库地址缺失，无法打包' : undefined}
-              onClick={() => onDownloadCollection(collection)}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {downloadingCollection === collection.key ? '打包中…' : '下载合集'}
-            </button> : null}
-            {onAddMembers && collection.repository ? <button
-              type="button"
-              onClick={() => onAddMembers(`https://github.com/${collection.repository}`)}
-              title="重新扫描此仓库，补充未登记的 Skill"
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
-            >
-              ＋ 添加成员
-            </button> : null}
             <button
               type="button"
               disabled={!!checkingUpdates || !collection.repository}
@@ -274,6 +261,38 @@ export default function CollectionDialog({
             >
               {checkingUpdates ? '检查中…' : '检查更新'}
             </button>
+            {(onDownloadCollection || (onAddMembers && collection.repository)) ? (
+              <details className="relative">
+                <summary className="inline-flex cursor-pointer select-none items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
+                  更多
+                  <ChevronDownIcon />
+                </summary>
+                <div className="absolute right-0 z-10 mt-1 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                  {onDownloadCollection ? (
+                    <button
+                      type="button"
+                      disabled={!!missingCache || !collection.repository || !!downloadingCollection}
+                      onClick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); onDownloadCollection(collection); }}
+                      title={downloadingCollection === collection.key ? undefined : missingCache ? '存在缓存缺失成员，补齐缓存后可打包' : !collection.repository ? '仓库地址缺失，无法打包' : undefined}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <DownloadIcon />
+                      {downloadingCollection === collection.key ? '打包中…' : '下载合集'}
+                    </button>
+                  ) : null}
+                  {onAddMembers && collection.repository ? (
+                    <button
+                      type="button"
+                      onClick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); onAddMembers(`https://github.com/${collection.repository}`); }}
+                      title="重新扫描此仓库，补充未登记的 Skill"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
+                    >
+                      <PlusIcon />＋ 添加成员
+                    </button>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
           </div>
         </div>
 

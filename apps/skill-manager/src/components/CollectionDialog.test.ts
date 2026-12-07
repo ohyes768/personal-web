@@ -219,6 +219,26 @@ describe('collection modal', () => {
     expect(text(tree)).not.toContain('确认批量下架');
   });
 
+  it('T10: low-frequency toolbar ops (下载合集 / 添加成员) are tucked into a native <details> 更多 menu; high-frequency ops stay direct', () => {
+    const a = skill('a');
+    const b = skill('b');
+    const collection = groupCollections([a, b], [a, b])[0];
+    const tree = renderDialog(collection);
+    // 高频操作仍是直按按钮
+    expect(button(tree, '安装所选 (0)')).toBeDefined();
+    expect(button(tree, '更新整个')).toBeDefined();
+    expect(button(tree, '下架整个')).toBeDefined();
+    expect(button(tree, '检查更新')).toBeDefined();
+    // 低频操作收进原生 details 下拉（2026-12 评审 #7：工具条 6→4+1）
+    expect(nodes(tree).some(n => n.type === 'details')).toBe(true);
+    expect(text(tree)).toContain('下载合集');
+    expect(text(tree)).toContain('添加成员');
+    // 无 repository 时「添加成员」不出现（下载合集仍可能因 onDownloadCollection 存在而保留）
+    const noRepo = { ...collection, repository: null };
+    const tree2 = renderDialog(noRepo);
+    expect(text(tree2)).not.toContain('添加成员');
+  });
+
   it('T6: status chips (导出 / 更新 / 异常) only render when their count > 0', () => {
     const a = skill('a', { cache_missing: true });
     const b = skill('b');

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import ConfirmActionDialog from '@/components/ConfirmActionDialog';
 import DeployBoard from '@/components/DeployBoard';
@@ -39,6 +39,75 @@ type ViewKey = 'manage' | 'board' | 'targets' | 'install-targets';
 type SourceTab = 'local' | 'github';
 
 import { InstallTargetsContext, installTargetLabel, type InstallTarget } from '@/lib/installTargets';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
+
+/**
+ * 使用指南（2026-12 评审 #10 帮助与文档）：主要工作流 + 键盘路径，一次点开即达。
+ * 纯信息弹窗，Esc/遮罩/焦点圈定由 useDialogBehavior 统一提供。
+ */
+function GuideDialog({ open, onClose, triggerRef }: { open: boolean; onClose: () => void; triggerRef: React.RefObject<HTMLButtonElement | null> }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // enabled=open：组件常驻挂载，只有打开时才捕获触发器焦点 / 圈定焦点，
+  // 否则挂载时（关闭态）会把 body 误捕获为"触发器"，关闭后焦点无处归还。
+  // triggerRef：点击触发按钮后焦点默认处理落在 body 时，归还目标记为该按钮。
+  useDialogBehavior(dialogRef, onClose, { enabled: open, triggerRef });
+  if (!open) return null;
+  return (
+    <div
+      ref={dialogRef}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="使用指南"
+    >
+      <div
+        className="relative flex max-h-[85vh] w-full max-w-[640px] flex-col rounded-lg border border-slate-200 bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <h2 className="text-xl font-semibold text-slate-900">使用指南</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭"
+            className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m3 3 10 10M13 3 3 13" /></svg>
+          </button>
+        </header>
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm text-slate-700">
+          <section>
+            <h3 className="mb-1.5 font-medium text-slate-800">主要工作流</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              <li><strong>发布自研 Skill</strong>：管理看板 → 自研 Skill → 选卡点「安装」→ 预览计划 → 输入管理密码确认。安装到当前 profile（右上选择器切换）。</li>
+              <li><strong>安装 / 更新 GitHub Skill</strong>：管理看板 → GitHub Skill →「检查 GitHub 更新」刷新远端版本，卡上出现「有更新」后点「同步缓存」再安装。</li>
+              <li><strong>按仓库批量管理</strong>：点合集卡「查看成员」→ 工具条「安装所选 / 更新整个 / 下架整个」；「更多」里有下载合集与添加成员。</li>
+              <li><strong>部署核对</strong>：部署看板按 profile 列出已安装 Skill，异常（链接缺失 / 源缺失）行内标注原因。</li>
+              <li><strong>目标管理</strong>：安装目标 / 导出目标两个页签分别维护发布与 ZIP 导出去向。</li>
+            </ul>
+          </section>
+          <section>
+            <h3 className="mb-1.5 font-medium text-slate-800">键盘</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              <li><strong>Esc</strong>：关闭当前弹窗（确认类弹窗输入密码中按 Esc 取消；安装进度弹窗按 Esc 转后台，任务不中断）。</li>
+              <li><strong>Tab / Shift+Tab</strong>：焦点圈定在打开的弹窗内循环。</li>
+              <li><strong>Enter</strong>：在弹窗表单内确认（安装 / 下架 / 删除确认）。</li>
+            </ul>
+          </section>
+          <section>
+            <h3 className="mb-1.5 font-medium text-slate-800">状态词</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>「状态未知」= 本机查不到部署记录，重新安装可恢复。</li>
+              <li>「同步缓存」= GitHub 仓库已更新但本机缓存落后，先同步再安装/更新。</li>
+              <li>下架后才能删除登记；删除会同时清理本机缓存。</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface PendingUnpublish {
   name: string;
@@ -116,6 +185,8 @@ function SkillManagerPage() {
   const [activeTask, setActiveTask] = useState<ActiveGithubTask | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [showGuide, setShowGuide] = useState(false);
+  const guideButtonRef = useRef<HTMLButtonElement>(null);
 
   const refreshTargets = useCallback(async () => {
     setTargetsLoading(true);
@@ -269,29 +340,36 @@ function SkillManagerPage() {
               onManage={() => navigate({ view: 'install-targets' })}
               onRefresh={() => void refreshInstallTargets()}
             />
+            {/* 2026-12 评审 #10：主动帮助入口，一次点开即达 */}
+            <button
+              ref={guideButtonRef}
+              type="button"
+              onClick={() => setShowGuide(true)}
+              className="ml-auto text-xs text-slate-500 transition-colors hover:text-slate-700"
+            >
+              指南
+            </button>
           </div>
         </div>
+        {/* 导航 tab 数据驱动（2026-12 评审 F-一致性）：单一来源，避免 4 份内联重复漂移 */}
         <nav className="flex gap-1" aria-label="视图切换">
-          <button
-            type="button"
-            data-active={view === 'manage'}
-            aria-current={view === 'manage' ? 'page' : undefined}
-            onClick={() => navigate({ view: 'manage' })}
-            className={navTabClass}
-          >
-            管理看板
-          </button>
-          <button
-            type="button"
-            data-active={view === 'board'}
-            aria-current={view === 'board' ? 'page' : undefined}
-            onClick={() => navigate({ view: 'board' })}
-            className={navTabClass}
-          >
-            部署看板
-          </button>
-          <button type="button" data-active={view === 'install-targets'} aria-current={view === 'install-targets' ? 'page' : undefined} onClick={() => navigate({view:'install-targets'})} className={navTabClass}>安装目标</button>
-          <button type="button" data-active={view === 'targets'} aria-current={view === 'targets' ? 'page' : undefined} onClick={() => navigate({ view: 'targets' })} className={navTabClass}>导出目标</button>
+          {([
+            { key: 'manage', label: '管理看板' },
+            { key: 'board', label: '部署看板' },
+            { key: 'install-targets', label: '安装目标' },
+            { key: 'targets', label: '导出目标' },
+          ] as { key: ViewKey; label: string }[]).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-active={view === item.key}
+              aria-current={view === item.key ? 'page' : undefined}
+              onClick={() => navigate({ view: item.key })}
+              className={navTabClass}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
       </header>
 
@@ -349,7 +427,9 @@ function SkillManagerPage() {
             </button>
           </div>
           <div className="flex items-center gap-2">
-            {sourceTab === 'local' ? null : (
+            {sourceTab === 'local' ? (
+              <span className="text-xs text-slate-500">自研 Skill 直接读取源目录，改动即时生效，无需检查更新</span>
+            ) : (
               <>
                 <button
                   type="button"
@@ -553,6 +633,8 @@ function SkillManagerPage() {
           onClose={() => setActiveTask(null)}
         />
       ) : null}
+
+      <GuideDialog open={showGuide} triggerRef={guideButtonRef} onClose={() => setShowGuide(false)} />
     </main></InstallTargetsContext.Provider>
   );
 }

@@ -256,6 +256,14 @@ function SkillCardItem({
             </button>
           );
         })}
+        {/* 识别而非回忆（2026-12 评审 #6）：卡内按钮旁边常驻安装目的地，
+            与头部 picker 的 "Provider · profile" 命名一致，无需回看 */}
+        <span
+          className="max-w-28 truncate text-[11px] text-slate-500"
+          title={`安装目的地：${label(current)}`}
+        >
+          → {label(current)}
+        </span>
         {activeTargets.length > 0 ? (
           <button
             type="button"
