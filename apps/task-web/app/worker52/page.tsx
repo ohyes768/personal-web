@@ -147,7 +147,9 @@ export default function Worker52Page() {
               </thead>
               <tbody>
                 {items.map((it) => {
-                  const left = minutesLeft(it.deadline);
+                  // deadline 只在领取后才按 timeout 重算有意义；queued 态是入队占位值，
+                  // 不参与倒计时/超时判定（否则未领取就误报「已超时待回收」）
+                  const left = it.claimed_at ? minutesLeft(it.deadline) : null;
                   const risk = left != null && left <= 0 ? "已超时待回收" : left != null && left < 10 ? `剩 ${left} 分钟` : null;
                   return (
                     <tr key={it.run_id}>
