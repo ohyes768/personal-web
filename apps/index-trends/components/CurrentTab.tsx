@@ -1,11 +1,13 @@
 "use client";
 
 /** 当前通道 Tab：近10年 / 成立以来模型切换 + 状态摘要 + 主图（含约 1 年趋势延伸）。 */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import OccupancyPanel from "./OccupancyPanel";
+import { useFocusTrap } from "./useFocusTrap";
 import TrendChart from "./TrendChart";
 import { api } from "../lib/api";
 import {
+  describeDataReason,
   KIND_LABELS,
   REGION_LABELS,
   type ChartData,
@@ -69,6 +71,9 @@ export default function CurrentTab({
 
   const [retryTick, setRetryTick] = useState(0); // 重试用：URL 不变时也强制重跑加载
   const [chartOpen, setChartOpen] = useState(false);
+  const chartModalRef = useRef<HTMLDivElement | null>(null);
+  // 弹框打开时初聚焦进面板、Tab 在面板内循环、关闭回卡片（键盘/读屏不失锚）
+  useFocusTrap(chartOpen, chartModalRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +111,13 @@ export default function CurrentTab({
       if (e.key === "Escape") setChartOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // 与历史回溯弹框行为一致：打开时锁 body 滚动，关闭恢复
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
   }, [chartOpen]);
 
   return (
@@ -115,7 +126,7 @@ export default function CurrentTab({
           <span className="channel-title">① 当前通道</span>
           <div className="channel-head-actions">
           <button type="button" className="mini-btn" onClick={onGoHistory}>历史回溯</button>
-          <div className="segmented" role="tablist" aria-label="当前模型选择">
+          <div className="segmented" role="group" aria-label="当前模型选择">
             {MODEL_KINDS.map((kind) => (
               <button
                 key={kind}
@@ -131,7 +142,7 @@ export default function CurrentTab({
 
       {state.loading && <div className="chart-skeleton">正在加载当前通道…</div>}
       {state.error && (
-        <div className="message error">
+        <div className="message error" role="alert" aria-live="assertive">
           加载失败：{state.error}
           <br />
           <button className="retry-btn" onClick={() => setRetryTick((t) => t + 1)}>
@@ -151,20 +162,15 @@ export default function CurrentTab({
       {state.status?.available && model && (
         <>
           {(stale || dataState === "error") && (
-            <div className="message">
+            <div className="message" role="status" aria-live="polite">
               {stale ? (
-                <>
-                  数据可能过期（缓存仍可读）：模型数据截至 {model.data_cutoff_week}
-                  {state.status.data_status?.expected_cutoff_week
-                    ? `，最近应完成周 ${state.status.data_status.expected_cutoff_week}`
-                    : ""}
-                  。请先执行「获取最新」。
-                </>
+                // 状态细节（截至哪周、期望哪周）由上方数据状态条承担，这里只留行动
+                <>数据可能过期（缓存仍可读）。请先执行「获取最新」。</>
               ) : (
                 <>
                   数据异常
                   {state.status.data_status?.reason
-                    ? `：${state.status.data_status.reason}`
+                    ? `：${describeDataReason(state.status.data_status.reason)}`
                     : ""}
                   。以下数值来自最近一次成功快照，可能不是最新交易周。
                 </>
@@ -173,7 +179,10 @@ export default function CurrentTab({
           )}
 
           <div className="status-card channel-card" onClick={() => setChartOpen(true)} role="button" tabIndex={0}
-               onKeyDown={(e) => { if (e.key === "Enter") setChartOpen(true); }}>
+               onKeyDown={(e) => {
+                 // ARIA button 约定：Enter 与 Space 都要触发（Space 需 preventDefault 防滚动）
+                 if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setChartOpen(true); }
+               }}>
             <div className="close-line">
               <small className="metric-label">最近收盘</small>
               <b>{state.status.close?.toFixed(2)}</b>
@@ -210,8 +219,8 @@ export default function CurrentTab({
 
           {chartOpen && state.chart && (
             <div className="modal-backdrop" onClick={() => setChartOpen(false)} role="presentation">
-              <div className="modal-panel" role="dialog" aria-modal="true" aria-label="当前通道图"
-                   onClick={(e) => e.stopPropagation()}>
+              <div className="modal-panel" ref={chartModalRef} role="dialog" aria-modal="true" aria-label="当前通道图"
+                   tabIndex={-1} onClick={(e) => e.stopPropagation()}>
                 <header className="modal-head">
                   <h2>当前通道 · {KIND_LABELS[selected]}</h2>
                   <button type="button" className="modal-close" onClick={() => setChartOpen(false)} aria-label="关闭">✕</button>
@@ -234,11 +243,8 @@ export default function CurrentTab({
           )}
 
           <div className="weekly-hint">
-            📬 每周五 19:00 推送通道位置摘要；图中虚线延伸约 1 年，仅为趋势参考，不是目标价。
-          </div>
-          <div className="weekly-hint">
-            📬 每周五 19:00（北京时间）发送一次通道位置摘要，模型为独立持久化配置，
-            与本页临时切换互不影响。
+            📬 每周五 19:00（北京时间）推送一次通道位置摘要，简报模型为独立持久化配置，
+            与本页临时切换互不影响；图中虚线延伸约 1 年，仅为趋势参考，不是目标价。
           </div>
 
           <div className="notes">

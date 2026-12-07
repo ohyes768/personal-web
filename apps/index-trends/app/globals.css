@@ -95,36 +95,6 @@ h1 {
   line-height: 1.6;
 }
 
-/* ---- Tab 切换 ---- */
-.tabs {
-  display: flex;
-  gap: 22px;
-  margin: 26px 0 8px;
-  border-bottom: 2px solid #dfccad;
-}
-
-.tabs button {
-  background: transparent;
-  color: #8c6847;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  padding: 8px 2px;
-  margin-bottom: -2px;
-  font: inherit;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-.tabs button:hover {
-  color: #c56722;
-}
-
-.tabs button[aria-current="true"] {
-  color: #c56722;
-  border-bottom-color: #e77932;
-}
-
 /* 摘要卡内指标名（最近收盘 / 通道位置）：统一小标签令牌，替代内联色值 */
 .metric-label {
   color: #8c6847;
@@ -133,7 +103,7 @@ h1 {
 /* 内联文字链接（weekly-hint 里的跳转），统一焦点与交互 */
 .inline-link {
   background: transparent;
-  color: #c56722;
+  color: #b3541a;
   border: 0;
   padding: 0;
   font: inherit;
@@ -156,7 +126,7 @@ h1 {
 
 .data-status .stale {
   background: #fbe4d0;
-  color: #b4560f;
+  color: #96470d;
   border-radius: 99px;
   padding: 2px 10px;
 }
@@ -183,13 +153,14 @@ h1 {
 
 .picker button:hover {
   border-color: #e77932;
-  color: #c56722;
+  color: #b3541a;
 }
 
 .picker button[aria-current="true"] {
   background: #e77932;
   border-color: #e77932;
-  color: #fff;
+  color: #3a2410;
+  font-weight: 600;
 }
 
 /* ---- 图表卡片 ---- */
@@ -248,11 +219,11 @@ h1 {
 }
 
 .model-details summary:hover {
-  color: #c56722;
+  color: #b3541a;
 }
 
 .model-details[open] summary {
-  color: #c56722;
+  color: #b3541a;
 }
 
 /* ---- 线以下停留（通道图右侧） ---- */
@@ -276,7 +247,7 @@ h1 {
 }
 
 .occupancy-head span {
-  color: #b39b79;
+  color: #8c6847;
 }
 
 .occupancy-row {
@@ -326,11 +297,11 @@ h1 {
 }
 
 .occupancy-span {
-  color: #b39b79;
+  color: #8c6847;
 }
 
 .occupancy-now {
-  color: #c56722;
+  color: #b3541a;
 }
 
 .range-note {
@@ -370,7 +341,7 @@ h1 {
 
 .zoom-presets button:hover {
   border-color: #e77932;
-  color: #c56722;
+  color: #b3541a;
 }
 
 /* ---- 状态摘要卡（当前页） ---- */
@@ -457,6 +428,21 @@ h1 {
   }
 }
 
+.star50-total {
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  color: #5b4a3a;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px dashed #eadcc9;
+  padding-top: 12px;
+}
+
+.star50-total b {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #263329;
+}
+
 .star50-card {
   display: grid;
   gap: 6px;
@@ -504,7 +490,7 @@ h1 {
 
 .star50-card-sub {
   font-size: 0.78rem;
-  color: #8a7f6a;
+  color: #8c6847;
 }
 
 .position-line {
@@ -538,12 +524,12 @@ h1 {
 
 .region-middle {
   background: #fff0d7;
-  color: #8a6a1f;
+  color: #7a5c16;
 }
 
 .region-upper {
   background: #fbe4d0;
-  color: #b4560f;
+  color: #96470d;
 }
 
 .region-above_channel {
@@ -628,7 +614,7 @@ h1 {
 
 .valuation-window-cell small {
   font-size: 12px;
-  color: #a08c6f;
+  color: #8c6847;
   white-space: nowrap;
 }
 
@@ -640,7 +626,7 @@ h1 {
 .valuation-metric-sub {
   flex-basis: 100%;
   font-size: 12px;
-  color: #a08c6f;
+  color: #8c6847;
   white-space: nowrap;
 }
 
@@ -712,7 +698,7 @@ h1 {
   margin-top: 28px;
   font-family: system-ui, sans-serif;
   font-size: 12px;
-  color: #b39b79;
+  color: #8c6847;
   text-align: center;
 }
 
@@ -785,13 +771,18 @@ h1 {
     font-size: 24px;
   }
 
-  .picker button {
-    padding: 7px 12px;
+  /* 触控目标：段头小按钮 / 区间预设 / 指数选择全部撑到 44pt 热区（字号不变） */
+  button.refresh {
+    min-height: 44px;
   }
 
-  /* 触控目标：放大 Tab 按钮热区，避免相邻误触 */
-  .tabs button {
-    padding: 12px 10px;
+  .picker button {
+    min-height: 44px;
+    padding: 8px 16px;
+  }
+
+  .zoom-presets button {
+    min-height: 44px;
   }
 
   .chart-skeleton {
@@ -850,8 +841,8 @@ h1 {
   border: 1px solid #d8ccb4;
   background: #fff;
   border-radius: 8px;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   font-size: 15px;
   cursor: pointer;
   color: #6b614f;
@@ -896,6 +887,7 @@ h1 {
   border: none;
   background: transparent;
   padding: 5px 14px;
+  min-height: 44px; /* 触控下限，字号不变 */
   color: #6b614f;
   cursor: pointer;
 }
@@ -916,7 +908,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #8a7f6a;
+  color: #8c6847;
   font-size: 0.78rem;
   margin: 4px 0 0;
 }
@@ -932,7 +924,7 @@ h1 {
 
 .channel-head-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 
@@ -944,6 +936,7 @@ h1 {
   color: #5b4a3a;
   border-radius: 8px;
   padding: 5px 14px;
+  min-height: 44px; /* 触控下限，字号不变 */
   cursor: pointer;
 }
 
@@ -969,6 +962,39 @@ h1 {
 
 .channel-card-hint {
   font-size: 0.8rem;
-  color: #c56722;
+  color: #b3541a;
   margin-top: 8px;
+}
+
+/* ---- 口径说明（页底可折叠参考，默认收起不占主流程） ---- */
+.caliber-ref {
+  margin-top: 26px;
+  border-top: 1px dashed #d7bea0;
+  padding-top: 14px;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #6b614f;
+}
+
+.caliber-ref summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #8c6847;
+}
+
+.caliber-ref summary:hover {
+  color: #b3541a;
+}
+
+.caliber-ref ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.7;
+}
+
+.caliber-ref b {
+  color: #3d3427;
+  font-weight: 600;
 }

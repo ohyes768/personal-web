@@ -62,12 +62,13 @@ export default function HistoryTab({
     };
   }, [currentMeta?.model_id, retryTick, reloadKey]);
 
+  // 只说日历窗口与观察区；拟合区间/样本数由图下 range-note 一处给全，两处不再互相重复
   const scopeText = (() => {
     if (!currentMeta) return "";
     if (selected === "all" && overview.all_history) {
-      return `全样本拟合：${currentMeta.fit_start} 至 ${currentMeta.fit_end}（${currentMeta.sample_count} 个交易周${overview.all_history.note ? `，${overview.all_history.note}` : ""}）`;
+      return `全样本拟合${overview.all_history.note ? `（${overview.all_history.note}）` : ""}`;
     }
-    return `固定窗口：日历窗口 ${currentMeta.calendar_window_start} 至 ${currentMeta.calendar_window_end}（右端不含），拟合 ${currentMeta.fit_start} 至 ${currentMeta.fit_end}，共 ${currentMeta.sample_count} 个交易周；拟合后模型保持不变，右侧最多展示 3 个自然年的后续价格（至 ${currentMeta.observation_end_week ?? "暂无"}）`;
+    return `固定窗口：日历窗口 ${currentMeta.calendar_window_start} 至 ${currentMeta.calendar_window_end}（右端不含）；拟合后模型保持不变，右侧最多展示 3 个自然年的后续价格（至 ${currentMeta.observation_end_week ?? "暂无"}）`;
   })();
 
   return (
@@ -80,9 +81,8 @@ export default function HistoryTab({
             title={`拟合 ${w.fit_start} – ${w.fit_end}`}
             onClick={() => onSelect(w.stable_id)}
           >
-            {i === overview.windows.length - 1
-              ? "近10年"
-              : `${w.fit_start.slice(0, 4)}–${w.fit_end.slice(0, 4)}`}
+            {/* 全部用年份对命名：「近10年」专属当前 trailing 模型，历史窗口不与它重名 */}
+            {`${w.fit_start.slice(0, 4)}–${w.fit_end.slice(0, 4)}`}
           </button>
         ))}
         {overview.all_history && (
@@ -118,7 +118,7 @@ export default function HistoryTab({
             </span>
             <span>拟合截止 {state.chart.fit_boundary_week}</span>
             <span>窗口 {state.chart.model.sample_count} 个交易周</span>
-            <span>通道宽度 {state.chart.model.multiplier}×deviation</span>
+            <span>通道宽度 {state.chart.model.multiplier}×标准差</span>
             {state.chart.extend_note && <span>{state.chart.extend_note}</span>}
           </div>
         </div>

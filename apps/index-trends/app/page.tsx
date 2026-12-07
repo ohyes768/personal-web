@@ -7,7 +7,7 @@
  * 指数、窗口、模型都编码在 URL 查询参数（index/window/model/history），
  * 刷新和返回不换图；图表懒加载由各组件自己负责。
  */
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CurrentTab, { type CurrentModel } from "../components/CurrentTab";
 import HistoryModal from "../components/HistoryModal";
@@ -21,7 +21,7 @@ import {
   indexName,
   isIndexCode,
 } from "../lib/indexes";
-import type { DataStatus, HistoryOverview } from "../lib/types";
+import { describeDataReason, type DataStatus, type HistoryOverview } from "../lib/types";
 
 /** 旧月线模型参数 → 周线模型参数；旧链接能恢复到同名时间窗口。 */
 const LEGACY_MODEL_MAP: Record<string, CurrentModel> = {
@@ -42,7 +42,7 @@ function DataStatusBar({ status }: { status: DataStatus | null }) {
   if (status.daily_last_date) extra.push(`日线 ${status.daily_last_date}`);
   if (status.captured_at) extra.push(`抓取 ${new Date(status.captured_at).toLocaleString("zh-CN")}`);
   return (
-    <div className="data-status" title={extra.join(" · ") || undefined}>
+    <div className="data-status" aria-live="polite" title={extra.join(" · ") || undefined}>
       {status.state === "empty" && (
         <span className="stale">暂无数据：等待首次刷新</span>
       )}
@@ -53,7 +53,9 @@ function DataStatusBar({ status }: { status: DataStatus | null }) {
         </span>
       )}
       {status.state === "error" && (
-        <span className="stale">数据异常{status.reason ? `：${status.reason}` : ""}</span>
+        <span className="stale">
+          数据异常{status.reason ? `：${describeDataReason(status.reason)}` : ""}
+        </span>
       )}
       {status.data_cutoff_week && status.state === "ok" && (
         <span>数据截至 {status.data_cutoff_week}</span>
@@ -82,6 +84,9 @@ function PageInner() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // 刷新是页面唯一写操作：disabled 防进行中重入之外，再加 3s 冷却，
+  // 弱网下「按钮恢复可点 → 后端刚完成」的窗口里连点不会触发重叠刷新
+  const lastRefreshAt = useRef(0);
 
   // 历史窗口默认取第一个；默认值不写进 URL，保持地址干净
   const selectedWindow =
@@ -157,6 +162,8 @@ function PageInner() {
   }, [code, channelEnabled, tick]);
 
   const onRefresh = useCallback(() => {
+    const now = Date.now();
+    if (now - lastRefreshAt.current < 3000) return;
     setRefreshing(true);
     setRefreshNote(null);
     setRefreshError(null);
@@ -169,7 +176,11 @@ function PageInner() {
       .catch((err: unknown) => {
         setRefreshError(err instanceof Error ? err.message : "获取失败");
       })
-      .finally(() => setRefreshing(false));
+      .finally(() => {
+        setRefreshing(false);
+        // 冷却从「按钮恢复可点」起算：按钮恢复瞬间的连点会被吞掉
+        lastRefreshAt.current = Date.now();
+      });
   }, [code]);
 
   return (
@@ -196,15 +207,23 @@ function PageInner() {
         </div>
         <p className="subtitle">
           {star50Selected
-            ? "MA120 定基础档位，MA20 微调，588000 期权隐波提供加码信号。"
+            ? "比半年均价定基础档位，比月均价微调，588000 期权隐波提供加码信号。"
             : channelEnabled
             ? "上面看当前通道位置，下面看 PB / PE 估值分位；历史回溯在弹框里回看各段通道的历史表现。描述相对趋势的位置，不构成买卖建议。"
             : "PB / PE-TTM 近10年分位，看它相对自身历史估值处在什么位置。不构成买卖建议。"}
         </p>
       </header>
 
-      {refreshNote && <div className="message">{refreshNote}</div>}
-      {refreshError && <div className="message error">获取失败：{refreshError}</div>}
+      {refreshNote && (
+        <div className="message" role="status" aria-live="polite">
+          {refreshNote}
+        </div>
+      )}
+      {refreshError && (
+        <div className="message error" role="alert">
+          获取失败：{refreshError}
+        </div>
+      )}
 
       <nav className="picker" aria-label="指数切换">
         {INDEX_OPTIONS.map((option) => (
@@ -225,7 +244,7 @@ function PageInner() {
       {channelEnabled && <DataStatusBar status={overview?.data_status ?? null} />}
 
       {overviewError && (
-        <div className="message error">
+        <div className="message error" role="alert">
           数据加载失败：{overviewError}
           <br />
           <button className="retry-btn" onClick={() => setTick((t) => t + 1)}>
@@ -265,9 +284,29 @@ function PageInner() {
         />
       )}
 
-      {channelEnabled && (
-        <p className="keys-hint">键盘：← → 切换指数</p>
-      )}
+      <details className="caliber-ref">
+        <summary>口径说明（首次使用展开一次即可）</summary>
+        <ul>
+          <li>
+            <b>通道位置</b> =（收盘 − 下轨）÷（上轨 − 下轨）× 100；上/下轨由所选时间窗内的周收盘
+            线性回归 + 2×标准差推出。区域阈值 25 / 75 只是阅读分层，不是买卖信号。
+          </li>
+          <li>
+            <b>历史回溯</b>的竖线右侧是<b>观察区</b>——拟合结束后模型冻结、用后续真实价格检验；
+            相邻窗口拟合区间重叠约 7 年，彼此不是独立样本，「全历史」是全样本拟合、非样本外验证。
+          </li>
+          <li>
+            <b>估值分位</b>（PB / PE-TTM）来自理杏仁、总市值加权，分 10 年 / 5 年两个窗口；
+            ROE 由 PB÷PE 推导。分位是相对自身历史的贵贱，与通道是两套独立口径。
+          </li>
+          <li>
+            <b>科创50 定投</b>：比半年均价定基础档（±20% / ±10% 分档），比月均价偏离 ±10% 再微调
+            ±10 个百分点，年内隐波分位超 80% 整体 ×1.3。
+          </li>
+        </ul>
+      </details>
+
+      <p className="keys-hint">键盘：← → 切换指数</p>
     </main>
   );
 }

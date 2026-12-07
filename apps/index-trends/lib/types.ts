@@ -57,6 +57,21 @@ export interface RefreshResult {
 }
 
 export type DataState = "ok" | "stale" | "empty" | "error";
+/** 后端「固定错误码」（不含供应商正文）→ 用户可读的中文；未知码原样保留，不猜。 */
+const DATA_REASON_LABELS: Record<string, string> = {
+  model_not_ready: "通道模型尚未就绪（等待首次数据刷新）",
+  no_daily_data: "暂无日线数据",
+  invalid_channel: "通道数据异常",
+  service_not_initialized: "数据服务未初始化",
+  token_not_configured: "理杏仁 token 未配置",
+  not_trading_day: "非交易日，数据暂不更新",
+};
+
+export function describeDataReason(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return DATA_REASON_LABELS[reason] ?? reason;
+}
+
 export interface DataStatus {
   state: DataState;
   data_cutoff_week: string | null;

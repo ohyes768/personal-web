@@ -4,8 +4,9 @@
  *
  * ESC 或点击遮罩关闭；内容即 HistoryTab，URL ?history=1 可直达打开。
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import HistoryTab from "./HistoryTab";
+import { useFocusTrap } from "./useFocusTrap";
 import type { HistoryOverview } from "../lib/types";
 
 interface Props {
@@ -25,6 +26,8 @@ export default function HistoryModal({
   reloadKey,
   onClose,
 }: Props) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(true, panelRef);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -41,9 +44,11 @@ export default function HistoryModal({
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
         className="modal-panel"
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="历史回溯"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="modal-head">

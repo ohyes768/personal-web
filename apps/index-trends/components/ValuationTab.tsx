@@ -179,7 +179,7 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
               <span className="valuation-metric">
                 <small className="metric-label">最近收盘</small>
                 <b>{prices.close?.toFixed(2) ?? "—"}</b>
-                <small>{prices.price_as_of?.slice(5) ?? "—"}</small>
+                <small>{prices.price_as_of ?? "—"}</small>
               </span>
             )}
             <MetricReadout label="PB" y10={pbSnapshot} y5={pbSnapshot5y} />
@@ -188,15 +188,28 @@ export default function ValuationTab({ code, reloadKey, hasChannel = false }: Pr
           </div>
 
           {prices.bars.length > 0 && pbHistory && peHistory ? (
-            <ValuationChart
-              prices={prices}
-              pbHistory={pbHistory}
-              peHistory={peHistory}
-              reloadKey={reloadKey + retryTick}
-            />
+            <>
+              <ValuationChart
+                prices={prices}
+                pbHistory={pbHistory}
+                peHistory={peHistory}
+                reloadKey={reloadKey + retryTick}
+              />
+              {/* token 未配置时价格图照常显示，但 PB/PE 读数全为「—」——必须给出处置说明 */}
+              {valuation?.state === "disabled" && valuation.reason === "token_not_configured" && (
+                <div className="valuation-muted">
+                  估值分位未启用：理杏仁 token 未配置（在 backend/index-trends/.env.local
+                  配置后重启后端）。价格走势不受影响，PB / PE / ROE 读数待 token 配齐后出现。
+                </div>
+              )}
+            </>
           ) : (
             <div className="valuation-muted">
-              暂无估值历史：等待理杏仁首次抓取。可点击右上角「获取最新」触发刷新。
+              {valuation?.state === "disabled" && valuation.reason === "token_not_configured"
+                ? "估值分位未启用：理杏仁 token 未配置（在 backend/index-trends/.env.local 配置后重启后端）。"
+                : valuation?.state === "empty"
+                  ? "暂无估值历史：等待理杏仁首次抓取。可点击右上角「获取最新」触发刷新。"
+                  : "暂无估值历史：等待理杏仁首次抓取。"}
             </div>
           )}
 

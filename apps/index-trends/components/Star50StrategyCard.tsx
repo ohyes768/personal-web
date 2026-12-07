@@ -72,7 +72,11 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
   const bias120 = data.ma120_bias_pct;
   const bias20 = data.ma20_bias_pct;
   const ivDegraded = data.iv_state !== "ready";
-  const ivFired = data.iv_state === "ready" && data.boost < 1;
+  // boost=1.3 的判定条件是 iv_percentile > 80（core/star50.py:86），卡片读数对齐到同一口径
+  const ivFired = data.iv_state === "ready" && (data.iv_percentile ?? 0) > 80;
+  // 日线不足 120 个交易日时后端整组 MA 返回 null（star50_service.py）：
+  // 给状态行说明原因，而不是让用户对着三行「—」猜
+  const maUnavailable = data.price_as_of === null;
 
   return (
     <section className="status-card star50-strategy" aria-labelledby="star50-strategy-title">
@@ -80,6 +84,13 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
         <h2 id="star50-strategy-title">定投策略</h2>
         <p>{data.as_of ? `信号日期 ${data.as_of}` : "等待已收盘行情"}</p>
       </header>
+
+      {maUnavailable && (
+        <div className="message">
+          日线行情未入库：半年均价 / 月均价与档位暂不可用，等待「获取最新」补齐 120
+          个交易日后自动计算。
+        </div>
+      )}
 
       <div className="star50-grid">
         {/* 卡1：比半年均价 */}
@@ -105,22 +116,43 @@ export default function Star50StrategyCard({ reloadKey }: { reloadKey: number })
         </div>
 
         {/* 卡3：市场情绪 */}
-        <div className={`star50-card ${ivFired ? "is-rich" : !data.iv_pct ? "is-off" : "is-cheap"}`}>
-          <span className="star50-card-title">市场情绪</span>
+        <div className={`star50-card ${ivFired ? "is-rich" : data.iv_percentile === null ? "is-off" : "is-cheap"}`}>
+          <span className="star50-card-title">市场情绪（年内分位）</span>
           <strong className="star50-card-value">
-            {data.iv_pct === null ? "—" : `${format(data.iv_pct, 1)}%`}
+            {data.iv_percentile === null ? "—" : `${format(data.iv_percentile, 1)}%`}
           </strong>
           <small className="star50-card-sub">
             {ivFired
-              ? "过热 · 减半投"
-              : data.iv_pct === null
+              ? "过热 · 年内分位超 80% · 加码 1.3×"
+              : data.iv_percentile === null
                 ? "数据缺失 · 忽略"
                 : ivDegraded
                   ? `数据 ${data.iv_as_of} · 17:15 补采`
-                  : `警戒线 80% · 正常${data.iv_as_of ? ` · ${data.iv_as_of}` : ""}`}
+                  : `警戒线：分位 80% · 正常${data.iv_as_of ? ` · ${data.iv_as_of}` : ""}`}
           </small>
         </div>
       </div>
+
+      {/* 三张输入卡合成出这一页真正的结论：本周建议扣多少 */}
+      <div className="star50-total" role="status">
+        {data.total_pct !== null ? (
+          <>
+            本周扣款比例：基础档 {format(data.base_pct, 0)}%
+            {data.adjustment_points
+              ? ` ${data.adjustment_points > 0 ? "+" : ""}${format(data.adjustment_points, 0)} 个百分点`
+              : "（月均价未越界，不微调）"}
+            {data.boost > 1 ? ` × 加码 ${data.boost.toFixed(1)}` : ""}
+            <b> = {format(data.total_pct, 1)}%</b>
+          </>
+        ) : (
+          <>本周扣款比例：<b>—</b> 日线行情未齐，补齐 120 个交易日后自动计算</>
+        )}
+      </div>
+
+      <p className="star50-footnote">
+        规则：比半年均价低于 20% 加到 160%、低于 10% 到 140%、高于 20% 降到 40%、高于 10% 到 70%，其余 100%；
+        比月均价偏离超 ±10% 再微调 ±10 个百分点；年内隐波分位超 80% 全部 ×1.3。仅供跟踪，不构成买卖建议。
+      </p>
     </section>
   );
 }

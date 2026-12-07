@@ -136,7 +136,7 @@ export function buildChartOption(data: ChartData): EChartsCoreOption {
           fontSize: 11,
           position: "insideEndTop",
         },
-        lineStyle: { color: "#a5876a", type: "solid", width: 1 },
+        lineStyle: { color: "#8c6847", type: "solid", width: 1 },
         data: [{ xAxis: fitEndIndex }],
       },
       markArea: ext
@@ -309,7 +309,7 @@ export function buildChartOption(data: ChartData): EChartsCoreOption {
         borderColor: "#eadcc9",
         fillerColor: "rgba(231,121,50,0.14)",
         handleStyle: { color: "#e77932" },
-        textStyle: { color: "#a5876a", fontSize: 10 },
+        textStyle: { color: "#8c6847", fontSize: 10 },
         dataBackground: {
           lineStyle: { color: "#d7bea0" },
           areaStyle: { color: "rgba(215,190,160,0.3)" },
