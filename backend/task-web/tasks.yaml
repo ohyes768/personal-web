@@ -395,10 +395,10 @@ tasks:
          - 拿不到时仍可推送，但保留 `quality_warnings`
       4. 一次性写 **1 只 = 1 篇 Markdown**，路径 `~/.hermes/cron/output/hk-ipo-daily-{YYYY-MM-DD}-{code}.md`
       5. Markdown 包含 references/report-contract.md 的 8 个二级标题（必备章节尽量齐全）
-      6. **重要**：生成 Markdown 后**立即调用** push_rss.py 推送，每只都必须显式带 `--allow-duplicate`（PITFALL #30：批次内第 2-N 只不加会被 relay 误判 duplicate 而丢报告）：
+      6. **重要**：生成 Markdown 后**立即调用** publish_report.py 推送，每只都必须显式带 `--allow-duplicate`（PITFALL #30：批次内第 2-N 只不加会被 relay 误判 duplicate 而丢报告）：
 
       ```bash
-      python3 ~/.hermes/skills/hk-ipo-research/scripts/push_rss.py <md-path> \
+      python3 ~/.hermes/skills/hk-ipo-research/scripts/publish_report.py <md-path> \
         --title "YYYY-MM-DD 港股打新｜公司名（00000.HK）｜66分 B" \
         --endpoint https://web.duomi77.cn:9443/rss/api/rss-relay/post \
         --source hk-ipo-research \
@@ -417,7 +417,7 @@ tasks:
 
       ## ⭐ 微信摘要（final response 必填，最后一步）
 
-      所有 push_rss.py 都跑完后，你的 final response（也就是 cron 自动 deliver 到 Home 微信 + 飞书的内容）必须是 **≤ 500 字的极简摘要**，严格按以下格式输出，不要复述报告全文、不要把 Markdown 粘贴进 final response（PITFALL #10a：完整报告约 37000 字符会被切 18 次发 iLink 触发限流）：
+      所有 publish_report.py 都跑完后，你的 final response（也就是 cron 自动 deliver 到 Home 微信 + 飞书的内容）必须是 **≤ 500 字的极简摘要**，严格按以下格式输出，不要复述报告全文、不要把 Markdown 粘贴进 final response（PITFALL #10a：完整报告约 37000 字符会被切 18 次发 iLink 触发限流）：
 
       ```
       【YYYY-MM-DD 港股打新｜共 N 只新股】
@@ -464,10 +464,10 @@ tasks:
       7. 解锁后读取真实结果（最终发售价、暗盘、上市首日开盘/最高/最低/收盘）
       8. 按 references/report-contract.md 输出：暗盘方向是否命中、首日开盘方向是否命中、推荐股票表现、高分破发反例、低分上涨反例
       9. **每只独立**生成 Markdown，路径 `~/.hermes/cron/output/hk-ipo-backtest-{YYYY-MM-DD}-{code}.md`
-      10. **重要**：生成 Markdown 后**立即调用** push_rss.py：
+      10. **重要**：生成 Markdown 后**立即调用** publish_report.py：
 
       ```bash
-      python3 ~/.hermes/skills/hk-ipo-research/scripts/push_rss.py <md-path> \
+      python3 ~/.hermes/skills/hk-ipo-research/scripts/publish_report.py <md-path> \
         --report-type backtest \
         --title "YYYY-MM-DD 港股IPO回测｜公司名（00000.HK）｜预测命中" \
         --endpoint https://web.duomi77.cn:9443/rss/api/rss-relay/post \
