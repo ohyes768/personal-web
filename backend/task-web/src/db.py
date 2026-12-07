@@ -129,6 +129,9 @@ def init_db() -> None:
     # 旧卷无损升级：runs 表补 delivery_status（2026-12-07 统一推送 initiative）
     if "delivery_status" not in rcols:
         conn.execute("ALTER TABLE runs ADD COLUMN delivery_status TEXT")
+    # 旧卷无损升级：runs 表补 usage（2026-12-07 pi token 统计）
+    if "usage" not in rcols:
+        conn.execute("ALTER TABLE runs ADD COLUMN usage TEXT")
     conn.commit()
 
 

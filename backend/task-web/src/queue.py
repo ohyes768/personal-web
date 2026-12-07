@@ -200,18 +200,24 @@ def heartbeat(run_id: str, extend_seconds: int = 300) -> str | None:
 
 
 def complete(run_id: str, final_response: str,
-             artifacts: list[dict], success: bool) -> dict:
+             artifacts: list[dict], success: bool,
+             usage: dict | None = None) -> dict:
     """回传落库：run 终态 + 产物存档 + deliver 分发 + 队列行清除。"""
     finished = db.now_str()
     started = (db.get_run(run_id) or {}).get("started_at") or finished
     status = "success" if success else "failed"
-    db.update_run(run_id, finished_at=finished,
+    fields = dict(finished_at=finished,
                   duration_ms=_diff_ms(started, finished),
                   status=status,
                   exit_code=0 if success else 1,
                   output=final_response)
+    if usage:
+        fields["usage"] = json.dumps(usage, ensure_ascii=False)
+    db.update_run(run_id, **fields)
     _, fh = _append_log(run_id)
     fh.write(f"[task-web] worker52 回传：status={status}\n".encode())
+    if usage:
+        fh.write(f"[usage] {json.dumps(usage, ensure_ascii=False)}\n".encode())
     if final_response:
         fh.write(f"[final_response]\n{final_response}\n".encode())
     saved: list[str] = []

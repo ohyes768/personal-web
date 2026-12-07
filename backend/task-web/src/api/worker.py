@@ -61,6 +61,7 @@ class ResultBody(BaseModel):
     success: bool
     final_response: str = ""
     artifacts: list[Artifact] = []
+    usage: dict | None = None
 
 
 @router.post("/result")
@@ -72,5 +73,6 @@ def result(body: ResultBody, authorization: str | None = Header(default=None)):
     if run["status"] not in ("running", "queued"):
         raise HTTPException(status_code=409, detail=f"run 状态为 {run['status']}，不可回传")
     out = queue.complete(body.run_id, body.final_response,
-                         [a.model_dump() for a in body.artifacts], body.success)
+                         [a.model_dump() for a in body.artifacts], body.success,
+                         usage=body.usage)
     return out
