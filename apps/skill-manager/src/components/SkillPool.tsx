@@ -7,15 +7,18 @@ import type { ExportTarget, SkillCard, TargetDeployment } from '@/lib/types';
 import { collectionStats, groupCollections, repositoryKey, type SkillCollection } from '@/lib/collections';
 import { isInstallTarget, type ExportTargetKey } from '@/lib/targets';
 import {
+  AlertTriangleIcon,
+  CheckIcon,
   DownloadIcon,
   PencilIcon,
   TrashIcon,
   CollectionIcon,
   SkillDocumentIcon,
+  SyncIcon,
 } from '@/components/icons';
 import CollectionDialog from '@/components/CollectionDialog';
 import ExportStatus from '@/components/ExportStatus';
-import { cardClass, emptyStateClass, ghostDangerButton } from '@/lib/ui';
+import { actionButtonActive, actionButtonIdle, cardClass, emptyStateClass, ghostDangerButton } from '@/lib/ui';
 
 
 const SKILL_GRID_CLASS = 'grid grid-cols-1 items-stretch gap-3 md:grid-cols-2 lg:grid-cols-3';
@@ -76,8 +79,11 @@ function InstallationBadge({ deployment }: { deployment?: TargetDeployment }) {
     );
   }
   return (
-    <span className={`${badgeClass} border-amber-200 bg-amber-50 text-amber-800`}>
-      {deployment.status}
+    <span
+      className={`${badgeClass} border-amber-200 bg-amber-50 text-amber-800`}
+      title={`状态未知：${deployment.status}`}
+    >
+      状态未知
     </span>
   );
 }
@@ -158,7 +164,10 @@ function SkillCardItem({
         <div className="flex shrink-0 flex-col items-end gap-1">
           {skill.source === 'local' ? <span className="rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">自研</span> : null}
           {skill.status === 'deprecated' ? (
-            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-xs text-slate-600">
+            <span
+              className="rounded bg-slate-200 px-1.5 py-0.5 text-xs text-slate-600"
+              title="已标记弃用：仍可管理、下架与导出，建议不再新安装"
+            >
               已弃用
             </span>
           ) : null}
@@ -168,7 +177,7 @@ function SkillCardItem({
                 className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800"
                 title={`缓存 ${skill.update.cached_revision.slice(0, 7) || '无'} → 远端 ${skill.update.remote_revision.slice(0, 7)}`}
               >
-                有更新 · {skill.update.remote_revision.slice(0, 7)}
+                有更新
               </span>
               <button
                 type="button"
@@ -239,10 +248,8 @@ function SkillCardItem({
               }
               disabled={publishBlocked}
               onClick={() => onToggleQueueTarget(skill.id, target)}
-              className={`tip-right ml-auto inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-40 ${
-                installed && !hasPendingUpdate
-                  ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
-                  : 'border-sky-700 bg-sky-700 text-white hover:border-sky-800 hover:bg-sky-800'
+              className={`tip-right ml-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-40 ${
+                installed && !hasPendingUpdate ? actionButtonIdle : actionButtonActive
               }`}
             >
               {installed ? '更新' : '安装'}
@@ -256,7 +263,7 @@ function SkillCardItem({
             data-tip={`下架（${activeTargets.map((t) => label(t)).join('、')}）`}
             title="已发布目标需先下架，下架后才会出现删除按钮"
             onClick={() => onUnpublish(skill.id, skill.name, activeTargets)}
-            className={`tip-right inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors hover:border-rose-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${ghostDangerButton}`}
+            className={`tip-right inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 disabled:cursor-not-allowed ${ghostDangerButton}`}
           >
             下架
           </button>
@@ -280,8 +287,8 @@ function SkillCardItem({
           </span>
           <button
             type="button"
-            aria-label="Clone 缓存"
-            data-tip="Clone 缓存（安装前必做）"
+            aria-label="同步缓存"
+            data-tip="同步缓存（安装前必做）"
             title="从 GitHub 拉取仓库到本机缓存，安装前必做"
             onClick={() => onClone(skill.id, skill.name)}
             className="icon-btn tip-right rounded-md border border-amber-300 bg-white text-amber-700 hover:bg-amber-50"
@@ -395,9 +402,10 @@ export default function SkillPool({
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-700">
                     <CollectionIcon />{`合集 · ${total} 项`}
                   </span>
-                  <span className={`text-xs font-medium ${complete ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  <span className={`inline-flex items-center gap-1 text-xs font-medium ${complete ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {complete ? <CheckIcon /> : null}
                     {complete
-                      ? `✓ ${installedCount}/${total} 已全部安装`
+                      ? `${installedCount}/${total} 已全部安装`
                       : `已安装 ${installedCount}/${total}`}
                   </span>
                 </div>
@@ -415,14 +423,18 @@ export default function SkillPool({
                   ) : null}
                   {exportCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
-                      📦 已导出 {exportCount} 目标
+                      <DownloadIcon /> 已导出 {exportCount} 目标
                     </span>
                   ) : null}
                   {stats.hasUpdate ? (
-                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">🆕 有更新</span>
+                    <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">
+                      <SyncIcon /> 有更新
+                    </span>
                   ) : null}
                   {stats.abnormal > 0 ? (
-                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">⚠ 异常 {stats.abnormal} 项</span>
+                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
+                      <AlertTriangleIcon /> 异常 {stats.abnormal} 项
+                    </span>
                   ) : null}
                 </div>
                 <div className="mt-auto flex items-center justify-end pt-4">

@@ -46,7 +46,7 @@ interface PendingUnpublish {
   results: UnpublishResult[];
 }
 
-/** 待 Clone 缓存的 GitHub Skill（缓存缺失，发布前必须先重建缓存）。 */
+/** 待同步缓存的 GitHub Skill（缓存缺失，发布前必须先重建缓存）。 */
 interface PendingClone {
   skillId: string;
   skillName: string;
@@ -221,7 +221,7 @@ function SkillManagerPage() {
       setPendingClone(null);
       setActiveTask({
         taskId: created.task_id,
-        title: `Clone 缓存「${skillName}」`,
+        title: `同步缓存「${skillName}」`,
         successNotice: `「${skillName}」缓存已就绪`,
       });
     } catch (err) {
@@ -275,6 +275,7 @@ function SkillManagerPage() {
           <button
             type="button"
             data-active={view === 'manage'}
+            aria-current={view === 'manage' ? 'page' : undefined}
             onClick={() => navigate({ view: 'manage' })}
             className={navTabClass}
           >
@@ -283,13 +284,14 @@ function SkillManagerPage() {
           <button
             type="button"
             data-active={view === 'board'}
+            aria-current={view === 'board' ? 'page' : undefined}
             onClick={() => navigate({ view: 'board' })}
             className={navTabClass}
           >
             部署看板
           </button>
-          <button type="button" data-active={view === 'install-targets'} onClick={() => navigate({view:'install-targets'})} className={navTabClass}>安装目标</button>
-          <button type="button" data-active={view === 'targets'} onClick={() => navigate({ view: 'targets' })} className={navTabClass}>导出目标</button>
+          <button type="button" data-active={view === 'install-targets'} aria-current={view === 'install-targets' ? 'page' : undefined} onClick={() => navigate({view:'install-targets'})} className={navTabClass}>安装目标</button>
+          <button type="button" data-active={view === 'targets'} aria-current={view === 'targets' ? 'page' : undefined} onClick={() => navigate({ view: 'targets' })} className={navTabClass}>导出目标</button>
         </nav>
       </header>
 
@@ -324,6 +326,7 @@ function SkillManagerPage() {
             <button
               type="button"
               data-active={sourceTab === 'local'}
+              aria-pressed={sourceTab === 'local'}
               onClick={() => navigate({ tab: 'local' })}
               className={segButtonClass}
             >
@@ -335,6 +338,7 @@ function SkillManagerPage() {
             <button
               type="button"
               data-active={sourceTab === 'github'}
+              aria-pressed={sourceTab === 'github'}
               onClick={() => navigate({ tab: 'github' })}
               className={segButtonClass}
             >
@@ -345,11 +349,7 @@ function SkillManagerPage() {
             </button>
           </div>
           <div className="flex items-center gap-2">
-            {sourceTab === 'local' ? (
-              <span className="text-xs italic text-slate-600">
-                自研 Skill 由源库目录自动同步，无需登记
-              </span>
-            ) : (
+            {sourceTab === 'local' ? null : (
               <>
                 <button
                   type="button"
@@ -486,7 +486,7 @@ function SkillManagerPage() {
 
       {pendingClone ? (
         <ConfirmActionDialog
-          title="确认 Clone 缓存"
+          title="确认同步缓存"
           description={
             <div><p>
               将从 GitHub 拉取「{pendingClone.skillName}
@@ -494,7 +494,7 @@ function SkillManagerPage() {
               大仓库经代理可能需要数分钟，请耐心等待。
             </p><ul className="mt-2 text-xs text-amber-700">{skills.filter(s => s.repository === skills.find(s => s.id === pendingClone.skillId)?.repository).flatMap(s => Object.entries(s.deployments).filter(([target,d]) => (target === 'hermes' || target.startsWith('hermes:profile:')) && d.status === 'active').map(([target]) => <li key={`${s.id}:${target}`}>共享缓存影响：{s.name} → {label(target)}</li>))}</ul></div>
           }
-          confirmLabel="执行 Clone"
+          confirmLabel="开始同步"
           busy={actionBusy}
           error={actionError}
           onConfirm={(password) => void performClone(password)}

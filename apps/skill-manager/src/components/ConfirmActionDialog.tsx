@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   dialogDangerButton,
   dialogGhostButton,
   dialogPrimaryButton,
 } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 
 interface ConfirmActionDialogProps {
   title: string;
@@ -45,6 +46,8 @@ export default function ConfirmActionDialog({
   onCancel,
 }: ConfirmActionDialogProps) {
   const [password, setPassword] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(dialogRef, () => onCancel(), { allowEscape: !busy });
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -58,13 +61,16 @@ export default function ConfirmActionDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      onClick={() => { if (!busy) onCancel(); }}
     >
       <form
         className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl"
+        onClick={(event) => event.stopPropagation()}
         onSubmit={handleSubmit}
       >
         <h2 className="text-lg font-semibold text-slate-800">{title}</h2>
@@ -80,6 +86,7 @@ export default function ConfirmActionDialog({
               type="password"
               value={password}
               autoFocus
+              autoComplete="new-password"
               onChange={(event) => setPassword(event.target.value)}
               disabled={busy}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none disabled:bg-slate-100"

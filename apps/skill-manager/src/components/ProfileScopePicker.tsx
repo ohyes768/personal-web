@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { InstallTarget } from '@/lib/installTargets';
+import { AlertTriangleIcon, CheckIcon } from './icons';
 
 interface ProfileScopePickerProps {
   current: string;
@@ -131,7 +132,7 @@ export default function ProfileScopePicker({
           aria-hidden="true"
         />
         <span className="max-w-[200px] truncate">{labelText}</span>
-        <span className="ml-1 text-slate-400" aria-hidden="true">▾</span>
+        <span className="ml-1 text-slate-500" aria-hidden="true">▾</span>
       </button>
       {open && (
         <div
@@ -153,7 +154,7 @@ export default function ProfileScopePicker({
           </div>
           <ul className="max-h-72 overflow-y-auto py-1">
             {visibleTargets.length === 0 && (
-              <li className="px-3 py-4 text-center text-sm text-slate-400">暂无 profile</li>
+              <li className="px-3 py-4 text-center text-sm text-slate-500">暂无 profile</li>
             )}
             {visibleTargets.map((t) => {
               const isActive = t.id === current;
@@ -183,11 +184,8 @@ export default function ProfileScopePicker({
                         <span className="truncate text-slate-800">
                           {PROVIDER_LABEL[t.provider]} · {t.profile_name}
                         </span>
-                        <span
-                          aria-hidden="true"
-                          className={t.available ? 'text-xs text-slate-400' : 'text-xs text-amber-600'}
-                        >
-                          {t.available ? '✓' : '⚠'}
+                        <span aria-hidden="true" className={t.available ? 'text-slate-500' : 'text-amber-600'}>
+                          {t.available ? <CheckIcon /> : <AlertTriangleIcon />}
                         </span>
                       </span>
                       <code
@@ -199,7 +197,7 @@ export default function ProfileScopePicker({
                       {reasonLine && (
                         <p className="mt-0.5 text-[11px] text-amber-700">{reasonLine}</p>
                       )}
-                      <p className="mt-0.5 text-[11px] text-slate-400">
+                      <p className="mt-0.5 text-[11px] text-slate-500">
                         已安装 {t.active_installation_count ?? 0} 个 Skill
                       </p>
                     </span>

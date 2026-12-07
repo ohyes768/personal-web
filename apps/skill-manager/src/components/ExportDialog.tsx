@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   enabledExportTargets,
   exportTargetLabel,
   selectedExportTarget,
   type ExportTargetKey,
 } from '@/lib/targets';
-import { dialogGhostButton, dialogPrimaryButton } from '@/lib/ui';
+import { dialogGhostButton, dialogGhostSmallButton, dialogPrimaryButton } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 import type { ExportTarget, SkillCard } from '@/lib/types';
 
 interface Props {
@@ -36,11 +37,14 @@ export default function ExportDialog({
   onClose,
 }: Props) {
   const [target, setTarget] = useState<ExportTargetKey>(initialTarget ?? '');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(dialogRef, () => { if (!busy) onClose(); }, { allowEscape: !busy });
   const selected = selectedExportTarget(targets, target);
   const options = enabledExportTargets(targets);
   const canSubmit = Boolean(removing || (selected && !targetsError));
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={removing ? '清除导出记录' : '导出 Skill'}
@@ -58,7 +62,7 @@ export default function ExportDialog({
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           {removing
-            ? `清除 ${exportTargetLabel(targets, removing)} 的台账记录，仅清除记录，不动本地已解压文件。`
+            ? `清除 ${exportTargetLabel(targets, removing)} 的导出记录，仅清除记录，不动本地已解压文件。`
             : '下载当前 Skill 的 ZIP，并记录本次版本。解压到所选工具的 skills 目录后即可使用。'}
         </p>
         {!removing ? (
@@ -106,7 +110,7 @@ export default function ExportDialog({
             <button
               type="button"
               onClick={onManageTargets}
-              className="mt-2 underline"
+              className={`mt-2 ${dialogGhostSmallButton}`}
             >
               管理导出目标
             </button>

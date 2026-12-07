@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { getTagCandidates } from '@/lib/tagCandidates';
 import { dialogGhostButton, dialogPrimaryButton, errorBlockClass, ghostButton } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 import type { SkillCard } from '@/lib/types';
 
 const MAX_TAG_LENGTH = 40;
@@ -28,6 +29,9 @@ export default function EditSkillTagsDialog({
   const [selected, setSelected] = useState<string[]>(skill.tags);
   const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 表单弹窗：焦点圈定 + 关闭归还焦点；Esc 不关（有未保存的标签草稿）
+  useDialogBehavior(dialogRef, null);
 
   const candidates = getTagCandidates(allTags, skill.tags, selected);
 
@@ -72,6 +76,7 @@ export default function EditSkillTagsDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
       role="dialog"
       aria-modal="true"

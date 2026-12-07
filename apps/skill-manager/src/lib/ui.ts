@@ -3,8 +3,11 @@
  *
  * 2026-10 UI 统一评审的基准：以导出侧控件语言为准、冷色系
  * （slate/sky/rose/emerald/amber），不接平台暖白 token。
- * 危险色语义全 app 一致：rose 文字 = 卡内危险入口；rose-600 实心 =
- * 确认弹窗内的不可逆动作；sky 实心 = 普通确认；slate 实心 = 新建/启动流程。
+ * violet 是唯一例外：来源标识色（自研 Skill 徽章），非状态色，仅用于
+ * source=local 的「自研」徽章与部署看板来源徽章。
+ * 危险色语义全 app 一致：rose 文字 = 卡内危险入口（可逆，dangerButton）；
+ * rose-600 实心 = 确认弹窗内的不可逆动作（dialogDangerButton）；
+ * sky 实心 = 普通确认；slate 实心 = 新建/启动流程。
  *
  * 对比度（AA）：主按钮底色用 sky-700（白字 ~5.1:1；sky-600 白字仅 4.0:1 不达标，
  * 2026-10-15 页面级检测证实）；辅助文字一律 text-slate-500（4.76:1），
@@ -14,6 +17,14 @@ export const ghostButton =
   'rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 export const ghostDangerButton =
   'rounded border border-slate-300 px-3 py-1.5 text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-50';
+/** 紧凑危险入口（卡内/弹窗工具条的「下架」等可逆动作），与 ghostDangerButton 同语义、小一号。 */
+export const dangerButton =
+  'rounded-md border border-slate-300 px-2.5 py-1.5 text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-50';
+/** 卡内主动作按钮（安装/更新）：实心 sky 主态 + outline 次态，h-8/text-xs，区别于 dialog 尺寸。 */
+export const actionButtonActive =
+  'inline-flex h-8 items-center justify-center rounded-md border border-sky-700 bg-sky-700 px-3 text-xs font-medium text-white transition-colors hover:border-sky-800 hover:bg-sky-800';
+export const actionButtonIdle =
+  'inline-flex h-8 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50';
 export const primaryButton =
   'rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800 disabled:opacity-50';
 export const solidSecondaryButton =
@@ -24,6 +35,9 @@ export const dialogPrimaryButton =
   'rounded bg-sky-700 px-4 py-2 text-sm text-white hover:bg-sky-800 disabled:opacity-50';
 export const dialogDangerButton =
   'rounded bg-rose-600 px-4 py-2 text-sm text-white hover:bg-rose-700 disabled:opacity-50';
+/** 弹窗内的小号次级按钮（重试/重新预览等行内操作），与裸下划线链接相比是可发现的控件。 */
+export const dialogGhostSmallButton =
+  'rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50';
 export const cardClass = 'rounded-lg border border-slate-200 bg-white p-4';
 export const errorBlockClass = 'rounded bg-rose-50 p-3 text-sm text-rose-700';
 export const okBlockClass = 'rounded bg-emerald-50 p-3 text-sm text-emerald-700';

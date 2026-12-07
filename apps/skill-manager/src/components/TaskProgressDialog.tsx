@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatElapsed, formatProgressDetail, taskStageLabel } from '@/lib/format';
 import { dialogGhostButton, dialogPrimaryButton, errorBlockClass } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 import type { RegisterBatchResultItem, TaskSnapshot } from '@/lib/types';
 import { useGithubTask } from '@/lib/useGithubTask';
 
@@ -51,6 +52,9 @@ export default function TaskProgressDialog({
   const { task, error } = useGithubTask(taskId);
   const [seconds, setSeconds] = useState(0);
   const doneFired = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Esc = 后台运行（任务继续，与「后台运行」按钮同语义）
+  useDialogBehavior(dialogRef, onClose);
 
   const taskFailed = task?.state === 'error';
   const failed = taskFailed || error !== '';
@@ -86,12 +90,14 @@ export default function TaskProgressDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      onClick={onClose}
     >
-      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
+      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <h2 className="text-lg font-semibold text-slate-800">{title}</h2>
 
         {running ? (

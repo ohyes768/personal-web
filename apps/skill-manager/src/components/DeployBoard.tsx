@@ -200,7 +200,7 @@ export default function DeployBoard({
       </div>
 
       {items.length === 0 ? (
-        <p className={`${emptyStateClass} p-6 text-sm text-slate-600`}>
+        <p className={`${emptyStateClass} text-sm text-slate-600`}>
           {totalCount === 0
             ? `${agentLabel} 上暂无已部署的 Skill`
             : '没有符合筛选条件的部署记录'}

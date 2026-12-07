@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInstallTargets, type InstallTarget } from '@/lib/installTargets';
 import { collectionStats, type SkillCollection } from '@/lib/collections';
 import { isInstallTarget, type ExportTargetKey } from '@/lib/targets';
 import type { TargetKey } from '@/lib/queue';
 import type { SkillCard, TargetDeployment } from '@/lib/types';
-import { CollectionIcon } from '@/components/icons';
+import { AlertTriangleIcon, CheckIcon, CollectionIcon, DownloadIcon, SyncIcon } from '@/components/icons';
+import { dangerButton } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 
 interface CollectionDialogProps {
   collection: SkillCollection;
@@ -74,6 +76,7 @@ function InstallationBadge({ deployment }: { deployment?: TargetDeployment }) {
  * 下载合集 / 添加成员 / 检查更新。
  *
  * 关闭：右上 X / Esc 键 / 背景点击（点击内容不关）。
+ * Esc 与焦点圈定由 useDialogBehavior 统一提供（2026-12 评审 F3）。
  */
 export default function CollectionDialog({
   collection,
@@ -92,20 +95,9 @@ export default function CollectionDialog({
 }: CollectionDialogProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const { current } = useInstallTargets();
-
-  // Esc 键关闭
-  useEffect(() => {
-    if (!open || typeof document === 'undefined') return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    }
-    document.addEventListener('keydown', onKey);
-    return () => {
-      if (typeof document !== 'undefined') document.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Esc 关闭 + 焦点圈定（替代原先仅 Esc 的独立监听）
+  useDialogBehavior(dialogRef, onClose);
 
   // 打开时重置选择状态
   useEffect(() => {
@@ -166,6 +158,7 @@ export default function CollectionDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4"
       onClick={onClose}
       role="dialog"
@@ -173,7 +166,7 @@ export default function CollectionDialog({
       aria-label={`${collection.name} 合集操作`}
     >
       <div
-        className="relative flex max-h-[85vh] w-full max-w-[960px] flex-col rounded-xl border border-slate-200 bg-white shadow-xl"
+        className="relative flex max-h-[85vh] w-full max-w-[960px] flex-col rounded-lg border border-slate-200 bg-white shadow-xl"
         onClick={e => e.stopPropagation()}
       >
         {/* header */}
@@ -183,9 +176,10 @@ export default function CollectionDialog({
               <span className="inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-700">
                 <CollectionIcon />合集 · {total} 项
               </span>
-              <span className={`text-xs font-medium ${complete ? 'text-emerald-700' : 'text-slate-500'}`}>
+              <span className={`inline-flex items-center gap-1 text-xs font-medium ${complete ? 'text-emerald-700' : 'text-slate-500'}`}>
+                {complete ? <CheckIcon /> : null}
                 {complete
-                  ? `✓ ${installed}/${total} 已全部安装`
+                  ? `${installed}/${total} 已全部安装`
                   : `已安装 ${installed}/${total}${stats.abnormal > 0 ? ` · 异常 ${stats.abnormal}` : ''}`}
               </span>
             </div>
@@ -212,6 +206,7 @@ export default function CollectionDialog({
               type="button"
               onClick={handleSelectAll}
               disabled={!collection.members.some(s => !s.cache_missing && !s.source_missing)}
+              title={collection.members.some(s => !s.cache_missing && !s.source_missing) ? undefined : '全部成员都不可发布（缓存/源缺失），无法全选'}
               className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             >
               全选
@@ -240,7 +235,7 @@ export default function CollectionDialog({
               type="button"
               disabled={installed === 0 || !onInstallSelection}
               onClick={handleUpdateAll}
-              title="更新合集内所有已安装成员"
+              title={installed === 0 ? '合集内没有已安装成员，无法更新' : '更新合集内所有已安装成员'}
               className="rounded-md border border-sky-300 bg-white px-2.5 py-1.5 text-sm text-sky-700 hover:bg-sky-50 disabled:opacity-40"
             >
               更新整个
@@ -248,15 +243,16 @@ export default function CollectionDialog({
             <button
               type="button"
               disabled={!collection.members.some(s => s.deployments[current]?.status === 'active')}
+              title={collection.members.some(s => s.deployments[current]?.status === 'active') ? '下架合集内所有已安装成员' : '该目标上没有已安装成员，无法下架'}
               onClick={handleUnpublishAll}
-              title="下架合集内所有已安装成员"
-              className="rounded-md border border-rose-300 bg-white px-2.5 py-1.5 text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+              className={dangerButton}
             >
               下架整个
             </button>
             {onDownloadCollection ? <button
               type="button"
               disabled={!!missingCache || !collection.repository || !!downloadingCollection}
+              title={downloadingCollection === collection.key ? undefined : missingCache ? '存在缓存缺失成员，补齐缓存后可打包' : !collection.repository ? '仓库地址缺失，无法打包' : undefined}
               onClick={() => onDownloadCollection(collection)}
               className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             >
@@ -286,14 +282,18 @@ export default function CollectionDialog({
           <div className="flex flex-wrap gap-2 border-b border-slate-100 bg-white px-5 py-2 text-xs">
             {exportCount > 0 ? (
               <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
-                📦 已导出 {exportCount} 目标
+                <DownloadIcon /> 已导出 {exportCount} 目标
               </span>
             ) : null}
             {stats.hasUpdate ? (
-              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">🆕 有更新</span>
+              <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">
+                <SyncIcon /> 有更新
+              </span>
             ) : null}
             {stats.abnormal > 0 ? (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">⚠ 异常 {stats.abnormal} 项</span>
+              <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
+                <AlertTriangleIcon /> 异常 {stats.abnormal} 项
+              </span>
             ) : null}
           </div>
         ) : null}
@@ -359,7 +359,7 @@ export default function CollectionDialog({
                         onClick={() => onClone(skill.id, skill.name)}
                         className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100"
                       >
-                        恢复缓存
+                        同步缓存
                       </button>
                     ) : null}
                     <button

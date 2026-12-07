@@ -145,7 +145,7 @@ export default function SourceWorkspace({
     try {
       if (exportAction.removing) await deleteExport(exportAction.skill.id, target);
       else await exportSkill(exportAction.skill.id, target);
-      onNotify({ kind: 'ok', text: exportAction.removing ? '已清除导出记录，本地文件保留' : `已导出「${exportAction.skill.name}」，台账已记录` });
+      onNotify({ kind: 'ok', text: exportAction.removing ? '已清除导出记录，本地文件保留' : `已导出「${exportAction.skill.name}」` });
       setExportAction(null);
       await onRefresh();
     } catch (err) {

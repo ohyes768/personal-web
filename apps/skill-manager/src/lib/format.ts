@@ -33,7 +33,8 @@ export function formatProgressDetail(detail: string): string {
     .trim();
 }
 
-/** GitHub 任务 stage → 界面文案（task_manager 的 stage 取值，design §2）。 */
+/** GitHub 任务 stage → 界面文案（task_manager 的 stage 取值，design §2；
+ * 安装任务的 preparing/registering/installing 同表复用）。 */
 export function taskStageLabel(stage: string): string {
   const labels: Record<string, string> = {
     remote_check: '检查远端仓库',
@@ -42,6 +43,10 @@ export function taskStageLabel(stage: string): string {
     resolving: '解析增量',
     discover: '扫描候选目录',
     registry: '写入登记',
+    preparing: '准备中',
+    registering: '登记中',
+    installing: '安装中',
   };
-  return labels[stage] ?? stage;
+  // 未知 stage 不再把原始英文串拼进中文句，兜底为「处理中（原始值）」。
+  return labels[stage] ?? (stage ? `处理中（${stage}）` : '');
 }

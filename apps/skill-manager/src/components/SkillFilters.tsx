@@ -46,7 +46,7 @@ export default function SkillFilters({
           value={value.query}
           onChange={(event) => onChange({ ...value, query: event.target.value })}
           placeholder={showUpdateFilter ? '按仓库 / 名称 / ID / 简介搜索' : '按名称 / ID / 简介搜索'}
-          className={`min-w-40 flex-1 ${toolbarInput}`}
+          className={`min-w-40 max-w-md flex-1 ${toolbarInput}`}
         />
         <select
           value={value.deployment}

@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { executeInstall, getInstallTask, previewInstall, type InstallInput, type InstallPlan, type InstallTask } from '@/lib/api';
 import { useInstallTargets, installTargetLabel } from '@/lib/installTargets';
+import { taskStageLabel } from '@/lib/format';
+import { dialogGhostSmallButton } from '@/lib/ui';
 import ConfirmActionDialog from './ConfirmActionDialog';
 
 export default function InstallDialog({input, onClose, onRefresh}: {input: InstallInput; onClose: () => void; onRefresh: () => Promise<void>}) {
@@ -69,7 +71,7 @@ export default function InstallDialog({input, onClose, onRefresh}: {input: Insta
   };
   const done = task?.state === 'done';
   const labels: Record<string, string> = {add:'新增', update:'更新', unchanged:'跳过', blocked:'无法安装'};
-  return <ConfirmActionDialog title="安装到 Hermes profile" confirmLabel="确认安装" completed={!!targetsError || done || (!preparing && !!plan && !plan.items.some(i => i.action === 'add' || i.action === 'update'))} busy={busy || preparing || targetsLoading} error={error || targetsError}
+  return <ConfirmActionDialog title={`安装到 ${label(installTargetId)}`} confirmLabel="确认安装" completed={!!targetsError || done || (!preparing && !!plan && !plan.items.some(i => i.action === 'add' || i.action === 'update'))} busy={busy || preparing || targetsLoading} error={error || targetsError}
     onConfirm={password => void confirm(password)} onCancel={onClose} description={<div className="space-y-2">
       <div className="space-y-1">
         <p className="text-sm">安装到 {label(installTargetId)}{installTarget && ` · ${installTarget.profile_name}`}</p>
@@ -80,9 +82,9 @@ export default function InstallDialog({input, onClose, onRefresh}: {input: Insta
       {plan?.items.map(i => <p key={`${i.skill_id}:${i.target}`}>{i.name} → {label(i.target)}：{labels[i.action]} {i.planned_revision?.slice(0,7)} {i.reason}</p>)}
       {plan?.affected_installations?.map(item => <p key={`${item.skill_id}:${item.target}`} className="text-xs text-amber-700">共享更新影响：{item.name} → {label(item.target)}</p>)}
       {plan?.items.some(i => i.planned_revision) && <p className="text-xs text-slate-500">GitHub 仓库更新后，同仓库已安装的 Skill 会同步更新。</p>}
-      {busy && task && <p role="status">{({preparing:'准备中', registering:'登记中', installing:'安装中'} as Record<string,string>)[task.stage] ?? task.stage} · 已处理 {task.results.length}/{plan?.items.length}</p>}
+      {busy && task && <p role="status">{taskStageLabel(task.stage)} · 已处理 {task.results.length}/{plan?.items.length}</p>}
       {task?.results.map(r => <p key={`${r.skill_id}:${r.target}`}>{r.name} → {label(r.target)}：{r.status === 'success' ? '安装成功' : `${r.registered ? '已登记、未安装' : '未安装'} — ${r.error}`}</p>)}
-      {done && task.results.some(r => r.status !== 'success') && <button type="button" onClick={retry} className="text-sky-700 underline">仅重试失败项</button>}
-      {!busy && error && <button type="button" onClick={() => { setTaskId(''); setGeneration(g => g + 1); }} className="text-sky-700 underline">重新预览</button>}
+      {done && task.results.some(r => r.status !== 'success') && <button type="button" onClick={retry} className={dialogGhostSmallButton}>仅重试失败项</button>}
+      {!busy && error && <button type="button" onClick={() => { setTaskId(''); setGeneration(g => g + 1); }} className={dialogGhostSmallButton}>重新预览</button>}
     </div>} />;
 }

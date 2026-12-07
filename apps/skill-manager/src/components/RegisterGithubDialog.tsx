@@ -10,6 +10,7 @@ import type {
 import { useGithubTask } from '@/lib/useGithubTask';
 import { repositoryKey } from '@/lib/collections';
 import { dialogGhostButton, dialogPrimaryButton, errorBlockClass, solidSecondaryButton } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 import type { SkillCard } from '@/lib/types';
 import InstallDialog from './InstallDialog';
 import ConfirmActionDialog from './ConfirmActionDialog';
@@ -59,6 +60,9 @@ export default function RegisterGithubDialog({
   const [registerError, setRegisterError] = useState('');
   const [registerTaskId, setRegisterTaskId] = useState('');
   const registrationPending = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 表单弹窗：焦点圈定 + 关闭归还焦点；Esc 不关（有未保存输入）
+  useDialogBehavior(dialogRef, null);
 
   const { task: scanTask, error: pollError } = useGithubTask(scanTaskId);
   // 只认当前 taskId 的快照：重新扫描换任务的瞬间不闪现旧结果
@@ -218,6 +222,7 @@ export default function RegisterGithubDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4"
       role="dialog"
       aria-modal="true"
@@ -305,7 +310,7 @@ export default function RegisterGithubDialog({
                     <span className="flex gap-2 text-xs font-normal">
                       <button
                         type="button"
-                        className="text-sky-600 hover:underline disabled:opacity-40"
+                        className="text-sky-700 hover:underline disabled:opacity-40"
                         disabled={allSelected || busy}
                         onClick={() =>
                           setSelectedPaths(newCandidates.map((c) => c.path))

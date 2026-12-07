@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   createExportTarget,
   deleteExportTarget,
@@ -20,6 +20,7 @@ import {
 } from '@/lib/ui';
 import ConfirmActionDialog from './ConfirmActionDialog';
 import type { Notice } from './SourceWorkspace';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 
 interface Props {
   targets: ExportTarget[];
@@ -51,6 +52,9 @@ export default function ExportTargetManager({
   const [deleting, setDeleting] = useState<ExportTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const formDialogRef = useRef<HTMLDivElement>(null);
+  // 编辑表单弹窗：焦点圈定 + 关闭归还；Esc 不关（有未保存输入）
+  useDialogBehavior(formDialogRef, null, { enabled: editing !== null });
 
   function openEditor(target: ExportTarget | 'new') {
     setActionError('');
@@ -253,6 +257,7 @@ export default function ExportTargetManager({
       )}
       {editing ? (
         <div
+          ref={formDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={editing === 'new' ? '新增导出目标' : '编辑导出目标'}

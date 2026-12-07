@@ -18,6 +18,7 @@ import {
   inputClass,
   primaryButton,
 } from '@/lib/ui';
+import { useDialogBehavior } from '@/lib/useDialogBehavior';
 import ConfirmActionDialog from './ConfirmActionDialog';
 import type { Notice } from './SourceWorkspace';
 
@@ -55,6 +56,11 @@ export default function InstallTargetManager({
   const submitting = useRef(false);
   const loadGeneration = useRef(0);
   const mounted = useRef(true);
+  const formDialogRef = useRef<HTMLDivElement>(null);
+  // 表单弹窗（新增/改名第一步）：焦点圈定 + 关闭归还；Esc 不关（有未保存输入）
+  useDialogBehavior(formDialogRef, null, {
+    enabled: !!action && action.kind !== 'delete' && !confirming,
+  });
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -274,6 +280,7 @@ export default function InstallTargetManager({
       )}
       {action && action.kind !== 'delete' && !confirming && (
         <div
+          ref={formDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={action.kind === 'new' ? '新增安装目标' : '修改目标名称'}

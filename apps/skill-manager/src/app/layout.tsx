@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Skill 发布管理台',
-  description: '自研与 GitHub Agent Skills 双栏发布工作台',
+  description: '自研与 GitHub Agent Skills 的发布、安装与导出管理台',
 };
 
 export default function RootLayout({

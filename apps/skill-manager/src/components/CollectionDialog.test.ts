@@ -219,27 +219,27 @@ describe('collection modal', () => {
     expect(text(tree)).not.toContain('确认批量下架');
   });
 
-  it('T6: status chips (📦 / 🆕 / ⚠) only render when their count > 0', () => {
+  it('T6: status chips (导出 / 更新 / 异常) only render when their count > 0', () => {
     const a = skill('a', { cache_missing: true });
     const b = skill('b');
     const collection = groupCollections([a, b], [a, b])[0];
     const tree = renderDialog(collection);
-    // a cache_missing → ⚠ 异常 1 项 出现
-    expect(text(tree)).toContain('⚠ 异常');
-    expect(text(tree)).not.toContain('📦 已导出');
-    expect(text(tree)).not.toContain('🆕 有更新');
+    // a cache_missing → 异常 1 项 出现（⚠ 已改为绘制的 AlertTriangleIcon）
+    expect(text(tree)).toContain('异常 1 项');
+    expect(text(tree)).not.toContain('已导出');
+    expect(text(tree)).not.toContain('有更新');
 
     const u = skill('u', { update: { skill_id: 'u', repository: '', remote_revision: 'r2', remote_tags: [], cached_revision: 'r1', has_update: true, checked_at: '2026-10-15' } });
     const collection2 = groupCollections([u], [u])[0];
     const tree2 = renderDialog(collection2);
-    expect(text(tree2)).toContain('🆕 有更新');
-    expect(text(tree2)).not.toContain('⚠ 异常');
+    expect(text(tree2)).toContain('有更新');
+    expect(text(tree2)).not.toContain('异常');
 
     const e = skill('e', { deployments: { export1: { status: 'active', revision: 'r', published_at: '', link_target: '', content_hash: '', stale: false, link_missing: false } } });
     const collection3 = groupCollections([e], [e])[0];
     const tree3 = renderDialog(collection3);
-    expect(text(tree3)).toContain('📦 已导出');
-    expect(text(tree3)).not.toContain('🆕 有更新');
+    expect(text(tree3)).toContain('已导出 1 目标');
+    expect(text(tree3)).not.toContain('有更新');
   });
 
   it('T7: completed collection shows the green ✓ N/N 全部安装 label', () => {
@@ -247,7 +247,8 @@ describe('collection modal', () => {
     const installed2 = skill('b', { deployments: { hermes: { status: 'active', revision: 'r', published_at: '', link_target: '', content_hash: '', stale: false, link_missing: false } } });
     const collection = groupCollections([installed, installed2], [installed, installed2])[0];
     const tree = renderDialog(collection);
-    expect(text(tree)).toContain('✓ 2/2 已全部安装');
+    // ✓ 已改为绘制的 CheckIcon（同一笔触），文案只剩数量结论
+    expect(text(tree)).toContain('2/2 已全部安装');
   });
 
   it('T8: Esc key closes the dialog via the keydown handler', () => {
@@ -292,9 +293,9 @@ describe('collection modal', () => {
     const collection = groupCollections([a, b], [a, b])[0];
     const tree = renderDialog(collection);
     // 默认没有任何 chip
-    expect(text(tree)).not.toContain('📦 已导出');
-    expect(text(tree)).not.toContain('🆕 有更新');
-    expect(text(tree)).not.toContain('⚠ 异常');
+    expect(text(tree)).not.toContain('已导出');
+    expect(text(tree)).not.toContain('有更新');
+    expect(text(tree)).not.toContain('异常');
   });
 });
 

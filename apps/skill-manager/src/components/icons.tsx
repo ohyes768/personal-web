@@ -95,3 +95,38 @@ export function TrashIcon() {
     </svg>
   );
 }
+
+/** 14px 状态徽标用的小图标（✓ / ⚠ 字符的替代，同一笔触）。 */
+const BADGE_STROKE_PROPS = {
+  ...STROKE_PROPS,
+  width: 14,
+  height: 14,
+  strokeWidth: 2.2,
+};
+
+export function CheckIcon() {
+  return (
+    <svg {...BADGE_STROKE_PROPS}>
+      <path d="m4 12.5 5 5L20 6.5" />
+    </svg>
+  );
+}
+
+export function AlertTriangleIcon() {
+  return (
+    <svg {...BADGE_STROKE_PROPS}>
+      <path d="M12 3.5 2.5 19.5h19L12 3.5Z" />
+      <path d="M12 9.5v4.5" />
+      <path d="M12 16.8v.2" />
+    </svg>
+  );
+}
+
+export function SyncIcon() {
+  return (
+    <svg {...BADGE_STROKE_PROPS}>
+      <path d="M20 11a8 8 0 0 0-14.5-3.5M4 13a8 8 0 0 0 14.5 3.5" />
+      <path d="M20 4v4h-4M4 20v-4h4" />
+    </svg>
+  );
+}
