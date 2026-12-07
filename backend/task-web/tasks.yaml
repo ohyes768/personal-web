@@ -560,12 +560,13 @@ tasks:
     timeout: 3600
 
   # ohyes768 profile（gateway 8643）4 个宏观周报；UTC 1 点档 = 北京 9 点档
-  # 调度归属：money-supply / entity-economy / inflation 三条已迁到 Hermes 侧
-  # no_agent 脚本 job（profile ohyes768，cron 15/30/45 1 * * 1 UTC），
-  # 这里的 task-web 调度已在 DB 里 enabled=0（yaml 的 enabled 不生效，
+  # 调度归属：四条全部已迁到 Hermes 侧 no_agent 脚本 job
+  # （profile ohyes768，cron 0/15/30/45 1 * * 1 UTC），
+  # 这里的 task-web 调度在 DB 里全部 enabled=0（yaml 的 enabled 不生效，
   # ensure_schedule 是 ON CONFLICT DO NOTHING，DB 优先）。
-  # 仅 monetary-policy 一条仍留 task-web（agent 驱动，Hermes 侧不建 job，
-  # 否则同一分钟撞车双推）。下面各条 command/skills 字段按实际 wrapper
+  # 2026-12-07 起 monetary-policy 也迁走（原为 agent 驱动，耗时 13-14 分钟；
+  # 迁 no_agent 后脚本直跑约 2 秒）。迁移后 task-web 这四条全部停用，
+  # 避免同一分钟撞车双推。下面各条 command/skills 字段按实际 wrapper
   # 里传入的 finance-macro skill 目录名登记。
   # 该 profile 走 HERMES_PROFILE=ohyes768（.env 默认即此值，显式声明防漂移）；
   # env_file=.env 供 BASE_URL/API_KEY（8643 网关），network 同样必须 nginx_nginx-bridge
@@ -631,6 +632,7 @@ tasks:
   # 调度归属已迁到 Hermes profile ohyes768 的 no_agent 脚本 job
   # （cron 45 1 * * 1 UTC = 北京 09:45，与下面 cron 表达式同一时刻）。
   # 保留 yaml 条目仅作登记，enabled=false 由 DB 控制（DB 优先于 yaml）。
+  # 2026-12-07 起四条宏观任务 task-web 侧全部停用。
   - id: hermes-macro-inflation-weekly
     name: 通胀数据采集（Hermes/ohyes768）
     group: ai
@@ -995,3 +997,50 @@ tasks:
     network: nginx_nginx-bridge
     cron: "30 23 * * fri"
     timeout: 1200
+  - id: hermes-housing-analysis
+    name: 滨江二手房分析（周报）
+    group: ai
+    description: housing-second-hand-analysis skill。每周二/周五 07:00（housing-map 05:30 刷新后）出滨江二手房分析报告，推 RSS housing 频道
+    targets: [rss]
+    engine: docker
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    prompt: |-
+      使用 housing-second-hand-analysis skill 生成滨江二手房分析报告并推送到 RSS。
+
+      ## 工作流程
+
+      1. 读 skill 说明（`/hermes-home/skills/housing-second-hand-analysis/SKILL.md`），遵守其数据口径。
+      2. 取数（容器网络内服务名直连）：
+         ```bash
+         python3 /hermes-home/skills/housing-second-hand-analysis/scripts/fetch_overview.py --out /tmp/housing_overview.json --summary
+         ```
+      3. 生成分析切片：
+         ```bash
+         python3 /hermes-home/skills/housing-second-hand-analysis/scripts/analyze.py /tmp/housing_overview.json
+         ```
+      4. 按 SKILL.md 的报告结构写 Markdown 报告到 `/tmp/housing-report.md`。数字必须全部来自脚本输出，不要编造；紧邻月环比才可作涨跌结论，跨月项只作线索；参与小区 <5 的当月结论标「样本少」；过期租金标「（旧）」。
+      5. 推送 RSS：
+         ```bash
+         python3 /hermes-home/skills/housing-second-hand-analysis/scripts/push_rss.py --report /tmp/housing-report.md
+         ```
+         幂等：dedupe-key 按日期，同一天重跑返回 duplicate 不会重复发。
+         看输出里的 status：published 成功（附 detail_url）、duplicate 今天已推、failed 需查原因。
+
+      ## 你的 final response
+
+      总长 800 字以内：
+      **一、核心结论**：3-5 条，每条带数字和月份。
+      **二、数据健康**：1-2 句（参与小区数、样本少警示、过期租金比例）。
+      **三、推送结果**：一行，说明 RSS 是否推送成功及链接。
+
+      ## 硬规则
+
+      - 不要调用交互式工具（定时场景无用户在场）
+      - 接口失败时明确说明失败原因，不要用臆测数据或公开网站数据凑数
+      - 工具调用预算 ≤ 10 次
+    skills: [housing-second-hand-analysis]
+    env_file: /hermes-home/gw-8642.env
+    network: nginx_nginx-bridge
+    cron: "0 7 * * tue,fri"
+    timeout: 900
