@@ -30,6 +30,8 @@ class ScheduleUpdate(BaseModel):
 
 class ManualRunRequest(BaseModel):
     password: str
+    # 执行通道：hermes = 本地 hermes job（默认）；worker52 = 直投 52 拉取队列
+    channel: str = "hermes"
 
 
 class ProfileUpdate(BaseModel):
@@ -147,6 +149,14 @@ def manual_run(task_id: str, body: ManualRunRequest):
         raise HTTPException(403, "未配置 TASK_WEB_ADMIN_PASSWORD，手动执行已禁用")
     if body.password != expected:
         raise HTTPException(401, "密码错误")
+    if body.channel == "worker52":
+        from .. import queue
+        run_id = queue.enqueue_manual(task)
+        if run_id is None:
+            raise HTTPException(409, "该任务已有排队中的 worker52 run，不重复投递")
+        return {"run_id": run_id}
+    if body.channel != "hermes":
+        raise HTTPException(400, f"未知执行通道: {body.channel}")
     run_id = executor.start_run(task, trigger="manual")
     return {"run_id": run_id}
 

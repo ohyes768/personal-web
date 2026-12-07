@@ -99,6 +99,42 @@ def enqueue_fallback(run_id: str, task: dict, reason: str) -> str | None:
     return new_run_id
 
 
+def enqueue_manual(task: dict) -> str | None:
+    """「立即执行」选 worker52 通道：直接投递一条 queued run，不经 hermes。
+
+    互斥口径与 enqueue_fallback 一致：同任务已有排队中的 run 就不再叠加，
+    返回 None（调用方转 409）。返回新 run_id。
+    """
+    if db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE task_id=?",
+        (task["id"],),
+    ).fetchone():
+        logger.info("任务 %s 已有排队中的 worker52 run，跳过手动投递", task["id"])
+        return None
+
+    new_run_id = f"{db.new_run_id(task['id'])}-w52"
+    deadline = db.now_str()  # 实际 deadline 在 claim 时按 timeout 重算
+    db.insert_run({
+        "run_id": new_run_id, "task_id": task["id"],
+        "scheduled_at": db.now_str(),
+        "started_at": None, "finished_at": None, "duration_ms": None,
+        "trigger": "worker52", "status": "queued", "exit_code": None,
+        "log_path": str(get_log_dir() / f"{new_run_id}.err"),
+        "missed_schedule_at": None,
+    })
+    db.get_conn().execute(
+        """INSERT INTO worker_queue (run_id, task_id, claimed_at, deadline, result)
+           VALUES (?, ?, NULL, ?, NULL)""",
+        (new_run_id, task["id"], deadline),
+    )
+    db.get_conn().commit()
+    _, fh_err = _append_log(new_run_id)
+    fh_err.write("[task-web] 手动执行直投 worker52 队列（页面「立即执行」选择）\n".encode())
+    fh_err.close()
+    logger.warning("任务 %s 手动直投 worker52（run %s）", task["id"], new_run_id)
+    return new_run_id
+
+
 def _append_log(run_id: str):
     log_dir = get_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)

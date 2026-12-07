@@ -80,11 +80,11 @@ export default function TasksPage() {
     doToggle(t);
   }
 
-  async function manualRun(password: string) {
+  async function manualRun(password: string, channel: string) {
     if (!pwdTarget || runInFlight) return;
     setRunInFlight(true);
     try {
-      const data = await apiSend<{ run_id: string }>("POST", `/tasks/${pwdTarget.id}/run`, { password });
+      const data = await apiSend<{ run_id: string }>("POST", `/tasks/${pwdTarget.id}/run`, { password, channel });
       setPwdTarget(null);
       setPwdError("");
       setError("");
@@ -495,10 +495,11 @@ function PasswordDialog({ taskName, error, onCancel, onSubmit, busy }: {
   taskName: string;
   error?: string;
   onCancel: () => void;
-  onSubmit: (password: string) => void;
+  onSubmit: (password: string, channel: string) => void;
   busy?: boolean;
 }) {
   const [pwd, setPwd] = useState("");
+  const [channel, setChannel] = useState("hermes");
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -528,18 +529,30 @@ function PasswordDialog({ taskName, error, onCancel, onSubmit, busy }: {
         ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>手动执行「{taskName}」</h3>
         <p className="muted">该操作会真实执行任务命令，请输入管理密码确认。</p>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+          执行通道
+          <select value={channel} disabled={busy} onChange={(e) => setChannel(e.target.value)}>
+            <option value="hermes">本地 hermes（立即跑）</option>
+            <option value="worker52">推 52 队列（等 worker 领取）</option>
+          </select>
+        </label>
+        {channel === "worker52" && (
+          <p className="muted" style={{ marginTop: -4, marginBottom: 8 }}>
+            直投 52 拉取队列，由 52 worker 异步领取执行；同任务已有排队 run 时会拒绝重复投递。
+          </p>
+        )}
         <input
           type="password" autoFocus value={pwd}
           placeholder="管理密码"
           disabled={busy}
           onChange={(e) => setPwd(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && !busy && onSubmit(pwd)}
+          onKeyDown={(e) => e.key === "Enter" && !busy && onSubmit(pwd, channel)}
         />
         {error && <p className="error-text" role="alert">{error}</p>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button className="btn" disabled={busy} onClick={onCancel}>取消</button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => onSubmit(pwd)}>
-            {busy ? "提交中…" : "确认执行"}
+          <button className="btn btn-primary" disabled={busy} onClick={() => onSubmit(pwd, channel)}>
+            {busy ? "提交中…" : channel === "worker52" ? "确认投递" : "确认执行"}
           </button>
         </div>
       </div>

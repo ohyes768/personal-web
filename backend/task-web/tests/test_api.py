@@ -126,3 +126,40 @@ def _is_posix() -> bool:
     import os
 
     return os.name == "posix"
+
+
+def test_manual_run_worker52_channel(client):
+    # hermes 仍是默认通道
+    r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "test-pass", "channel": "hermes"})
+    assert r.status_code == 200
+    run_id = r.json()["run_id"]
+    assert db.get_run(run_id)["trigger"] == "manual"
+
+    # worker52 通道：直接入队，不跑 hermes
+    r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "test-pass", "channel": "worker52"})
+    assert r.status_code == 200
+    queued_id = r.json()["run_id"]
+    run = db.get_run(queued_id)
+    assert run["trigger"] == "worker52"
+    assert run["status"] == "queued"
+    # 队列表里有对应行，可被 52 claim
+    assert db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE run_id=?", (queued_id,)
+    ).fetchone()
+
+    # 同任务重复投递被拒（409）
+    r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "test-pass", "channel": "worker52"})
+    assert r.status_code == 409
+
+    # 未知通道 400
+    r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "test-pass", "channel": "nope"})
+    assert r.status_code == 400
+
+    # worker52 通道密码校验同样生效
+    r = client.post("/api/tasks/demo-success/run",
+                    json={"password": "wrong", "channel": "worker52"})
+    assert r.status_code == 401
