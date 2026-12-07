@@ -39,6 +39,14 @@ class TaskScheduler:
         recovered = db.mark_running_as_interrupted()
         if recovered:
             logger.warning("重启恢复：把 %d 条遗留 waiting/running 标记为 interrupted", recovered)
+        # interrupted 后队列行已无意义（52 不会再回传），清掉避免页面残留
+        # 「已超时待回收」且放弃按钮失效（abandon 当时只认 running/queued）。
+        stale = db.get_conn().execute(
+            """DELETE FROM worker_queue WHERE run_id IN (
+                   SELECT run_id FROM runs WHERE status='interrupted')""").rowcount
+        db.get_conn().commit()
+        if stale:
+            logger.warning("重启恢复：清除 %d 条 interrupted 残留队列行", stale)
         db.set_heartbeat()
         self.reload_jobs()
         self.scheduler.add_job(

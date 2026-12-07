@@ -312,15 +312,20 @@ def requeue(run_id: str) -> bool:
 
 def abandon(run_id: str, reason: str = "") -> bool:
     """页面管理动作：放弃该转投（run 置 failed，队列行清除）。"""
+    # interrupted（如重启恢复遗留）也允许放弃：页面队列区还显示该行，拒绝会让
+    # 「放弃」按钮点了没反应；对终态只补清队列行，不改 run 状态。
     row = db.get_conn().execute(
         "SELECT 1 FROM worker_queue WHERE run_id=?", (run_id,)).fetchone()
     run = db.get_run(run_id)
-    if row is None or run is None or run["status"] not in ("running", "queued"):
+    if row is None or run is None or run["status"] not in (
+            "running", "queued", "interrupted"):
         return False
-    finished = db.now_str()
-    started = run.get("started_at") or finished
-    db.update_run(run_id, finished_at=finished, duration_ms=_diff_ms(started, finished),
-                  status="failed", exit_code=None)
+    if run["status"] in ("running", "queued"):
+        finished = db.now_str()
+        started = run.get("started_at") or finished
+        db.update_run(run_id, finished_at=finished,
+                      duration_ms=_diff_ms(started, finished),
+                      status="failed", exit_code=None)
     db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
     db.get_conn().commit()
     _, fh = _append_log(run_id)

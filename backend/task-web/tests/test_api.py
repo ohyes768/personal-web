@@ -184,3 +184,20 @@ def test_worker_queue_requeue_allows_terminal_states(client):
     # success 不允许重投
     db.update_run(run_id, status="success")
     assert wq.requeue(run_id) is False
+
+
+def test_worker_queue_abandon_interrupted(client):
+    """重启恢复遗留的 interrupted 队列行：放弃按钮应生效（清队列行，run 保持终态）。"""
+    from src import queue as wq
+    r = client.post("/api/tasks/demo-ai/run",
+                    json={"password": "test-pass", "channel": "worker52"})
+    run_id = r.json()["run_id"]
+    wq.claim()
+    # 模拟重启恢复：run 标 interrupted 但队列行残留
+    db.update_run(run_id, status="interrupted", finished_at=db.now_str())
+    assert wq.abandon(run_id, "（页面手动放弃）") is True
+    assert db.get_run(run_id)["status"] == "interrupted"
+    assert db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE run_id=?", (run_id,)).fetchone() is None
+    # 队列行已清后再次放弃 → False
+    assert wq.abandon(run_id) is False
