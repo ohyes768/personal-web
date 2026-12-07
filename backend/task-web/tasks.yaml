@@ -688,9 +688,10 @@ tasks:
 
     cron: 0 11 * * mon,wed,fri
     timeout: 600
-  # natgeo 已改造成 Hermes skill（skills/photo/natgeo-daily，翻译由 Hermes 模型
-  # 或 DeepSeek 完成）。2026-12-07 起推送统一走 task-web 内置 deliver（notify.py
-  # + 公共 dingtalk-push CLI），skill 脚本只抓取+翻译+落盘（JSON + 消息 sidecar）。
+  # natgeo 已改造成 Hermes skill（skills/photo/natgeo-daily）。2026-12-07 起推送
+  # 统一走 task-web 内置 deliver（notify.py + 公共 dingtalk-push CLI），skill 脚本
+  # 只抓取+落盘（JSON + 消息 sidecar）；翻译由调用方模型完成（Hermes 正常路径 /
+  # 52 pi 兜底路径都执行同一 prompt，--translated 传译文），DEEPSEEK_API_KEY 退役。
   # webhook 集中在 task-web 调度环境：TASKWEB_DELIVER_NATGEO_DINGTALK_WEBHOOK
   # （群机器人安全设置用自定义关键词「国家地理」，勿加签；关键词缺省即 channel 名）。
   # 推送结果记 runs.delivery_status，不影响 run 终态；正文优先取
@@ -705,7 +706,7 @@ tasks:
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      运行 python3 /home/ohyes768/skills/photo/natgeo-daily/scripts/natgeo_daily.py（自动抓取国家地理每日一图并翻译描述，数据与推送正文落盘 skill data/ 目录；脚本本身不推送钉钉，推送由 task-web 在 run 成功后统一投递）。完成后汇报：标题、摄影师、一句中文摘要；脚本退出码非 0 时原样转述 stderr。
+      运行 python3 /home/ohyes768/skills/photo/natgeo-daily/scripts/natgeo_daily.py --translated "<你翻译的当日描述中文版>"（自动抓取国家地理每日一图；翻译由你完成——先把 og:description 译成优美的中文，再以 --translated 参数传给脚本，译文会写进数据 JSON 与推送正文 sidecar；钉钉推送由 task-web 在 run 成功后统一投递，脚本本身不推送）。若忘记带 --translated，脚本退出后把 sidecar（data/natgeo_msg_当天日期.md）里的英文描述段替换为你的中文译文即可。完成后汇报：标题、摄影师、一句中文摘要；脚本退出码非 0 时原样转述 stderr。
       退出码语义：0=抓取落盘成功；2=当日照片提取失败；4=其他异常。
       脚本失败时不要自行重试推送（没有推送环节），只需如实汇报。
     skills: [natgeo-daily]
