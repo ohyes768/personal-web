@@ -207,7 +207,8 @@ def complete(run_id: str, final_response: str,
     db.update_run(run_id, finished_at=finished,
                   duration_ms=_diff_ms(started, finished),
                   status=status,
-                  exit_code=0 if success else 1)
+                  exit_code=0 if success else 1,
+                  output=final_response)
     _, fh = _append_log(run_id)
     fh.write(f"[task-web] worker52 回传：status={status}\n".encode())
     if final_response:

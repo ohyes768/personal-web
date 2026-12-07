@@ -122,6 +122,10 @@ def init_db() -> None:
     ):
         if name not in cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {ddl}")
+    # 旧卷无损升级：runs 表补 output 列（worker52 回传 final_response 落库）
+    rcols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+    if "output" not in rcols:
+        conn.execute("ALTER TABLE runs ADD COLUMN output TEXT")
     conn.commit()
 
 
