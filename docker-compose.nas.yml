@@ -646,6 +646,8 @@ services:
       # docker 引擎经 SDK 走 socket 按次拉起业务镜像（方案 B）。
       # 边界：docker.sock 等价宿主机 root 权限，NAS 单用户自用环境接受
       - /var/run/docker.sock:/var/run/docker.sock
+      # skills 仓库只读挂载：deliver shell 推送脚本与 dingtalk-push 正本来源
+      - "${SKILLS_HOME_HOST_PATH:-/home/ohyes768/skills}:/skills:ro"
     # TASK_WEB_ADMIN_PASSWORD：手动执行密码（未配置则手动执行禁用，fail closed）
     # 任务导入默认禁用（enabled=0），验证后页面手动启用，避免双调度器重复发送
     environment: [TZ=Asia/Shanghai,

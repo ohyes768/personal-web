@@ -265,17 +265,23 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
 
 
 def execute_run(run_id: str, command: str, cwd_resolved: str | None,
-                timeout_seconds: int) -> str:
-    """同步执行一个 run（调用方负责在线程池里调用）。返回终态 status。"""
+                timeout_seconds: int, env_extra: dict | None = None) -> str:
+    """同步执行一个 run（调用方负责在线程池里调用）。返回终态 status。
+    env_extra：追加环境变量（deliver shell 用它透传 TASKWEB_* 回传内容）。"""
     out_path, out_fh = _open_log(run_id, "out")
     err_path, err_fh = _open_log(run_id, "err")
     started = db.now_str()
     try:
         db.update_run(run_id, started_at=started, status="running")
+        import os as _os
+        env = dict(_os.environ)
+        if env_extra:
+            env.update({k: str(v) for k, v in env_extra.items()})
         proc = subprocess.Popen(
             command,
             shell=True,
             cwd=cwd_resolved,
+            env=env,
             stdout=out_fh,
             stderr=err_fh,
             start_new_session=(os.name == "posix"),

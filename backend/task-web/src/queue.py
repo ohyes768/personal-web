@@ -412,13 +412,14 @@ def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
             if not command:
                 return
             from . import executor
-            import os
-            env = dict(os.environ)
-            env["TASKWEB_RUN_ID"] = run_id
-            env["TASKWEB_FINAL_RESPONSE"] = final_response or ""
-            env["TASKWEB_ARTIFACTS"] = "\n".join(artifacts)
+            env = {
+                "TASKWEB_RUN_ID": run_id,
+                "TASKWEB_FINAL_RESPONSE": final_response or "",
+                "TASKWEB_ARTIFACTS": "\n".join(artifacts),
+            }
             executor.execute_run(f"{run_id}-deliver", command,
-                                 cfg.get("cwd") or None, int(cfg.get("timeout", 300)))
+                                 cfg.get("cwd") or None,
+                                 int(cfg.get("timeout", 300)), env_extra=env)
             return
         logger.warning("run %s deliver.kind=%s 未实现（v1 支持 none/archive/shell）",
                        run_id, kind)
