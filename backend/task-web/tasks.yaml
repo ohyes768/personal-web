@@ -97,6 +97,13 @@ tasks:
     network: nginx_nginx-bridge
     cron: "30 9,15 * * mon-fri"
     timeout: 1800
+    # hermes 限流/配额类失败转投公司 52 队列（与 hermes-natgeo 同模式）：
+    # 52 上 /data/skills 副本执行，凭证不跨机——52 侧只需自备 ALI_API_CODE
+    # （低敏取数 code）；DEEPSEEK_API_KEY 不出 NAS（迁移后脚本不依赖它）。
+    # 52 若缺 pandas/openpyxl 依赖，转投 run 会以 fetch 失败如实 failed，不假成功。
+    # 推送仍在 NAS 侧 deliver 投递；52 回传同名 gold_msg sidecar 产物时推带图版，
+    # 否则回退 final_response 文字摘要（与 natgeo 同一兜底链路）。
+    fallback: worker52
     deliver:
       kind: dingtalk
       channel: gold
