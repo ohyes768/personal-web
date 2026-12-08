@@ -9,6 +9,7 @@
  */
 'use client';
 
+import { useState } from 'react';
 import { LIMIT_OPTIONS } from '@/lib/types';
 
 interface PaginationProps {
@@ -28,6 +29,15 @@ export function Pagination({ page, limit, total, onPageChange, onLimitChange }: 
   const end = Math.min(page * limit, total);
   const atFirst = page <= 1;
   const atLast = page >= totalPages;
+  // F19：193 页时翻下一页点 192 次没有意义，加页码直跳
+  const [jump, setJump] = useState('');
+
+  const doJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(jump);
+    if (Number.isFinite(n) && n >= 1 && n <= totalPages) onPageChange(Math.floor(n));
+    setJump('');
+  };
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 text-xs border-t border-rule">
@@ -58,6 +68,28 @@ export function Pagination({ page, limit, total, onPageChange, onLimitChange }: 
           下一页
         </button>
       </div>
+      {totalPages > 7 && (
+        <form onSubmit={doJump} className="flex items-center gap-1.5 text-ink-muted">
+          跳至
+          <input
+            type="number"
+            min={1}
+            max={totalPages}
+            value={jump}
+            onChange={e => setJump(e.target.value)}
+            aria-label={`跳转页码（1-${totalPages}）`}
+            placeholder="页"
+            className="w-14 px-1.5 py-1 rounded border border-rule bg-paper-card text-ink-strong text-right tnum"
+          />
+          页
+          <button
+            type="submit"
+            className="px-2 py-1 rounded border border-rule bg-paper-card text-ink-muted hover:text-ink-strong hover:bg-paper-deep transition-colors"
+          >
+            前往
+          </button>
+        </form>
+      )}
       <label className="flex items-center gap-1.5 text-ink-muted">
         每页
         <select

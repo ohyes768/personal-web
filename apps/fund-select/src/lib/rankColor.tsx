@@ -29,7 +29,7 @@ export function RankChip({ rank }: { rank: RankPercentile | null }) {
     return <span className="text-ink-soft">-</span>;
   }
   return (
-    <span className={`tnum text-[10px] font-medium whitespace-nowrap ${rankColor(rank.pct)}`}>
+    <span className={`tnum text-[11px] font-medium whitespace-nowrap ${rankColor(rank.pct)}`}>
       {rank.pct.toFixed(1)}%
     </span>
   );

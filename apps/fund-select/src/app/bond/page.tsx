@@ -27,7 +27,7 @@ import { useCompare, useFeeDetails, useFundList } from '@/lib/hooks';
 import {
   feeDetailDimensions, fundCompareDimensions, fundDisplayOnlyDimensions,
 } from '@/lib/compareDimensions';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 
 import { useFilters } from '@/lib/useFilters';
 import {
@@ -59,20 +59,32 @@ function FundsPageInner() {
   const codeParam = useSearchParams().get('code');
   const [stubCode, setStubCode] = useState<string | null>(null);
   const searchCode = filters.search_code ?? null;
+  const router = useRouter();
   // 处理过的 code 记录：避免清筛选触发重渲染后重复处理同一个 code
   const handledCodeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!codeParam || handledCodeRef.current === codeParam) return;
     handledCodeRef.current = codeParam;
     setStubCode(codeParam);
-
-    // ?code= 直达（经理页徽章等）：开抽屉 + 只清参数，不动筛选。
-    // 11-16 起 header 代码搜索改用 ?search_code=（列表出结果，不再走这里），
-    // 因此原来的 focus=1 分支已删除。
-    const url = new URL(window.location.href);
-    url.searchParams.delete('code');
-    window.history.replaceState(null, '', url.toString());
+    // F11：?code= 保留在 URL（深链可分享、刷新后重开同一只）；
+    // 抽屉关闭时才把参数清掉（见 closeDetail）。
+    // 11-16 起 header 代码搜索改用 ?search_code=（列表出结果，不再走这里）。
   }, [codeParam]);
+
+  const closeDetail = () => {
+    setStubCode(null);
+    setDetailFund(null);
+    // 复位已处理记录：关抽屉后同一 code 的深链还能再次打开（不然 guard 把它拦掉）
+    handledCodeRef.current = null;
+    // F11：清掉深链残留的 ?code=（用 router.replace 让 useSearchParams 同步更新，
+    // 裸 replaceState 不会触发 Next 的 searchParams 刷新）
+    if (window.location.search.includes('code=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('code');
+      const qs = url.searchParams.toString();
+      router.replace(qs ? `?${qs}` : '?', { scroll: false });
+    }
+  };
 
   const compareDimensions = useMemo(
     () => [...fundCompareDimensions, ...fundDisplayOnlyDimensions, ...feeDetailDimensions],
@@ -129,6 +141,14 @@ function FundsPageInner() {
             />
           </aside>
           <section className="min-w-0 overflow-x-clip bg-paper-card rounded-lg border border-rule">
+            {/* F5：市场源（9,000+ 只）的收益/规模/年限要等「全量刷新」才回填，
+                未刷新前整列是 '-'。当前页有缺失时给一行说明，避免读成「数据坏了」。 */}
+            {source === 'market' && !loading && !error && items.length > 0 &&
+              items.some(f => f.ret_3y == null || f.size_yi == null || f.age_years == null) && (
+              <p className="px-3 pt-2 text-[11px] text-ink-soft">
+                本页部分基金规模 / 年限 / 近 1·3·5 年尚未回填（需「全量刷新」，约 10 分钟起），显示为「-」；其余字段可正常筛选排序。
+              </p>
+            )}
             <FundTable
               items={items}
               loading={loading}
@@ -148,6 +168,8 @@ function FundsPageInner() {
                   ? `代码 ${searchCode} 不在基金库中。点上方「代码搜索」的 × 可回到筛选列表。`
                   : undefined
               }
+              activeFilterCount={activeCount}
+              onClearFilters={clearAll}
             />
             {/* 搜索态只有 1 行，翻页器没有意义 */}
             {!searchCode && (
@@ -194,12 +216,7 @@ function FundsPageInner() {
       <RowDetailDrawerBond
         stub={stubCode}
         fund={detailFund}
-        onClose={() => {
-          // stub 模式（?code= 直达 / 代码搜索）下 detailFund 恒为 null，
-          // 只清 detailFund 会导致抽屉关不掉 —— 两个都要清。
-          setStubCode(null);
-          setDetailFund(null);
-        }}
+        onClose={closeDetail}
       />
     </main>
   );

@@ -188,9 +188,10 @@ function SharpeBoardPageInner() {
               aria-label="定时任务"
               title="定时任务（立即执行可补本周榜单）"
               aria-haspopup="dialog"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-paper-deep hover:text-info focus-visible:outline-2 focus-visible:outline-info"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 px-2 rounded-lg text-sm text-ink-muted transition-colors hover:bg-paper-deep hover:text-info focus-visible:outline-2 focus-visible:outline-info"
             >
               <Cog6ToothIcon aria-hidden="true" className="h-5 w-5" />
+              <span className="hidden md:inline">定时任务</span>
             </button>
           </div>
         </div>
@@ -244,13 +245,25 @@ function SharpeBoardPageInner() {
                 </button>
               </div>
             )}
+            {/* F9：非 ok 阶段且确实没有可绘图周次时，图区不再留一个 420px 空盒 ——
+                一行说明替代，详情见下方榜单状态卡。no-match 时序列可能仍有数据，
+                下面照常渲染图表（展示筛选只裁列表，不裁曲线）。 */}
+            {!error && data && phase !== null && phase !== 'ok' && !rangeHasPoint && (
+              <div className="h-24 flex items-center justify-center text-ink-muted">
+                <p className="text-xs">
+                  {phase === 'no-data' && '榜单尚未开始记录，暂无曲线数据（状态见下方榜单）'}
+                  {phase === 'empty-board' && '榜单暂无可绘图周次（状态见下方榜单）'}
+                  {phase === 'no-match' && '当前展示筛选下无匹配基金（状态见下方榜单）'}
+                </p>
+              </div>
+            )}
             {!error && data && phase === 'ok' && !rangeHasPoint && (
               <div className="h-[420px] flex flex-col items-center justify-center gap-2 text-ink-muted">
                 <p className="text-sm">所选时间范围内无数据点</p>
                 <p className="text-xs">范围只裁图；列表按近 52 周窗口统计，切换到「近一年(52周)」可看到完整曲线。</p>
               </div>
             )}
-            {!error && data && phase === 'ok' && rangeHasPoint && (
+            {!error && data && rangeHasPoint && (
               <SharpeChart
                 weeks={data.weeks}
                 series={data.series}

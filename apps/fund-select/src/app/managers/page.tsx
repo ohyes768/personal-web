@@ -53,13 +53,13 @@ const retColor = (v: number | null | undefined): string => {
 
 /** 经理筛选维度：键与后端 query 参数同名，DropdownControl 直接按 key 取值 */
 const MANAGER_DIMENSIONS: Dimension[] = [
-  { key: 'min_career_years', label: '从业年限', unit: '年', min: 0, max: 40, step: 1 },
-  { key: 'min_weighted_annual', label: '加权年化', unit: '%', min: -20, max: 50, step: 1 },
-  { key: 'max_drawdown', label: '最大回撤', unit: '%', min: 0, max: 100, step: 5 },
-  { key: 'min_scale_yi', label: '在管规模', unit: '亿', min: 0, max: 2000, step: 10 },
-  { key: 'min_win_rate', label: '任期胜率', unit: '%', min: 0, max: 100, step: 10 },
-  { key: 'min_solo_ratio', label: '独管比例', unit: '%', min: 0, max: 100, step: 10 },
-  { key: 'max_fund_count', label: '在管只数', unit: '只', min: 1, max: 50, step: 1 },
+  { key: 'min_career_years', label: '从业年限', op: '≥', unit: '年', min: 0, max: 40, step: 1 },
+  { key: 'min_weighted_annual', label: '加权年化', op: '≥', unit: '%', min: -20, max: 50, step: 1 },
+  { key: 'max_drawdown', label: '最大回撤', op: '≤', unit: '%', min: 0, max: 100, step: 5 },
+  { key: 'min_scale_yi', label: '在管规模', op: '≥', unit: '亿', min: 0, max: 2000, step: 10 },
+  { key: 'min_win_rate', label: '任期胜率', op: '≥', unit: '%', min: 0, max: 100, step: 10 },
+  { key: 'min_solo_ratio', label: '独管比例', op: '≥', unit: '%', min: 0, max: 100, step: 10 },
+  { key: 'max_fund_count', label: '在管只数', op: '≤', unit: '只', min: 1, max: 50, step: 1 },
 ];
 
 type NumericKey =
@@ -257,7 +257,8 @@ function ManagersPageInner() {
                   <SortableHeader label="回撤" field="max_drawdown" className="w-[4.5rem]" currentSort={filters.sort} currentOrder={filters.order} onSort={toggleSort} />
                   <SortableHeader label="夏普" field="sharpe" className="w-[4rem]" currentSort={filters.sort} currentOrder={filters.order} onSort={toggleSort} />
                   <SortableHeader label="规模" field="current_scale_yi" className="w-[4.5rem]" currentSort={filters.sort} currentOrder={filters.order} onSort={toggleSort} />
-                  <th className="px-1.5 py-2 text-right text-xs font-medium text-ink-muted w-[5.5rem]">在管</th>
+                  {/* F13：裸「在管」列看不出 8/13 两个数字的含义，表头直接说明口径 */}
+                  <th className="px-1.5 py-2 text-right text-xs font-medium text-ink-muted w-[5.5rem] hover-tip hover-tip--wrap hover-tip--right" data-tip="在管基金数 / 职业生涯累计管理数。下方「在榜 N」= 在管中上过夏普周榜的只数">在管(现/累)</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,7 +375,7 @@ function AffiliationBadges({ aff, code, name }: {
       )}
       {aff && aff.board_weeks > 0 && (
         <span
-          className="inline-flex items-center rounded-full bg-up-tint px-1.5 py-[1px] text-[10px] text-up"
+          className="inline-flex items-center rounded-full bg-up-tint px-1.5 py-[1px] text-[11px] text-up"
           title="上过夏普周榜的周数（历史累计）"
         >
           在榜 {aff.board_weeks} 周
@@ -408,7 +409,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
         <td className={`${td} text-ink-strong`}>
           <div className="truncate" title={m.name}>{m.name}</div>
           {m.representative_fund && (
-            <div className="text-[10px] text-ink-soft font-mono truncate">{m.representative_fund}</div>
+            <div className="text-[11px] text-ink-soft font-mono truncate">{m.representative_fund}</div>
           )}
         </td>
         <td className={`${td} text-ink-muted`}>
@@ -420,7 +421,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
             {fmtPct(m.weighted_annual)}
           </div>
           {(m.rep_divergence ?? 0) > 15 && (
-            <div className="text-[10px] font-normal text-star" title={`最长任期年化比整体高 ${m.rep_divergence}pp，业绩集中在单只代表作`}>
+            <div className="text-[11px] font-normal text-star" title={`最长任期年化比整体高 ${m.rep_divergence}pp，业绩集中在单只代表作`}>
               代表作 +{m.rep_divergence}pp
             </div>
           )}
@@ -441,7 +442,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
             {m.current_fund_count ?? '-'}/{m.managed_fund_count ?? '-'}
           </div>
           {m.board_on_current > 0 && (
-            <div className="mt-0.5 inline-flex items-center gap-0.5 rounded-full bg-up-tint px-1.5 py-[1px] text-[10px] text-up"
+            <div className="mt-0.5 inline-flex items-center gap-0.5 rounded-full bg-up-tint px-1.5 py-[1px] text-[11px] text-up"
                  title={`在管 ${m.current_fund_total} 只中有 ${m.board_on_current} 只上过夏普周榜`}>
               在榜 {m.board_on_current}
             </div>
@@ -575,7 +576,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
                         </td>
                         <td className="py-1 pr-2 text-right">
                           <div className={`tnum whitespace-nowrap ${retColor(t.ret_1y)}`}>{fmtRet(t.ret_1y)}</div>
-                          <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft shrink-0">
+                          <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft shrink-0">
                             <RankInline rank={t.rank_1y} />
                             {t.rank_1y?.rank != null && t.rank_1y?.total != null && (
                               <span>{t.rank_1y.rank}/{t.rank_1y.total}</span>
@@ -584,7 +585,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
                         </td>
                         <td className="py-1 pr-2 text-right">
                           <div className={`tnum whitespace-nowrap ${retColor(t.ret_3y)}`}>{fmtRet(t.ret_3y)}</div>
-                          <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft shrink-0">
+                          <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft shrink-0">
                             <RankInline rank={t.rank_3y} />
                             {t.rank_3y?.rank != null && t.rank_3y?.total != null && (
                               <span>{t.rank_3y.rank}/{t.rank_3y.total}</span>
@@ -593,7 +594,7 @@ function ManagerRow({ manager: m, expanded, detail, detailLoading, onToggle, onT
                         </td>
                         <td className="py-1 text-right">
                           <div className={`tnum whitespace-nowrap ${retColor(t.ret_5y)}`}>{fmtRet(t.ret_5y)}</div>
-                          <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft shrink-0">
+                          <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft shrink-0">
                             <RankInline rank={t.rank_5y} />
                             {t.rank_5y?.rank != null && t.rank_5y?.total != null && (
                               <span>{t.rank_5y.rank}/{t.rank_5y.total}</span>

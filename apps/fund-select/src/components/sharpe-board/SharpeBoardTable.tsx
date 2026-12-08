@@ -146,7 +146,7 @@ export function SharpeBoardTable({ items, loading, focusCode, onFocusToggle, onO
                   </Link>
                   <button
                     type="button"
-                    className="block text-[10px] text-ink-soft hover:text-info underline-offset-2 hover:underline"
+                    className="block text-[11px] text-ink-soft hover:text-info underline-offset-2 hover:underline"
                     aria-label={`查看 ${item.name} 详情`}
                     onClick={e => {
                       e.stopPropagation();

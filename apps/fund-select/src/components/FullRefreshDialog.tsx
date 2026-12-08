@@ -132,7 +132,7 @@ export function FullRefreshDialog({
               预筛选（缩小拉取范围；拉到约 600 只约 10 分钟，不筛约 1.5 小时跑全 4000+ 只）
             </p>
             <div className="space-y-2 mb-3">
-              <p className="text-[10px] text-ink-soft mb-1.5">
+              <p className="text-[11px] text-ink-soft mb-1.5">
                 三段预筛：经理（缩 universe）→ 业绩 → 规模
               </p>
               <NumberField label="经理从业 ≥" value={minMgrExp} onChange={setMinMgrExp} placeholder="不限" unit="年" disabled={refreshing} />
@@ -206,7 +206,7 @@ function NumberField({ label, value, onChange, placeholder, unit, disabled = fal
           }}
           className={`w-16 px-1.5 py-1 text-right tnum border border-rule rounded bg-paper-card focus:outline-none focus:border-info ${disabled ? 'opacity-50 cursor-not-allowed bg-paper-tint' : ''}`}
         />
-        {unit && <span className="text-[10px] text-ink-soft">{unit}</span>}
+        {unit && <span className="text-[11px] text-ink-soft">{unit}</span>}
       </div>
     </div>
   );

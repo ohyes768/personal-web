@@ -35,25 +35,25 @@ export function CompareFloatingBar({
     : display.join('·');
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 bg-gray-800 border-t border-gray-700 shadow-lg">
+    <div className="fixed bottom-0 left-0 right-0 z-40 bg-paper-card border-t border-rule shadow-lg">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-8">
         <div className="flex items-center justify-between h-14 gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <button
               onClick={onClear}
-              className="px-3 py-1.5 text-sm text-gray-300 hover:text-ink-strong hover:bg-gray-700 rounded transition-colors"
+              className="px-3 py-1.5 text-sm text-ink-muted hover:text-ink-strong hover:bg-paper-deep rounded transition-colors"
               aria-label="清空已选基金"
             >
               清空
             </button>
-            <div className="flex items-center gap-2 text-sm text-gray-300 whitespace-nowrap">
+            <div className="flex items-center gap-2 text-sm text-ink-muted whitespace-nowrap">
               <span>已选 {selectedCount}/{maxSelect}</span>
               <div className="flex items-center gap-1 ml-1">{progressDots}</div>
             </div>
           </div>
 
           <div className="flex items-center justify-center flex-1 min-w-0">
-            <span className="text-sm text-gray-200 truncate" title={namesDisplay}>
+            <span className="text-sm text-ink-strong truncate" title={namesDisplay}>
               {namesDisplay}
             </span>
           </div>
@@ -61,7 +61,7 @@ export function CompareFloatingBar({
           <button
             onClick={onOpenCompare}
             disabled={selectedCount < 2}
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover disabled:bg-paper-deep disabled:text-ink-soft disabled:cursor-not-allowed rounded transition-colors whitespace-nowrap"
             aria-label={`开始对比${selectedCount}只基金`}
           >
             开始对比

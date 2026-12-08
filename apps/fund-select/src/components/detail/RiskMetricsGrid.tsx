@@ -152,10 +152,10 @@ export function RiskMetricsGrid({ fund, trendHref, onTrendOpen }: RiskMetricsGri
                 {RISK_VERDICT[seg]}
               </span>
               {isSharpeLink && (
-                <span className="ml-auto text-[10px] text-info whitespace-nowrap">看走势 →</span>
+                <span className="ml-auto text-[11px] text-info whitespace-nowrap">看走势 →</span>
               )}
             </div>
-            <div className="mt-1.5 text-[10px] text-ink-soft leading-snug">
+            <div className="mt-1.5 text-[11px] text-ink-soft leading-snug">
               {f.threshold}
             </div>
           </>

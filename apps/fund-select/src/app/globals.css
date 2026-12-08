@@ -13,7 +13,9 @@
   --color-ink:         #2B2A28;
   --color-ink-strong:  #1F1E1B;
   --color-ink-muted:   #6B6864;
-  --color-ink-soft:    #9C958A;
+  /* ink-soft 加深到 4.5:1 AA（#9C958A 在白底仅 3.0:1，检测器判 low-contrast）；
+     仍保持「比 ink-muted 更弱」的层级，用于次要说明 / 脚注 / 单位小字 */
+  --color-ink-soft:    #76716A;
 
   --color-rule:        #E8E3D8;
   --color-rule-strong: #C5BFB0;
@@ -123,6 +125,13 @@ body {
   font-feature-settings: "tnum" 1;
 }
 
+/* placeholder 用 ink-soft（白底 4.8:1 / 纸底 4.6:1，AA 过线），
+   浏览器默认灰 #8f8f8d 只有 3.2:1 会被检测器判 low-contrast */
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-ink-soft);
+}
+
 /* 隐藏数字输入的 spin button */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
@@ -138,12 +147,14 @@ input[type="number"] {
   100% { transform: translateX(350%); }
 }
 
-/* 截断名称悬停展示全名（立刻出现，不依赖原生 title 延迟） */
+/* 截断名称悬停展示全名（立刻出现，不依赖原生 title 延迟）；
+   :focus-visible 同步支持 —— 键盘 Tab 到截断名称/表头时 tooltip 同样可见 */
 .hover-tip {
   position: relative;
   cursor: default;
 }
-.hover-tip[data-tip]:hover::after {
+.hover-tip[data-tip]:hover::after,
+.hover-tip[data-tip]:focus-visible::after {
   content: attr(data-tip);
   position: absolute;
   left: 0;
@@ -162,13 +173,15 @@ input[type="number"] {
 }
 
 /* 表头指标说明：多行 + 靠右展开（风险指标列贴屏幕右缘，向左展开防溢出） */
-.hover-tip--wrap[data-tip]:hover::after {
+.hover-tip--wrap[data-tip]:hover::after,
+.hover-tip--wrap[data-tip]:focus-visible::after {
   white-space: normal;
   width: max-content;
   max-width: 13rem;
   text-align: left;
 }
-.hover-tip--right[data-tip]:hover::after {
+.hover-tip--right[data-tip]:hover::after,
+.hover-tip--right[data-tip]:focus-visible::after {
   left: auto;
   right: 0;
 }

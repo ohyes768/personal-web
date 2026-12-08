@@ -44,6 +44,10 @@ interface FundTableProps {
   highlightCode?: string | null;
   /** 空列表文案覆盖（代码搜索查不到时说明「该代码不在库中」）。 */
   emptyHint?: string;
+  /** 当前生效的数值/类型筛选条件数（空态文案用：点名「有 N 项筛选」而不是笼统说「调整筛选」）。 */
+  activeFilterCount?: number;
+  /** 空态「清空筛选」按钮回调（默认四维非空导致 0 命中时，用户不必逐个清空）。 */
+  onClearFilters?: () => void;
 }
 
 const NAME_MAX = 10;
@@ -89,7 +93,7 @@ function TypeCell({
   const coarse = resolveCoarseLabel(subtype, kind);
   const badge = showCuratedBadge && inCurated ? (
     <span
-      className="shrink-0 px-1 py-0.5 rounded text-[9px] font-medium bg-accent/15 text-accent"
+      className="shrink-0 px-1 py-0.5 rounded text-[11px] font-medium bg-accent/15 text-accent"
       title="雪球三分法名单成员"
     >
       三分法
@@ -106,12 +110,18 @@ function TypeCell({
   return (
     <div className="flex flex-col gap-0.5 leading-tight">
       <span className="flex flex-wrap items-center gap-1">
-        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-paper-tint text-ink-strong">
+        {/* F23：粗分类（雪球三分法口径）与官方类型是两套体系，会"看起来矛盾"
+            （如 纯债型 挂在 债券型-混合一级 下）。给粗分类 chip 加一行说明，
+            不删任一套，保留原信息量。 */}
+        <span
+          className="inline-block px-1.5 py-0.5 rounded text-[11px] font-medium bg-paper-tint text-ink-strong"
+          title={`粗分类（三分法口径）：${coarse}。下方为官方登记类型，两套口径并存`}
+        >
           {coarse}
         </span>
         {badge}
       </span>
-      <span className="text-[10px] text-ink-soft">{subtype}</span>
+      <span className="text-[11px] text-ink-soft">{subtype}</span>
     </div>
   );
 }
@@ -154,6 +164,7 @@ export function FundTable({
   showBondColumns = true, showRiskColumns = false, onRowClick,
   ddBarCapPct = DD_BAR_CAP_BOND, marketKind, trendEnabled = false,
   onTrendOpen, highlightCode = null, emptyHint, showCuratedBadge = false,
+  activeFilterCount, onClearFilters,
 }: FundTableProps) {
   if (loading) {
     return (
@@ -168,16 +179,46 @@ export function FundTable({
   if (error) {
     return (
       <div className="p-8 text-center">
-        <p className="text-down mb-3">加载失败：{error}</p>
-        <p className="text-sm text-ink-muted">请确认后端已启动（端口 8095）</p>
+        <p className="text-down mb-1 text-sm">加载失败</p>
+        <p className="text-xs text-ink-soft mb-4">{error}</p>
+        <p className="text-sm text-ink-muted">请确认后端服务已启动，或稍后重试。</p>
       </div>
     );
   }
 
   if (items.length === 0) {
+    // F1：空态点名阻塞原因（有 N 项筛选 vs 代码搜索），并给出一键清空出口，
+    // 而不是笼统的「请调整筛选条件」（用户不知道调哪个、往哪调）。
+    const filterCount = activeFilterCount ?? 0;
     return (
-      <div className="p-12 text-center text-ink-muted">
-        {emptyHint ?? '暂无数据，请调整筛选条件'}
+      <div className="p-12 text-center">
+        {emptyHint ? (
+          <p className="text-sm text-ink-muted">{emptyHint}</p>
+        ) : (
+          <div className="text-ink-muted">
+            <p className="text-sm">
+              {filterCount > 0
+                ? `当前 ${filterCount} 项筛选条件下暂无匹配的基金`
+                : '暂无数据'}
+            </p>
+            {filterCount > 0 && (
+              <>
+                <p className="text-xs mt-1 text-ink-soft">
+                  筛选条件可能过严，可逐项放宽或整体清空后重试。
+                </p>
+                {onClearFilters && (
+                  <button
+                    type="button"
+                    onClick={onClearFilters}
+                    className="mt-3 px-3 py-1.5 rounded-lg bg-paper-deep text-sm text-ink-strong hover:bg-info-tint hover:text-info transition-colors"
+                  >
+                    清空筛选
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -219,7 +260,22 @@ export function FundTable({
               <tr
                 key={fund.code}
                 onClick={onRowClick ? () => onRowClick(fund) : undefined}
-                className={`border-b border-rule transition-colors hover:bg-paper-tint ${onRowClick ? 'cursor-pointer' : ''} ${selected ? 'bg-info-tint' : ''} ${highlighted ? 'bg-accent/[0.06] shadow-[inset_3px_0_0_0_var(--color-accent)]' : ''}`}
+                // H7 键盘路径：行可 Tab 聚焦，Enter/Space 打开详情（与点击同行为）。
+                // 行内 Link/按钮聚焦时 keydown 会冒泡上来，用 target 判断避免双触发。
+                tabIndex={onRowClick ? 0 : undefined}
+                aria-label={onRowClick ? `${fund.name}（${fund.code}），回车查看这只基金的详情` : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? e => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onRowClick(fund);
+                        }
+                      }
+                    : undefined
+                }
+                className={`border-b border-rule transition-colors hover:bg-paper-tint focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-[-2px] ${onRowClick ? 'cursor-pointer' : ''} ${selected ? 'bg-info-tint' : ''} ${highlighted ? 'bg-accent/[0.06] shadow-[inset_3px_0_0_0_var(--color-accent)]' : ''}`}
                 aria-current={highlighted ? 'true' : undefined}
                 data-highlighted={highlighted ? 'true' : undefined}
               >
@@ -258,13 +314,13 @@ export function FundTable({
                       <div className="tnum whitespace-nowrap">{yr != null ? `${yr.toFixed(1)}年` : '-'}</div>
                     );
                   })()}
-                  <div className="text-[10px] text-ink-soft truncate" title={mgrTip}>
+                  <div className="text-[11px] text-ink-soft truncate" title={mgrTip}>
                     {fund.mgr_name || '-'}
                   </div>
                 </td>
                 <td className={`${td} text-right`}>
                   <div className={`tnum whitespace-nowrap ${retColor(fund.ret_1y)}`}>{fmtRet(fund.ret_1y)}</div>
-                  <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft">
+                  <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft">
                     <RankInline rank={fund.rank_1y} />
                     {fund.rank_1y?.rank != null && fund.rank_1y?.total != null && (
                       <span>{fund.rank_1y.rank}/{fund.rank_1y.total}</span>
@@ -273,7 +329,7 @@ export function FundTable({
                 </td>
                 <td className={`${td} text-right`}>
                   <div className={`tnum whitespace-nowrap ${retColor(fund.ret_3y)}`}>{fmtRet(fund.ret_3y)}</div>
-                  <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft">
+                  <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft">
                     <RankInline rank={fund.rank_3y} />
                     {fund.rank_3y?.rank != null && fund.rank_3y?.total != null && (
                       <span>{fund.rank_3y.rank}/{fund.rank_3y.total}</span>
@@ -282,7 +338,7 @@ export function FundTable({
                 </td>
                 <td className={`${td} text-right`}>
                   <div className={`tnum whitespace-nowrap ${retColor(fund.ret_5y)}`}>{fmtRet(fund.ret_5y)}</div>
-                  <div className="flex items-center justify-end gap-1 text-[10px] text-ink-soft">
+                  <div className="flex items-center justify-end gap-1 text-[11px] text-ink-soft">
                     <RankInline rank={fund.rank_5y} />
                     {fund.rank_5y?.rank != null && fund.rank_5y?.total != null && (
                       <span>{fund.rank_5y.rank}/{fund.rank_5y.total}</span>
@@ -328,7 +384,7 @@ export function FundTable({
         </tbody>
       </table>
       {showRiskColumns && (
-        <p className="mt-2 text-[10px] leading-relaxed text-ink-soft">
+        <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
           风险指标为近 3 年日频口径：基准取各基金业绩基准，无风险利率取 1 年定存；历史不足 250 个交易日的基金显示「-」。
         </p>
       )}

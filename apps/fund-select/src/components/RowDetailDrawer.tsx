@@ -16,7 +16,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import type { FundDetail, FundListItem } from '@/lib/types';
 import { stockApi } from '@/lib/api';
 import { RankChip } from '@/lib/rankColor';
-import { FEE_ROWS } from '@/lib/feeRows';
+import { getVisibleFeeRows } from '@/lib/feeRows';
 
 import { DetailHero } from './detail/DetailHero';
 
@@ -57,6 +57,9 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
   const effective = fund ?? (stub ? { code: stub, name: '', fund_type: '' } as FundListItem : null);
   const [detail, setDetail] = useState<FundDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  // F12：详情拉取失败要可见（原 .catch 静默 setDetail(null)，和「无数据」长得一样）
+  const [detailError, setDetailError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
   // Escape 关闭 + body overflow 锁定
   useEffect(() => {
@@ -76,17 +79,19 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
   useEffect(() => {
     if (!effective) {
       setDetail(null);
+      setDetailError(false);
       return;
     }
     setLoading(true);
     setDetail(null);
+    setDetailError(false);
     let cancelled = false;
     stockApi.getDetail(effective.code)
       .then(d => { if (!cancelled) setDetail(d); })
-      .catch(() => { if (!cancelled) setDetail(null); })
+      .catch(() => { if (!cancelled) setDetailError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [effective?.code]);
+  }, [effective?.code, reloadTick]);
 
   if (!effective) return null;
 
@@ -107,14 +112,14 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
         aria-hidden="true"
       />
       <div
-        className={`fixed top-0 right-0 bottom-0 z-50 bg-gray-900 shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
+        className={`fixed top-0 right-0 bottom-0 z-50 bg-paper-card border-l border-rule shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="row-detail-drawer-title"
         tabIndex={-1}
       >
         {/* 头部：标题行 + 关闭按钮 */}
-        <div className="sticky top-0 z-10 bg-gray-900 border-b border-rule">
+        <div className="sticky top-0 z-10 bg-paper-card border-b border-rule">
           <div className="flex items-start justify-between px-6 pt-5 pb-4 gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-3">
@@ -124,7 +129,7 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
                   {effective.code}
                 </span>
                 {effective.fund_type && (
-                  <span className="text-[10px] uppercase tracking-[0.12em] text-ink-soft">
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-ink-soft">
                     {effective.fund_type}
                   </span>
                 )}
@@ -150,6 +155,20 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
         {/* 内容 */}
         <div className="overflow-y-auto flex-1 px-6 py-6 space-y-7">
           {loading && !detail && <SkeletonSection />}
+
+          {detailError && !loading && (
+            <div className="py-10 text-center space-y-3">
+              <p className="text-sm text-ink-strong">详情加载失败</p>
+              <p className="text-xs text-ink-soft">请确认后端服务已启动，或稍后重试。</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick(t => t + 1)}
+                className="px-3 py-1.5 rounded bg-paper-deep hover:bg-info-tint text-ink-strong text-sm transition-colors"
+              >
+                重试
+              </button>
+            </div>
+          )}
 
           {detail && (
             <>
@@ -263,7 +282,7 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
               >
                 <table className="w-full text-xs">
                   <tbody>
-                    {FEE_ROWS.map(row => {
+                    {getVisibleFeeRows(detail.fees).map(row => {
                       const v = detail.fees?.[row.key];
                       return (
                         <tr key={row.key} className="border-b border-rule">
@@ -293,7 +312,7 @@ export function RowDetailDrawer({ fund, onClose, stub, onTrendOpen }: RowDetailD
               </DetailSection>
 
               {/* 口径脚注 */}
-              <p className="text-[10px] leading-relaxed text-ink-soft pt-2 border-t border-rule">
+              <p className="text-[11px] leading-relaxed text-ink-soft pt-2 border-t border-rule">
                 数据口径：排名来自雪球蛋卷基金（同类基金区间收益排序，分母随时间变化）；
                 费率为基金销售/管理费率（不含业绩报酬/申购费优惠）。点击列头或悬停可看更多解释。
               </p>
@@ -318,7 +337,7 @@ function DetailSection({
     <section>
       <header className="mb-2">
         {eyebrow && (
-          <div className="text-[10px] uppercase tracking-[0.18em] text-ink-soft">
+          <div className="text-[11px] uppercase tracking-[0.18em] text-ink-soft">
             {eyebrow}
           </div>
         )}

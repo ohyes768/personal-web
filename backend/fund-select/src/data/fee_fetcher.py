@@ -124,9 +124,14 @@ def _fetch_from_eastmoney(code: str) -> dict:
             if v is not None:
                 raw[key] = v
 
+    # F3：≥7天 与 ≥1年 两档互斥，各自只匹配自己的措辞。
+    # 原 ge7d 用 大于等于(?:7天|1年) 会同时吞掉「≥1年」，导致 7天~1年 与 ≥7天 并列、
+    # 同一持有期对应两条费率 —— 用户看不出持有 2 个月该按哪档。拆分后：
+    #   两档基金（<7天 / ≥7天）只落 ge7d；三档（<7天 / 7天-1年 / ≥1年）落 7d_1y + ge1y。
     _redeem(r"小于7天[^%]*?([\d.]+)%", "fee_redeem_lt7d")
-    _redeem(r"7天-1年[^%]*?([\d.]+)%", "fee_redeem_7d_1y")
-    _redeem(r"大于等于(?:7天|1年)[^%]*?([\d.]+)%", "fee_redeem_ge7d")
-    _redeem(r"1年以上[^%]*?([\d.]+)%", "fee_redeem_ge1y")
+    _redeem(r"7天[-–—~～至到]\s*1年[^%]*?([\d.]+)%", "fee_redeem_7d_1y")
+    _redeem(r"(?:大于等于|≥|>=)\s*7天[^%]*?([\d.]+)%", "fee_redeem_ge7d")
+    # 1年以上 措辞自身已含期限，其后直接接费率，不能再要求一个 1年
+    _redeem(r"(?:1年以上|(?:大于等于|≥|>=)\s*1年)[^%]*?([\d.]+)%", "fee_redeem_ge1y")
 
     return {k: v for k, v in raw.items() if v is not None}

@@ -34,7 +34,7 @@ import { useCompare, useFeeDetails, useStockFundList } from '@/lib/hooks';
 import {
   feeDetailDimensions, fundCompareDimensions, fundDisplayOnlyDimensions,
 } from '@/lib/compareDimensions';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 
 import { useFilters } from '@/lib/useFilters';
 import {
@@ -69,20 +69,28 @@ function StockFundsPageInner() {
   const codeParam = useSearchParams().get('code');
   const [stubCode, setStubCode] = useState<string | null>(null);
   const searchCode = filters.search_code ?? null;
+  const router = useRouter();
   // 处理过的 code 记录：避免清筛选触发重渲染后重复处理同一个 code
   const handledCodeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!codeParam || handledCodeRef.current === codeParam) return;
     handledCodeRef.current = codeParam;
     setStubCode(codeParam);
-
-    // ?code= 直达（经理页徽章等）：开抽屉 + 只清参数，不动筛选。
-    // 11-16 起 header 代码搜索改用 ?search_code=（列表出结果，不再走这里），
-    // 因此原来的 focus=1 分支已删除。
-    const url = new URL(window.location.href);
-    url.searchParams.delete('code');
-    window.history.replaceState(null, '', url.toString());
+    // F11：?code= 保留在 URL（深链可分享、刷新后重开同一只）；
+    // 抽屉关闭时才把参数清掉（见 closeDetail）。
   }, [codeParam]);
+
+  const closeDetail = () => {
+    setStubCode(null);
+    setDetailFund(null);
+    handledCodeRef.current = null;
+    if (window.location.search.includes('code=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('code');
+      const qs = url.searchParams.toString();
+      router.replace(qs ? `?${qs}` : '?', { scroll: false });
+    }
+  };
 
   const compareDimensions = useMemo(
     () => [...fundCompareDimensions, ...fundDisplayOnlyDimensions, ...feeDetailDimensions],
@@ -140,6 +148,13 @@ function StockFundsPageInner() {
             />
           </aside>
           <section className="min-w-0 overflow-x-clip bg-paper-card rounded-lg border border-rule">
+            {/* F5：市场源全量刷新前，规模/年限/收益列为 '-'（同债基侧说明） */}
+            {source === 'market' && !loading && !error && items.length > 0 &&
+              items.some(f => f.ret_3y == null || f.size_yi == null || f.age_years == null) && (
+              <p className="px-3 pt-2 text-[11px] text-ink-soft">
+                本页部分基金规模 / 年限 / 近 1·3·5 年尚未回填（需「全量刷新」，约 10 分钟起），显示为「-」；其余字段可正常筛选排序。
+              </p>
+            )}
             <FundTable
               items={items}
               loading={loading}
@@ -164,6 +179,8 @@ function StockFundsPageInner() {
                   ? `代码 ${searchCode} 不在基金库中。点上方「代码搜索」的 × 可回到筛选列表。`
                   : undefined
               }
+              activeFilterCount={activeCount}
+              onClearFilters={clearAll}
             />
             {/* 搜索态只有 1 行，翻页器没有意义 */}
             {!searchCode && (
@@ -212,12 +229,7 @@ function StockFundsPageInner() {
         stub={stubCode}
         fund={detailFund}
         onTrendOpen={setTrendCode}
-        onClose={() => {
-          // stub 模式（?code= 直达 / 代码搜索）下 detailFund 恒为 null，
-          // 只清 detailFund 会导致抽屉关不掉 —— 两个都要清。
-          setStubCode(null);
-          setDetailFund(null);
-        }}
+        onClose={closeDetail}
       />
 
       {/* 夏普走势弹框（点夏普列数值 / 详情抽屉夏普卡片弹出；与独立页同款） */}

@@ -54,13 +54,13 @@ export function CompareDrawer<T extends { code: string; name: string }>({
       />
       <div
         ref={drawerRef}
-        className={`fixed top-0 right-0 bottom-0 z-50 bg-gray-900 shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
+        className={`fixed top-0 right-0 bottom-0 z-50 bg-paper-card border-l border-rule shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="compare-drawer-title"
         tabIndex={-1}
       >
-        <div className="sticky top-0 z-10 bg-gray-900 border-b border-gray-700">
+        <div className="sticky top-0 z-10 bg-paper-card border-b border-rule">
           <div className="flex items-center justify-between px-6 py-4">
             <h2 id="compare-drawer-title" className="text-lg font-semibold text-ink-strong">
               基金对比

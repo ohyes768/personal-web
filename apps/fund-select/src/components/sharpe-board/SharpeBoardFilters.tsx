@@ -118,7 +118,7 @@ export function SharpeBoardFilters({ filters, onChange }: SharpeBoardFiltersProp
           type="checkbox"
           checked={filters.latestOnly}
           onChange={e => onChange({ latestOnly: e.target.checked })}
-          className="accent-[#c56722]"
+          className="accent-accent"
         />
         只看最新一周在榜
       </label>

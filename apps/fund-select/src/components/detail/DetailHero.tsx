@@ -75,10 +75,10 @@ export function DetailHero({ fund, onTrendOpen }: DetailHeroProps) {
       {/* 顶部：综合评级 chip + 一句话总评 */}
       <div className="flex items-start gap-4 flex-wrap">
         <div className="flex items-baseline gap-3">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-ink-soft font-medium">
+          <span className="text-[11px] uppercase tracking-[0.18em] text-ink-soft font-medium">
             综合评级 · Composite
           </span>
-          <span className="text-[10px] text-ink-soft italic" style={{ fontFamily: 'var(--font-serif)' }}>
+          <span className="text-[11px] text-ink-soft italic" style={{ fontFamily: 'var(--font-serif)' }}>
             {gradeLabelEn(segment)}
           </span>
         </div>
@@ -202,7 +202,7 @@ function KpiCell({
       : 'text-ink-strong';
   return (
     <div className="bg-paper-card px-4 py-3">
-      <div className="text-[10px] uppercase tracking-[0.12em] text-ink-soft">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.12em] text-ink-soft">{label}</div>
       <div
         className={`mt-1 text-2xl tnum font-medium ${valueClass}`}
         style={{ fontFamily: 'var(--font-serif)' }}

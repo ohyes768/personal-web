@@ -32,14 +32,19 @@ export function FilterSheet({
   isOpen, onClose, filters, onChange, onClearAll, activeCount,
   dimensions, showMarketTypes, marketTypeOptions, hideExcludeQdii, lockedFields,
 }: FilterSheetProps) {
+  // F14：与桌面抽屉同一套退出方式（Escape + body 锁），移动端底部 sheet 不再只能点 × / 遮罩
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    }
+    if (!isOpen) return;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = '';
+      document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

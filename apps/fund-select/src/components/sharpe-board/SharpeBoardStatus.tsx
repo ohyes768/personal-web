@@ -82,7 +82,7 @@ export function SharpeBoardEmptyCard({ phase, data, onClearFilters }: EmptyCardP
         <p className="font-medium text-ink-strong mb-2">榜单尚未开始记录</p>
         <p className="text-sm leading-6">
           每周六自动采集股基后发布当周入选名单；首次成功发布前这里没有历史可看。
-          可通过右上角齿轮「立即执行」补跑本周（不倒填过往周）。
+          可点右上角「定时任务」，在弹窗里「立即执行」补跑本周（不倒填过往周）。
         </p>
       </div>
     );

@@ -34,7 +34,7 @@ function KpiCell({ label, value, sub, level = 'neutral', emphasis = false }: Kpi
       <div className={`mt-1 text-lg font-semibold tnum truncate ${valueColor}`} title={value}>
         {value}
       </div>
-      {sub && <div className="mt-0.5 text-[10px] text-ink-soft truncate" title={sub}>{sub}</div>}
+      {sub && <div className="mt-0.5 text-[11px] text-ink-soft truncate" title={sub}>{sub}</div>}
     </div>
   );
 }

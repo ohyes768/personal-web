@@ -12,7 +12,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 
 import type { FundDetail, FundListItem } from '@/lib/types';
 import { fundApi } from '@/lib/api';
-import { FEE_ROWS } from '@/lib/feeRows';
+import { getVisibleFeeRows } from '@/lib/feeRows';
 
 /** 券种配置：手写 SVG 圆环 4 段拼接 */
 const HOLDING_COLORS = {
@@ -73,7 +73,7 @@ function DonutChart({ rate, credit, convertible }: {
             />
           );
         })}
-        <text x="60" y="60" textAnchor="middle" dy="0.35em" className="text-[10px] fill-ink-muted">
+        <text x="60" y="60" textAnchor="middle" dy="0.35em" className="text-[11px] fill-ink-muted">
           券种
         </text>
       </svg>
@@ -123,11 +123,13 @@ function ConcentrationBar({ pct }: { pct: number | null }) {
         <div className="absolute top-0 bottom-0 w-px bg-rule-strong/40" style={{ left: '30%' }} />
         <div className="absolute top-0 bottom-0 w-px bg-rule-strong/40" style={{ left: '50%' }} />
       </div>
-      <div className="flex justify-between text-[10px] text-ink-soft">
-        <span>0%</span>
-        <span className="ml-[18%]">30%</span>
-        <span className="ml-[18%]">50%</span>
-        <span>100%</span>
+      {/* F4：刻度标签绝对定位到 30%/50% 刻度线的正下方（原 flex+margin hack 把标签挤在两端，
+          看起来刻度错位）。中间标签居中对齐刻度线，两端对齐边缘 */}
+      <div className="relative h-3.5 text-[11px] text-ink-soft" aria-hidden="true">
+        <span className="absolute left-0">0%</span>
+        <span className="absolute -translate-x-1/2" style={{ left: '30%' }}>30%</span>
+        <span className="absolute -translate-x-1/2" style={{ left: '50%' }}>50%</span>
+        <span className="absolute right-0">100%</span>
       </div>
     </div>
   );
@@ -157,6 +159,9 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
   const effective = fund ?? (stub ? { code: stub, name: '', fund_type: '' } as FundListItem : null);
   const [detail, setDetail] = useState<FundDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  // F12：详情拉取失败要可见（原 .catch 静默 setDetail(null)，和「无持仓」长得一样）
+  const [detailError, setDetailError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
   // Escape 关闭 + body overflow 锁定
   useEffect(() => {
@@ -172,21 +177,23 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
     };
   }, [effective, onClose]);
 
-  // 监听 fund.code 拉详情（债基路由）
+  // 监听 fund.code 拉详情（债基路由）；reloadTick 供失败后「重试」复用同一请求
   useEffect(() => {
     if (!effective) {
       setDetail(null);
+      setDetailError(false);
       return;
     }
     setLoading(true);
     setDetail(null);
+    setDetailError(false);
     let cancelled = false;
     fundApi.getDetail(effective.code)
       .then(d => { if (!cancelled) setDetail(d); })
-      .catch(() => { if (!cancelled) setDetail(null); })
+      .catch(() => { if (!cancelled) setDetailError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [effective?.code]);
+  }, [effective?.code, reloadTick]);
 
   if (!effective) return null;
 
@@ -207,14 +214,14 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
         aria-hidden="true"
       />
       <div
-        className={`fixed top-0 right-0 bottom-0 z-50 bg-gray-900 shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
+        className={`fixed top-0 right-0 bottom-0 z-50 bg-paper-card border-l border-rule shadow-xl transform transition-transform duration-300 flex flex-col ${width}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="row-detail-drawer-bond-title"
         tabIndex={-1}
       >
         {/* 头部 */}
-        <div className="sticky top-0 z-10 bg-gray-900 border-b border-gray-700">
+        <div className="sticky top-0 z-10 bg-paper-card border-b border-rule">
           <div className="flex items-center justify-between px-6 py-4">
             <div className="min-w-0 flex-1">
               <h2 id="row-detail-drawer-bond-title" className="text-base font-semibold text-ink-strong truncate">
@@ -236,6 +243,20 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
         {/* 内容 */}
         <div className="overflow-y-auto flex-1 px-6 py-4 space-y-6">
           {loading && !detail && <SkeletonSection />}
+
+          {detailError && !loading && (
+            <div className="py-10 text-center space-y-3">
+              <p className="text-sm text-ink-strong">详情加载失败</p>
+              <p className="text-xs text-ink-soft">请确认后端服务已启动，或稍后重试。</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick(t => t + 1)}
+                className="px-3 py-1.5 rounded bg-paper-deep hover:bg-info-tint text-ink-strong text-sm transition-colors"
+              >
+                重试
+              </button>
+            </div>
+          )}
 
           {detail && (
             <>
@@ -278,7 +299,7 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
               <RankTable title="费率明细">
                 <table className="w-full text-xs">
                   <tbody>
-                    {FEE_ROWS.map(row => {
+                    {getVisibleFeeRows(detail.fees).map(row => {
                       const v = detail.fees?.[row.key];
                       return (
                         <tr key={row.key} className="border-b border-rule">
@@ -308,9 +329,10 @@ export function RowDetailDrawerBond({ fund, onClose, stub }: RowDetailDrawerBond
               </RankTable>
 
               {/* 口径脚注 */}
-              <p className="text-[10px] leading-relaxed text-ink-soft">
-                数据口径：持仓来自最近一期基金季报（占净值比例）；利率债 / 信用债 / 可转债按债券名称分类（参见 bond_classifier）。
-                "其他" = 100% − 已知三档之和（现金 / 同业存单 / ABS 等）。费率为基金销售 / 管理费率（不含业绩报酬 / 申购费优惠）。
+              <p className="text-[11px] leading-relaxed text-ink-soft">
+                数据口径：持仓来自最近一期基金季报（占净值比例）。利率债 / 信用债 / 可转债按债券名称分类：
+                名称含「转」→ 可转债；名称含国开 / 农发 / 进出口 / 国债 / 铁道 / 汇金 / 地方 / 央行 等利率债关键词 → 利率债；其余 → 信用债。
+                「其他」= 100% − 已知三档之和（现金 / 同业存单 / ABS 等）。费率为基金销售 / 管理费率（不含业绩报酬 / 申购费优惠）。
               </p>
             </>
           )}
@@ -352,7 +374,7 @@ function RankTable({ title, children }: { title: string; children: React.ReactNo
   return (
     <section>
       <h3 className="text-sm font-medium text-ink-strong mb-2">{title}</h3>
-      <div className="rounded border border-rule bg-gray-900 p-3">{children}</div>
+      <div className="rounded border border-rule bg-paper-tint p-3">{children}</div>
     </section>
   );
 }
@@ -364,7 +386,7 @@ function SkeletonSection() {
       {[0, 1].map(i => (
         <section key={i}>
           <div className="h-4 w-24 bg-paper-deep rounded mb-2 animate-pulse" />
-          <div className="rounded border border-rule bg-gray-900 p-3 space-y-2">
+          <div className="rounded border border-rule bg-paper-tint p-3 space-y-2">
             {Array.from({ length: 4 }).map((_, j) => (
               <div
                 key={j}

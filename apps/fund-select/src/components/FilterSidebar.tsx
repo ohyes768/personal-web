@@ -30,23 +30,28 @@ export interface Dimension {
   /** 基金 tab 收窄到 NumericFilterKey；经理 tab 复用时用它自己的键（同名 query 参数） */
   key: NumericFilterKey | string;
   label: string;
+  /** 阈值方向操作符（≥ 下限 / ≤ 上限）：与 FilterChipBar 的 chip 文案一致，
+   *  用户不用在「侧栏无操作符」和「chip 有操作符」之间脑内换算（评审 F2） */
+  op: '≥' | '≤';
   unit: string;
   min: number;
   max: number;
   step: number;
 }
 
+// F15：label 与 FilterChipBar 的 LABELS 同一套文案（成立年限 / 近3年回撤 / 经理从业），
+// 用户从「侧栏输入」到「chip 回显」不用在两套叫法之间换算。
 const DIMENSIONS: Dimension[] = [
-  { key: 'min_age', label: '年限', unit: '年', min: 0, max: 20, step: 0.5 },
-  { key: 'min_size_yi', label: '规模', unit: '亿', min: 0, max: 350, step: 5 },
-  { key: 'max_dd_3y', label: '3年回撤', unit: '%', min: 0, max: 20, step: 0.5 },
-  { key: 'min_mgr_exp', label: '经理', unit: '年', min: 0, max: 20, step: 0.5 },
+  { key: 'min_age', label: '成立年限', op: '≥', unit: '年', min: 0, max: 20, step: 0.5 },
+  { key: 'min_size_yi', label: '规模', op: '≥', unit: '亿', min: 0, max: 350, step: 5 },
+  { key: 'max_dd_3y', label: '近3年回撤', op: '≤', unit: '%', min: 0, max: 20, step: 0.5 },
+  { key: 'min_mgr_exp', label: '经理从业', op: '≥', unit: '年', min: 0, max: 20, step: 0.5 },
 ];
 
 /** 股票 / 市场股基 tab 维度：四维 + 夏普（近 3 年，范围参考宇宙分布 -0.1 ~ 1.6） */
 export const STOCK_DIMENSIONS: Dimension[] = [
   ...DIMENSIONS,
-  { key: 'min_sharpe', label: '夏普', unit: '', min: -1, max: 2, step: 0.1 },
+  { key: 'min_sharpe', label: '夏普', op: '≥', unit: '', min: -1, max: 2, step: 0.1 },
 ];
 
 /** 筛选卡片外壳：标题「筛选」+「清空」。基金 tab 与经理 tab 共用，
@@ -82,7 +87,10 @@ export function DimensionControl({ dim, value, onChange, disabled = false }: {
   return (
     <div className="px-2.5 py-2 border-b border-rule last:border-b-0">
       <div className="flex items-center justify-between gap-1">
-        <span className="text-xs font-medium text-ink-strong shrink-0">{dim.label}</span>
+        {/* F2：标签带操作符（≥/≤），与 chip 同一口径，方向不再靠猜 */}
+        <span className="text-xs font-medium text-ink-strong shrink-0">
+          <span className="text-ink-muted">{dim.op}</span> {dim.label}
+        </span>
         <div className="flex items-center gap-0.5 min-w-0">
           <input
             type="number"
@@ -96,16 +104,17 @@ export function DimensionControl({ dim, value, onChange, disabled = false }: {
               const raw = e.target.value;
               onChange(raw === '' ? null : Number(raw));
             }}
-            className={`w-12 px-1 py-0.5 text-right text-xs tnum border border-rule rounded bg-paper-card focus:outline-none focus:border-info ${
+            className={`w-12 px-1 py-1 text-right text-xs tnum border border-rule rounded bg-paper-card focus:outline-none focus:border-info ${
               disabled ? 'opacity-50 cursor-not-allowed bg-paper-tint' : ''
             }`}
-            aria-label={`${dim.label}阈值`}
+            aria-label={`${dim.op} ${dim.label}阈值（${dim.unit}）`}
           />
-          <span className="text-[10px] text-ink-soft">{dim.unit}</span>
+          <span className="text-[11px] text-ink-soft">{dim.unit}</span>
           {value !== null && !disabled && (
+            // F22：清除按钮命中区 ≥24px（原来 14×14，移动端 sheet 里更难点）
             <button
               onClick={() => onChange(null)}
-              className="p-0.5 text-ink-soft hover:text-down"
+              className="p-1 -m-1 text-ink-soft hover:text-down"
               aria-label={`清除${dim.label}筛选`}
             >
               <XMarkIcon className="w-3.5 h-3.5" />

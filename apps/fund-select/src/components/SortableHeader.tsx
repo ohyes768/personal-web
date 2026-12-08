@@ -28,13 +28,16 @@ export function SortableHeader({
   const alignClass = align === 'left' ? 'text-left' : align === 'center' ? 'text-center' : 'text-right';
 
   return (
-    <th className={`px-1.5 py-2 ${alignClass} ${className}`}>
+    <th
+      className={`px-1.5 py-2 ${alignClass} ${className}`}
+      aria-sort={active ? (currentOrder === 'desc' ? 'descending' : 'ascending') : undefined}
+    >
       <button
         onClick={() => onSort(field)}
         className={`group inline-flex items-center gap-0.5 text-xs font-medium transition-colors ${
           active ? 'text-ink-strong' : 'text-ink-muted hover:text-ink-strong'
         }`}
-        aria-label={`按${label}排序`}
+        aria-label={active ? `${label}，当前按${currentOrder === 'desc' ? '降序' : '升序'}排列，点击切换` : `按${label}排序`}
       >
         <span
           className={tip ? 'hover-tip hover-tip--wrap hover-tip--right' : undefined}
@@ -42,7 +45,7 @@ export function SortableHeader({
         >
           {label}
         </span>
-        <Icon className={`w-3 h-3 shrink-0 ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'}`} />
+        <Icon className={`w-3 h-3 shrink-0 ${active ? 'opacity-100 text-accent' : 'opacity-0 group-hover:opacity-40 group-focus-visible:opacity-60'}`} />
       </button>
     </th>
   );
