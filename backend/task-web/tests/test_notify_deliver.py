@@ -209,6 +209,22 @@ def test_multi_files_artifact_glob_dedupes(client, env, tmp_path):
     assert [p.name for p in files] == [art.name]
 
 
+def test_multi_files_same_basename_local_wins(client, env, tmp_path):
+    """跨机兜底去重：NAS 本地与 52 回传产物同名（同日必同名）只推本地份。"""
+    from src import queue
+    local_dir = tmp_path / "local"
+    local_dir.mkdir()
+    local = local_dir / "pick-card-20261208.md"
+    local.write_text("# NAS 本地卡片", encoding="utf-8")
+    art = tmp_path / "pick-card-20261208.md"  # 52 回传，同名不同内容
+    art.write_text("# 52 随机选股卡片", encoding="utf-8")
+    cfg = {"multi": {"path_glob": f"{local_dir}/pick-card-{{today}}.md",
+                     "artifact_glob": "pick-card-*.md"}}
+    files = queue._deliver_multi_files(cfg, [str(art)])
+    assert len(files) == 1
+    assert files[0].read_text(encoding="utf-8") == "# NAS 本地卡片"
+
+
 def test_title_from_first_heading_then_regex(client, env):
     from src import queue
     assert queue._deliver_title_from_content("# 12-08 港股打新｜甲（00001.HK）\n正文",

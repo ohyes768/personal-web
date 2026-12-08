@@ -255,7 +255,12 @@ def _run_deliver_and_record(cfg: dict, final_response: str,
 # ---------------------------------------------------------------------------
 
 def _deliver_multi_files(cfg: dict, artifacts: list[str]) -> list[Path]:
-    """汇总待推文件：payload 路径 glob（NAS 本地）+ 同名模式匹配的回传产物。"""
+    """汇总待推文件：payload 路径 glob（NAS 本地）+ 同名模式匹配的回传产物。
+
+    按文件名去重（2026-12-08）：NAS/52 跨机兜底时同名文件（含日期，同日必同名）
+    只推一份，本地 path_glob 命中的优先——防止 hermes 已产出主卡片后转投 52
+    再生成一份随机选股不同的卡片造成双推。
+    """
     from . import notify
     files: dict[str, Path] = {}
     multi = cfg.get("multi") or {}
@@ -265,14 +270,14 @@ def _deliver_multi_files(cfg: dict, artifacts: list[str]) -> list[Path]:
         base = rendered.parent
         for p in sorted(base.glob(rendered.name)):
             if p.is_file():
-                files[str(p)] = p
+                files[p.name] = p
     artifact_glob = str(multi.get("artifact_glob") or "").strip()
     if artifact_glob:
         import fnmatch
         for art in artifacts or []:
             p = Path(art)
             if p.is_file() and fnmatch.fnmatch(p.name, artifact_glob):
-                files.setdefault(str(p), p)
+                files.setdefault(p.name, p)
     return list(files.values())
 
 
