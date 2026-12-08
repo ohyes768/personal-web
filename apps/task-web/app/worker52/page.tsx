@@ -193,7 +193,7 @@ export default function Worker52Page() {
           ) : (
             <table>
               <thead>
-                <tr><th>任务 / run</th><th>链路</th><th>时间 / 耗时</th><th>产物</th></tr>
+                <tr><th>任务 / run</th><th>链路</th><th>时间 / 耗时</th><th>Token</th><th>产物</th></tr>
               </thead>
               <tbody>
                 {history.map((h) => (
@@ -222,7 +222,9 @@ export default function Worker52Page() {
                     <td className="muted">
                       {fmtTime(h.run.finished_at)}
                       <div>{h.run.duration_ms != null ? `${(h.run.duration_ms / 1000).toFixed(1)}s` : "-"}</div>
-                      {usageBrief(h.run.usage) && <div title="52 pi token 用量（输入 / 输出 / 总计）">{usageBrief(h.run.usage)}</div>}
+                    </td>
+                    <td className="mono muted" title="52 pi token 用量（输入 / 输出 / 总计）">
+                      {usageBrief(h.run.usage) ?? "-"}
                     </td>
                     <td>
                       {(artifactNames[h.run.run_id] || []).length === 0
