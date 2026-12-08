@@ -116,27 +116,37 @@ def sync_registry() -> list[str]:
         fallback = t.get("fallback")
         if fallback is not None and fallback not in VALID_FALLBACK:
             raise ValueError(f"任务 {t['id']} fallback 非法: {fallback}（可选 {VALID_FALLBACK}）")
-        deliver = t.get("deliver") or {}
-        if not isinstance(deliver, dict):
-            raise ValueError(f"任务 {t['id']} deliver 必须是对象: {deliver!r}")
-        if deliver.get("kind") not in (None, "none", "archive", "shell",
-                                       "dingtalk", "rss"):
-            raise ValueError(f"任务 {t['id']} deliver.kind 非法: {deliver.get('kind')}"
-                             f"（可选 none/archive/shell/dingtalk/rss）")
-        if deliver.get("kind") in ("dingtalk", "rss"):
-            channel = str(deliver.get("channel") or "")
-            if not _SKILL_NAME_RE.match(channel):
-                raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
-                                 f"如 natgeo；映射环境变量前缀 TASKWEB_DELIVER_）: {channel!r}")
-            multi = deliver.get("multi")
-            if multi is not None:
-                if not isinstance(multi, dict):
-                    raise ValueError(f"任务 {t['id']} deliver.multi 必须是对象: {multi!r}")
-                if not (multi.get("path_glob") or multi.get("artifact_glob")):
-                    raise ValueError(f"任务 {t['id']} deliver.multi 至少要配 "
-                                     f"path_glob 或 artifact_glob 之一")
-                for opt in ("source", "title_regex"):
-                    if not isinstance(deliver.get(opt), (str, type(None))):
+        deliver = t.get("deliver")
+        if deliver is None or deliver == {}:
+            deliver = {}
+            deliver_steps = []
+        else:
+            # 2026-12-08：支持列表（一个任务多步投递，如 钉钉卡片 + RSS 全文 + 钉钉摘要），
+            # 状态聚合进同一个 runs.delivery_status；dict 视为单步。
+            deliver_steps = deliver if isinstance(deliver, list) else [deliver]
+            if not isinstance(deliver, (dict, list)) or not deliver_steps:
+                raise ValueError(f"任务 {t['id']} deliver 必须是对象或非空列表: {deliver!r}")
+        for step in deliver_steps:
+            if not isinstance(step, dict):
+                raise ValueError(f"任务 {t['id']} deliver 步骤必须是对象: {step!r}")
+            if step.get("kind") not in (None, "none", "archive", "shell",
+                                        "dingtalk", "rss"):
+                raise ValueError(f"任务 {t['id']} deliver.kind 非法: {step.get('kind')}"
+                                 f"（可选 none/archive/shell/dingtalk/rss）")
+            if step.get("kind") in ("dingtalk", "rss"):
+                channel = str(step.get("channel") or "")
+                if not _SKILL_NAME_RE.match(channel):
+                    raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
+                                     f"如 natgeo；映射环境变量前缀 TASKWEB_DELIVER_）: {channel!r}")
+                multi = step.get("multi")
+                if multi is not None:
+                    if not isinstance(multi, dict):
+                        raise ValueError(f"任务 {t['id']} deliver.multi 必须是对象: {multi!r}")
+                    if not (multi.get("path_glob") or multi.get("artifact_glob")):
+                        raise ValueError(f"任务 {t['id']} deliver.multi 至少要配 "
+                                         f"path_glob 或 artifact_glob 之一")
+                for opt in ("source", "title_regex", "title"):
+                    if not isinstance(step.get(opt), (str, type(None))):
                         raise ValueError(f"任务 {t['id']} deliver.{opt} 必须是字符串")
         db.upsert_task({
             "id": t["id"],

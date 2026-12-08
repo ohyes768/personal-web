@@ -277,13 +277,13 @@ def _deliver_after_success(run_id: str, task: dict) -> None:
         if not deliver_raw:
             return
         cfg = json.loads(deliver_raw) if isinstance(deliver_raw, str) else deliver_raw
-        if not isinstance(cfg, dict) or cfg.get("kind") not in ("dingtalk", "rss"):
+        steps = cfg if isinstance(cfg, list) else [cfg]
+        if not any(isinstance(s, dict) and s.get("kind") in ("dingtalk", "rss")
+                   for s in steps):
             return
         from . import queue as _queue
-        delivery_status = _queue._run_deliver(cfg, final_response="", artifacts=[],
-                                              run_id=run_id)
-        if delivery_status:
-            db.update_run(run_id, delivery_status=delivery_status)
+        delivery_status = _queue._run_deliver_and_record(cfg, final_response="",
+                                                         artifacts=[], run_id=run_id)
     except Exception as e:
         logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
 

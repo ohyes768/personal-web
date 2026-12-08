@@ -230,7 +230,9 @@ def complete(run_id: str, final_response: str,
                               str(art.get("content") or ""))
         saved.append(str(path))
         fh.write(f"[artifact] {path}\n".encode())
-    fh.write(f"[deliver] kind={deliver.get('kind')} artifacts={saved}\n".encode())
+    _steps = deliver if isinstance(deliver, list) else [deliver]
+    _kinds = ",".join(str(s.get("kind")) for s in _steps if isinstance(s, dict))
+    fh.write(f"[deliver] kinds={_kinds} artifacts={saved}\n".encode())
     fh.close()
     queue_result = json.dumps({
         "final_response": final_response, "artifacts": saved,
@@ -242,12 +244,31 @@ def complete(run_id: str, final_response: str,
     return {"status": status, "artifacts": saved}
 
 
-def _run_deliver_and_record(cfg: dict, final_response: str,
+def _run_deliver_and_record(cfg: dict | list, final_response: str,
                             artifacts: list[str], run_id: str) -> None:
-    """执行 deliver 并把结果写入 runs.delivery_status（页面可见，不改 run 终态）。"""
-    delivery_status = _run_deliver(cfg, final_response, artifacts, run_id)
-    if delivery_status:
-        db.update_run(run_id, delivery_status=delivery_status)
+    """执行 deliver（dict 或步骤列表）并把聚合结果写入 runs.delivery_status。
+
+    聚合口径（2026-12-08 多步）：全 ok（sent/duplicate/done）→ sent；部分 ok →
+    partial；有 unknown 无 ok → unknown；否则 failed；无任何推送动作 → 不落。"""
+    steps = cfg if isinstance(cfg, list) else [cfg]
+    statuses = []
+    for step in steps:
+        s = _run_deliver(step, final_response, artifacts, run_id)
+        if s and s != "skipped":  # skipped（无正文/无匹配文件）为中性，不参与聚合
+            statuses.append(s)
+    if not statuses:
+        return
+    ok = sum(1 for s in statuses if s in ("sent", "duplicate", "done"))
+    unknown = sum(1 for s in statuses if s == "unknown")
+    if ok == len(statuses):
+        final = "sent"
+    elif ok:
+        final = "partial"
+    elif unknown:
+        final = "unknown"
+    else:
+        final = "failed"
+    db.update_run(run_id, delivery_status=final)
 
 
 # ---------------------------------------------------------------------------
@@ -496,7 +517,7 @@ def _artifact_dir(run_id: str, task_id: str) -> Path:
     return get_log_dir().parent / "deliver" / task_id / run_id
 
 
-def _deliver_cfg(task: dict) -> dict:
+def _deliver_cfg(task: dict) -> dict | list:
     raw = task.get("deliver")
     if not raw:
         return {"kind": "archive"}
@@ -504,6 +525,8 @@ def _deliver_cfg(task: dict) -> dict:
         cfg = json.loads(raw) if isinstance(raw, str) else raw
     except (ValueError, TypeError):
         return {"kind": "archive"}
+    if isinstance(cfg, list):
+        return cfg or {"kind": "archive"}
     if not isinstance(cfg, dict) or not cfg.get("kind"):
         return {"kind": "archive"}
     return cfg

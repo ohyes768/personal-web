@@ -259,3 +259,70 @@ def test_run_deliver_multi_aggregates(client, env, tmp_path, monkeypatch):
     cfg_empty = {"kind": "rss", "channel": "hkipo",
                  "multi": {"path_glob": f"{tmp_path}/none-*.md"}}
     assert queue._run_deliver(cfg_empty, "", [], run_id) == "skipped"
+
+
+# ---------------------------------------------------------------------------
+# deliver 列表（多步投递）与聚合
+# ---------------------------------------------------------------------------
+
+def test_registry_accepts_deliver_list(client, env):
+    _sync(env, """tasks:
+  - id: dl
+    command: x
+    deliver:
+      - kind: dingtalk
+        channel: caibao
+        title: t
+        payload_from_path: "/tmp/pick-card-{today}.md"
+      - kind: rss
+        channel: caibao
+        source: daily-pick
+        insecure: true
+        multi:
+          path_glob: "/tmp/*-fsa-{today}.md"
+""")
+    deliver = json.loads(db.get_task("dl")["deliver"])
+    assert isinstance(deliver, list) and len(deliver) == 2
+    assert deliver[1]["multi"]["path_glob"].endswith("-fsa-{today}.md")
+
+
+def test_registry_rejects_empty_deliver_list(client, env):
+    try:
+        _sync(env, 'tasks:\n  - id: dl2\n    command: x\n    deliver: []\n')
+    except ValueError:
+        return
+    raise AssertionError("空 deliver 列表未拒绝")
+
+
+def test_multi_step_aggregation(client, env, monkeypatch):
+    from src import queue
+    from src import notify
+    run_id = _insert_run("dl9-20261208-000000-pqr", "dl9")
+
+    def ok(*a, **k):
+        return (notify.STATUS_SENT, "ok")
+
+    def boom(*a, **k):
+        return (notify.STATUS_FAILED, "boom")
+
+    card = {"kind": "dingtalk", "channel": "c", "title": "t",
+            "payload_from_path": "/tmp/nonexistent-{today}.md"}
+    rss = {"kind": "rss", "channel": "c", "source": "s",
+           "multi": {"artifact_glob": "a-*.md"}}
+
+    monkeypatch.setattr(notify, "push", ok)
+    queue._run_deliver_and_record([card, rss], "回复", [], run_id)
+    assert db.get_run(run_id)["delivery_status"] == "sent"  # 钉钉回退 final_response ok；rss 无产物 skipped→中性
+
+    art = tmp_path_glob(1)
+    monkeypatch.setattr(notify, "push", boom)
+    queue._run_deliver_and_record([card, rss], "回复", [str(art)], run_id)
+    assert db.get_run(run_id)["delivery_status"] == "failed"
+
+
+def tmp_path_glob(n):
+    import pathlib, tempfile
+    d = pathlib.Path(tempfile.mkdtemp())
+    f = d / f"a-{n}.md"
+    f.write_text("# x", encoding="utf-8")
+    return f
