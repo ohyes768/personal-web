@@ -9,7 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from starlette.responses import FileResponse
 from pydantic import BaseModel, Field
 from src.collector import collect_latest
 from src.downloader import AlbumOfflineError, Downloader, sanitize_filename
@@ -23,10 +24,31 @@ PAID_SKIP_REASON = "付费专辑不下载（整张跳过）"
 AUDIO_SUFFIXES = ('.mp3', '.m4a')
 
 
+def sniff_audio_content_type(path: Path) -> str:
+    """按文件魔数返回 Content-Type，而不是信扩展名。
+
+    蜻蜓 FM 的"mp3"直链实际下发 M4A/AAC（ftyp 容器），按 .mp3 扩展名回
+    audio/mpeg 会让浏览器解不出流（DEMUXER_ERROR_NO_SUPPORTED_STREAMS）。
+    历史文件已落盘成 .mp3 扩展名，改扩展名要动目录/设备扫描，代价大；
+    改 Content-Type 是一行修复且对设备端无副作用（NAS 播放器不看 MIME）。
+    """
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(16)
+    except OSError:
+        head = b''
+    if len(head) >= 12 and head[4:8] == b'ftyp':
+        return 'audio/mp4'  # M4A / MP4 容器（AAC）
+    if len(head) >= 3 and (head[:3] == b'ID3' or (head[0] == 0xFF and head[1] & 0xE0 == 0xE0)):
+        return 'audio/mpeg'
+    return 'application/octet-stream'
+
+
 
 class Catalog:
     def __init__(self, data_dir: Path):
         data_dir.mkdir(parents=True, exist_ok=True)
+        self._init_cancel_flags()
         self.path = data_dir / "kids_catalog.sqlite3"
         with self.db() as con:
             con.executescript('''
@@ -76,6 +98,23 @@ class Catalog:
             con.commit()
         finally:
             con.close()
+
+    # 下载取消：job_id → 标志位。下载线程逐曲检查，置位后停止（已下载文件保留，可续传）。
+    def _init_cancel_flags(self):
+        self._cancel_flags = {}
+        self._cancel_lock = threading.Lock()
+
+    def cancel_download(self, album_pk: int) -> dict[str, Any]:
+        """取消正在排队/下载中的专辑；已下载曲目保留，状态置 cancelled 供「继续下载」续传。"""
+        with self.db() as con:
+            job = con.execute('select id,status from jobs where album_id=?', (album_pk,)).fetchone()
+            if not job:
+                raise KeyError(album_pk)
+            if job['status'] not in ('queued', 'running'):
+                raise RuntimeError('该合集没有在跑的任务')
+            with self._cancel_lock:
+                self._cancel_flags[job['id']] = True
+        return {'job_id': job['id'], 'status': 'cancel_requested'}
 
     def refresh(self, albums: list[dict[str, Any]]):
         now = datetime.now().isoformat()
@@ -219,8 +258,8 @@ class Catalog:
             job = con.execute('select id,status,reason from jobs where album_id=?', (album_pk,)).fetchone()
             if job:
                 # failed / 旧版占位（needs_authorization）/ partial（受限曲目或用户删曲后的缺曲态）
-                # 允许重试补全：download_album 对已存在文件跳过，重跑只补缺的曲目。其余幂等返回。
-                if job['status'] not in ('failed', 'needs_authorization', 'partial'):
+                # cancelled（用户中途取消）也走这里续传：download_album 对已存在文件跳过，重跑只补缺的曲目。其余幂等返回。
+                if job['status'] not in ('failed', 'needs_authorization', 'partial', 'cancelled'):
                     return dict(job, job_id=job['id'])
                 con.execute('delete from jobs where id=?', (job['id'],))
             if album['sale_type'] == 1:
@@ -273,8 +312,13 @@ class Catalog:
                 con.execute('update jobs set status=?,downloaded_tracks=?,total_tracks=?,updated_at=? where id=?',
                             ('running', done, total, datetime.now().isoformat(), job_id))
 
+        def should_cancel():
+            with self._cancel_lock:
+                return self._cancel_flags.get(job_id, False)
+
         try:
-            report = self.downloader.download_album(platform, album_id, title, on_progress=on_progress)
+            report = self.downloader.download_album(platform, album_id, title,
+                                                    on_progress=on_progress, should_cancel=should_cancel)
         except AlbumOfflineError as exc:
             logger.info("专辑《%s》已被平台下架: %s", title, exc)
             self._finish(job_id, 'unavailable', f'平台已下架: {exc}')
@@ -285,8 +329,17 @@ class Catalog:
             self._finish(job_id, 'failed', f'下载失败: {exc}')
             self.collections.mark_failed(sanitize_filename(title))
             return
-        logger.info("专辑《%s》下载完成: 成功 %d 跳过 %d 失败 %d", title, report.downloaded, report.skipped, report.failed)
+        with self._cancel_lock:
+            self._cancel_flags.pop(job_id, None)
+        logger.info("专辑《%s》下载完成: 成功 %d 跳过 %d 失败 %d 取消 %s", title, report.downloaded, report.skipped, report.failed, report.cancelled)
         detail = report.skip_summary()
+        if report.cancelled:
+            # 已下载曲目保留在磁盘，状态置 cancelled：卡片上可「继续下载」续传。
+            reason = f'已取消，保留 {report.downloaded} 首，可继续下载补齐'
+            self._finish(job_id, 'cancelled', reason, report.size_bytes)
+            if hasattr(self, 'collections'):
+                self.collections.mark_failed(sanitize_filename(title))
+            return
         if report.downloaded and not (report.skipped or report.failed):
             self._finish(job_id, 'done', None, report.size_bytes)
             if hasattr(self, 'collections'):
@@ -400,6 +453,16 @@ def create_app(data_dir: Path | None = None, music_dir: Path | None = None,
         except KeyError:
             raise HTTPException(status_code=404, detail='专辑不存在')
 
+    @app.post('/api/albums/{album_id}/download/cancel')
+    def cancel_download(album_id: int):
+        """取消排队/下载中的合集：已下载曲目保留，之后可「继续下载」续传。"""
+        try:
+            return catalog.cancel_download(album_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail='专辑不存在') from None
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
     @app.get('/api/albums/{album_id}/tracks')
     def album_tracks(album_id: int):
         try:
@@ -448,7 +511,34 @@ def create_app(data_dir: Path | None = None, music_dir: Path | None = None,
         published = [{'number': item['number'], 'title': item['title'],
                       'folder': sanitize_filename(item['title'])}
                      for item in (state.get('snapshot') or {}).get('items', [])]
-        return {**state, 'candidates': candidates, 'published': published}
+        # 上一版歌单：供前端判断能否提供「恢复上一版」入口。
+        previous = collections.previous_snapshot()
+        previous_items = previous['items'] if previous else []
+        return {**state, 'candidates': candidates, 'published': published,
+                'previous': {'generated_at': previous['generated_at'] if previous else None,
+                             'count': len(previous_items),
+                             'titles': [item['title'] for item in previous_items]}}
+
+    @app.get('/audio/{folder}/{filename}')
+    def collection_audio(folder: str, filename: str, request: Request):
+        """浏览器播放用的音频直出（Range 支持拖动进度）。
+
+        生产环境由 nginx /kids-audio/ 直接服务 music 目录；dev 模式下
+        next 把 /kids-audio/:path* 重写到本路由，行为对齐。
+        folder/filename 必须逐段合法（防路径穿越），且文件真实存在。
+        """
+        for part in (folder, filename):
+            if ('/' in part or '\\' in part or part in ('.', '..')
+                    or part != sanitize_filename(part)):
+                raise HTTPException(404, detail={'code': 'unknown_file', 'message': '音频不存在'})
+        target = (Path(app.state.music_dir) / folder / filename).resolve()
+        if target.parent.resolve() != (Path(app.state.music_dir) / folder).resolve():
+            raise HTTPException(404, detail={'code': 'unknown_file', 'message': '音频不存在'})
+        if not target.is_file() or target.suffix.lower() not in AUDIO_SUFFIXES:
+            raise HTTPException(404, detail={'code': 'unknown_file', 'message': '音频不存在'})
+        # 按魔数回 Content-Type：M4A/AAC 即便扩展名是 .mp3 也要回 audio/mp4，否则浏览器解不出流。
+        return FileResponse(target, filename=target.name, media_type=sniff_audio_content_type(target))
+
 
     @app.get('/api/collections/{folder}/tracks')
     def collection_tracks(folder: str):
@@ -490,6 +580,16 @@ def create_app(data_dir: Path | None = None, music_dir: Path | None = None,
         except (ValueError, OSError) as exc:
             message = str(exc) if isinstance(exc, CollectionError) else '目录不可读取或路径无效'
             raise HTTPException(422, detail=message) from None
+
+    @app.post('/api/collections/restore')
+    def restore_previous_collection():
+        """恢复上一版歌单：本地快照换回 + 重推设备，再点一次就切回新版。"""
+        try:
+            snapshot = collections.restore_previous()
+        except CollectionError as exc:
+            raise HTTPException(409, detail=str(exc)) from None
+        result = collections.resync_device(snapshot)
+        return {'status': 'restored', 'device': result}
 
     @app.get('/api/device/v1/collections')
     def device_directory():

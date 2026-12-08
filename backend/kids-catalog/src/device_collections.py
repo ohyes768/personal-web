@@ -12,6 +12,7 @@ from pathlib import Path
 
 from src.audio_tags import open_audio, safe_child
 from src.collection_metadata import MetadataError, prepare_collection, recover_manifest
+from src.downloader import sanitize_filename
 from src.music_assistant import MAError, MusicAssistant
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,9 @@ class DeviceCollections:
                 -- new publications store an empty object and never read MA targets.
                 create table if not exists publication (
                     id integer primary key check(id=1), snapshot text not null, targets text not null);
+                -- 上一版歌单历史：每次发布前把旧快照存进来，支持「恢复上一版」。
+                create table if not exists publication_history (
+                    id integer primary key, snapshot text not null, generated_at text not null);
                 create table if not exists generation (
                     id integer primary key check(id=1), token text, started real,
                     status text not null, error text, skipped text not null default '[]');
@@ -159,6 +163,84 @@ class DeviceCollections:
             return {row['folder']: (row['status'],
                     len(json.loads(row['manifest'])) if row['manifest'] else None)
                     for row in con.execute('select folder,status,manifest from completions')}
+
+    def previous_snapshot(self):
+        """上一版歌单（发布前自动存档），无则 None。"""
+        with self.db() as con:
+            row = con.execute('select snapshot,generated_at from publication_history '
+                              'order by id desc limit 1').fetchone()
+        if not row:
+            return None
+        return json.loads(row['snapshot'])
+
+    def _save_previous(self, con):
+        """发布前把当前歌单存进历史（只留最近一版，够"恢复上一版"用即可）。
+        时间戳在快照 JSON 里，publication 表本身不存。"""
+        row = con.execute('select snapshot from publication where id=1').fetchone()
+        if not row:
+            return
+        generated_at = json.loads(row['snapshot']).get('generated_at') or ''
+        con.execute('delete from publication_history')
+        con.execute('insert into publication_history(id,snapshot,generated_at) values(1,?,?)',
+                    (row['snapshot'], generated_at))
+
+    def restore_previous(self):
+        """把上一版歌单换回当前（含重推设备），并保留新版到历史以便再次切换。
+        返回恢复后的歌单；没有上一版时抛 CollectionError。"""
+        previous = self.previous_snapshot()
+        if previous is None:
+            raise CollectionError('没有上一版歌单可以恢复')
+        with self.db() as con:
+            con.execute('begin immediate')
+            job = con.execute('select status from generation where id=1').fetchone()
+            if job['status'] == 'running' and time.time() - job['started'] < LEASE_SECONDS:
+                raise CollectionError('正在生成歌单，请稍候再恢复')
+            row = con.execute('select snapshot,targets from publication where id=1').fetchone()
+            if not row:
+                # 当前为空：把上一版提上来，历史里留空占位即可。
+                con.execute('insert into publication values(1,?,?)', (encoded(previous), '{}'))
+            else:
+                # 当前版进历史（覆盖旧的 id=1），上一版回位——再次"恢复"就切回去。
+                # 时间戳在快照 JSON 里，publication 表本身不存。
+                cur_generated = json.loads(row['snapshot']).get('generated_at') or ''
+                con.execute('delete from publication_history')
+                con.execute('insert into publication_history(id,snapshot,generated_at) values(1,?,?)',
+                            (row['snapshot'], cur_generated))
+                con.execute('update publication set snapshot=?,targets=? where id=1',
+                            (encoded(previous), row['targets']))
+            con.execute("update generation set status='done',error=null,skipped='[]',"
+                        "integration='{}' where id=1")
+        return previous
+
+    def resync_device(self, snapshot, selected=None):
+        """把一份歌单重推给 MA（恢复上一版时用）。设备没配置时只换本地快照，
+        提示重新生成即可补推。"""
+        if not self.ma.configured:
+            return {'status': 'not_configured',
+                    'message': '歌单已恢复；音频设备尚未配置，重新生成歌单时会自动同步。'}
+        expected = {}
+        with self.candidate_source() as candidates:
+            by_title = {item['title']: item for item in candidates}
+        for item in snapshot['items']:
+            source = by_title.get(item['title'])
+            folder = source['folder'] if source else sanitize_filename(item['title'])
+            try:
+                manifest = self.scan(folder)
+            except (CollectionError, ValueError, OSError):
+                # 恢复时合集目录可能已被删/清空：跳过该合集的设备核对，
+                # 本地快照照换，生成歌单时会再次校验。
+                continue
+            expected[folder] = {'title': item['title'], 'files': [r[0] for r in manifest]}
+        if not expected:
+            return {'status': 'ready', 'message': '歌单已恢复；所选合集目录已不在，重新生成即可更新设备。'}
+        try:
+            state = self.ma.sync_collections(expected, progress=None,
+                                             cancelled=lambda: False)
+            return state
+        except Exception as exc:
+            logger.warning('Device restore resync failed (%s)', type(exc).__name__)
+            return {'status': 'failed',
+                    'message': '歌单已恢复；设备同步失败，点「重新生成」会再推一次。'}
 
     def start(self, prepare=None, selected_folders=None):
         token = uuid.uuid4().hex
@@ -316,8 +398,8 @@ class DeviceCollections:
                     record = completed.get(folder)
                     if not record or record['status'] != 'complete':
                         reason_code = 'unconfirmed' if not record else 'incomplete'
-                        raise CollectionError('请先确认当前保留曲目' if not record or record['status'] == 'incomplete'
-                                              else '下载未完成，请等待完成后重试')
+                        raise CollectionError('删过歌，先核对保留曲目就能加入' if not record or record['status'] == 'incomplete'
+                                              else '下载还没完成，完成后就能加入')
                     if len(title.encode('utf-8')) > 256:
                         raise CollectionError('合集名称超过设备长度限制')
                     manifest = self._prepare_metadata(token, source, manifest, state)
@@ -362,6 +444,7 @@ class DeviceCollections:
                         row = con.execute('select * from completions where folder=?', (folder,)).fetchone()
                         if not row or row['status'] != 'complete' or row['manifest'] != encoded(manifest):
                             raise CollectionError('生成期间下载状态发生变化，请重新生成')
+                    self._save_previous(con)
                     con.execute('insert into publication values(1,?,?) on conflict(id) do update '
                                 'set snapshot=excluded.snapshot,targets=excluded.targets', (encoded(snapshot), '{}'))
                     state['phase'] = 'syncing'

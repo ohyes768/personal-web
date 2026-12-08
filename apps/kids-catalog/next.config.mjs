@@ -10,7 +10,12 @@ const nextConfig = {
     ? {}
     : {
         async rewrites() {
-          return [{ source: "/api/kids/:path*", destination: `${backend}/api/:path*`, basePath: false }];
+          return [
+            { source: "/api/kids/:path*", destination: `${backend}/api/:path*`, basePath: false },
+            // 浏览器播放：生产由 nginx /kids-audio/ 直接服务音乐目录；
+            // dev 模式重写到后端 /audio/ 路由（FileResponse，支持 Range）。
+            { source: "/kids-audio/:path*", destination: `${backend}/audio/:path*`, basePath: false },
+          ];
         },
       }),
 };

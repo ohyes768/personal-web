@@ -16,28 +16,32 @@ function props(overrides = {}) {
   return {candidates: [row], unchecked: new Set(), disabled: false, confirming: null,
     onToggle() {}, onSetAll() {}, onConfirm() {}, ...overrides};
 }
-function buttons(node) {
-  if (!React.isValidElement(node)) return [];
-  return [...(node.type === 'button' ? [node] : []),
-    ...React.Children.toArray(node.props.children).flatMap(buttons)];
+// 组件含 hooks，统一用真实渲染（renderToStaticMarkup）断言，不再以普通函数方式调用组件。
+function render(overrides = {}) {
+  return renderToStaticMarkup(React.createElement(Picker, props(overrides)));
 }
 test('remaining one track is visible with an explicit confirmation action', () => {
-  const html = renderToStaticMarkup(React.createElement(Picker, props()));
+  const html = render();
   assert.match(html, /听，小蜗牛艾玛/);
   assert.match(html, /1 首/);
-  assert.match(html, /确认保留曲目/);
-  let selected;
-  const tree = Picker(props({onConfirm(value) {selected = value;}}));
-  buttons(tree).find(b => b.props.children === '确认保留曲目').props.onClick();
-  assert.equal(selected, row);
+  assert.match(html, /核对保留曲目/);
+  // 未确认候选给出可读的待核对标记（不再依赖悬停 title）
+  assert.match(html, /曲目待核对/);
 });
 test('confirmed collections no longer show the confirmation action', () => {
-  const tree = Picker(props({candidates: [{...row, confirmed: true}]}));
-  assert.ok(!buttons(tree).some(b => b.props.children === '确认保留曲目'));
+  const html = render({candidates: [{...row, confirmed: true}]});
+  assert.ok(!html.includes('核对保留曲目'));
+  assert.ok(!html.includes('曲目待核对'));
 });
 test('generation or pending confirmation disables confirmation buttons', () => {
   for (const state of [{disabled: true}, {confirming: row.folder}]) {
-    const action = buttons(Picker(props(state))).find(b => /确认保留曲目|正在核对/.test(b.props.children));
-    assert.equal(action.props.disabled, true);
+    const html = render(state);
+    const button = html.match(/<button[^>]*>(?:正在核对…|核对保留曲目)<\/button>/);
+    assert.ok(button, 'confirmation button is present in the static markup');
+    assert.match(button[0], /<button[^>]*\sdisabled(?:="")?/, 'button carries the disabled attribute');
   }
+});
+test('checkbox rows expose an accessible state for each candidate', () => {
+  const html = render();
+  assert.match(html, /<input[^>]*type="checkbox"[^>]*checked/);
 });

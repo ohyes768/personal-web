@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +24,7 @@ class FakeDownloader:
         self.calls: list[tuple[str, str, str]] = []
         self.report = report or DownloadReport(downloaded=2)
 
-    def download_album(self, platform, album_id, title, on_progress=None):
+    def download_album(self, platform, album_id, title, on_progress=None, should_cancel=None):
         self.calls.append((platform, album_id, title))
         if on_progress:
             on_progress(self.report.downloaded, self.report.downloaded + self.report.skipped)
@@ -203,7 +204,7 @@ def test_offline_album_becomes_unavailable_and_cannot_retry(tmp_path: Path):
     class OfflineDownloader:
         calls = 0
 
-        def download_album(self, platform, album_id, title, on_progress=None):
+        def download_album(self, platform, album_id, title, on_progress=None, should_cancel=None):
             type(self).calls += 1
             raise AlbumOfflineError("亲，该内容因故已下架，请您谅解")
 
@@ -223,6 +224,63 @@ def test_offline_album_becomes_unavailable_and_cannot_retry(tmp_path: Path):
         again = client.post(f"/api/albums/{album_pk}/download").json()
         assert again["status"] == "unavailable"  # 不再重新排队
     assert OfflineDownloader.calls == 1
+
+
+def test_cancel_download_stops_running_job_and_allows_resume(tmp_path: Path):
+    """取消在跑的下载：状态置 cancelled（保留已下曲目），之后可继续下载续传。"""
+
+    class CancellableDownloader:
+        def __init__(self):
+            self.started = threading.Event()
+            self.cancelled = False
+            self.requests_sent = 0
+            self.calls = 0
+
+        def download_album(self, platform, album_id, title, on_progress=None, should_cancel=None):
+            self.calls += 1
+            self.cancelled = False
+            self.requests_sent = 0
+            self.started.set()
+            on_progress(1, 2)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if should_cancel and should_cancel():
+                    self.cancelled = True
+                    break
+                self.requests_sent += 1
+                time.sleep(0.02)
+            return DownloadReport(downloaded=1, cancelled=self.cancelled)
+
+    downloader = CancellableDownloader()
+    app = create_app(data_dir=tmp_path / "data", music_dir=tmp_path / "music", downloader=downloader)
+    app.state.catalog.refresh(ALBUMS)
+    with TestClient(app) as client:
+        album_pk = client.get("/api/albums").json()["albums"][0]["id"]
+        assert client.post(f"/api/albums/{album_pk}/download").json()["status"] == "queued"
+        downloader.started.wait(10)
+        assert client.post(f"/api/albums/{album_pk}/download/cancel").json()["status"] == "cancel_requested"
+        deadline = time.monotonic() + 10
+        listing = client.get("/api/albums").json()
+        while listing["albums"][0]["download_status"] != "cancelled" and time.monotonic() < deadline:
+            time.sleep(0.05)
+            listing = client.get("/api/albums").json()
+        assert listing["albums"][0]["download_status"] == "cancelled"
+        assert listing["albums"][0]["downloaded_tracks"] == 1
+        # 重复取消（无在跑任务）→ 409
+        assert client.post(f"/api/albums/{album_pk}/download/cancel").status_code == 409
+        # 继续下载：cancelled 走补全重排
+        resumed = client.post(f"/api/albums/{album_pk}/download").json()
+        assert resumed["status"] == "queued"
+        deadline = time.monotonic() + 10
+        while downloader.requests_sent < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert downloader.requests_sent >= 2  # 续传时未取消的请求照常发出
+
+
+def test_cancel_download_unknown_album_404(tmp_path: Path):
+    app = create_app(data_dir=tmp_path / "data", music_dir=tmp_path / "music", downloader=FakeDownloader())
+    with TestClient(app) as client:
+        assert client.post("/api/albums/999/download/cancel").status_code == 404
 
 
 def test_duplicate_queue_is_idempotent(tmp_path: Path):
@@ -601,3 +659,31 @@ def test_netease_playlist_and_album_with_same_id_are_distinct(tmp_path: Path, mo
         albums = client.get("/api/albums").json()["albums"]
         assert len(albums) == 2
         assert {a["platform"] for a in albums} == {"网易云歌单", "网易云专辑"}
+
+
+def test_audio_serves_m4a_container_as_audio_mp4(tmp_path: Path):
+    """蜻蜓 FM 的 .mp3 直链实际是 ftyp/AAC 容器：按魔数回 audio/mp4，不再信扩展名。"""
+    from src.main import sniff_audio_content_type
+
+    ft = tmp_path / "ftyp.mp3"
+    ft.write_bytes(b"\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00M4A mp42" + b"x" * 64)
+    mp = tmp_path / "id3.mp3"
+    mp.write_bytes(b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\xff\xfb" + b"x" * 64)
+    raw = tmp_path / "raw.mp3"
+    raw.write_bytes(b"\xff\xfb\x90\x00" + b"x" * 64)
+    junk = tmp_path / "junk.mp3"
+    junk.write_bytes(b"not-audio-bytes")
+
+    assert sniff_audio_content_type(ft) == "audio/mp4"
+    assert sniff_audio_content_type(mp) == "audio/mpeg"
+    assert sniff_audio_content_type(raw) == "audio/mpeg"
+    assert sniff_audio_content_type(junk) == "application/octet-stream"
+
+    # /audio 路由按魔数回 Content-Type：M4A 容器的 .mp3 文件回 audio/mp4。
+    app = make_downloaded_app(tmp_path, ["001-白龙马.mp3"])
+    (tmp_path / "music" / "摇篮曲" / "001-白龙马.mp3").write_bytes(
+        b"\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00M4A mp42" + b"x" * 64)
+    with TestClient(app) as client:
+        response = client.get("/audio/摇篮曲/001-白龙马.mp3")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("audio/mp4")

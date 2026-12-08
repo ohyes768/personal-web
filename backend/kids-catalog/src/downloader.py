@@ -69,6 +69,10 @@ class SkipReason(NamedTuple):
     reason: str
 
 
+class DownloadCancelled(Exception):
+    """用户取消下载：已落盘的曲目保留，未下载的曲目不再尝试（可断点续传）。"""
+
+
 @dataclass(frozen=True)
 class DownloadReport:
     downloaded: int = 0
@@ -78,6 +82,8 @@ class DownloadReport:
     # 逐条跳过原因；只有网易云会填充。
     # 用 NamedTuple 而非 dict：DownloadReport 是 frozen dataclass，保持可哈希。
     skip_reasons: tuple[SkipReason, ...] = ()
+    # 用户中途取消：已下载的曲目保留在磁盘上，重跑 download_album 会跳过已有文件。
+    cancelled: bool = False
 
     def skip_summary(self, max_items: int = 5) -> str:
         """把逐条跳过原因汇总成一句用户可读的说明。
@@ -220,21 +226,28 @@ class Downloader:
         raise ValueError(f"不支持的下载来源: {platform}")
 
     def download_album(self, platform: str, album_id: str, album_title: str,
-                       on_progress=None) -> DownloadReport:
+                       on_progress=None, should_cancel=None) -> DownloadReport:
         """串行下载整张专辑到 music_dir/<平台>/<专辑>/，返回结果统计。
 
         已存在的同名文件视为已完成，不重复下载（简单断点续传）。
+        should_cancel 是零参回调：返回 True 时停止下载，返回带 cancelled=True 的报告。
         """
         if platform in (NETEASE_PLAYLIST, NETEASE_ALBUM):
-            return self._download_netease(platform, album_id, album_title, on_progress)
+            return self._download_netease(platform, album_id, album_title, on_progress, should_cancel)
         tracks = self.list_tracks(platform, album_id)
         album_dir = self.album_dir(platform, album_title)
         album_dir.mkdir(parents=True, exist_ok=True)
         report = DownloadReport()
         for index, track in enumerate(tracks, start=1):
+            if should_cancel and should_cancel():
+                return replace(report, cancelled=True,
+                               size_bytes=self.album_size_bytes(platform, album_title))
             report = self._download_one(platform, album_id, track, index, album_dir, report)
             if on_progress:
                 on_progress(index, len(tracks))
+            if should_cancel and should_cancel():
+                return replace(report, cancelled=True,
+                               size_bytes=self.album_size_bytes(platform, album_title))
             time.sleep(self.throttle_seconds)
         return replace(report, size_bytes=self.album_size_bytes(platform, album_title))
 
@@ -367,10 +380,11 @@ class Downloader:
         return urls, reasons
 
     def _download_netease(self, platform: str, album_id: str, album_title: str,
-                          on_progress=None) -> DownloadReport:
+                          on_progress=None, should_cancel=None) -> DownloadReport:
         """网易云下载：分批取直链再逐首落盘。
 
         直链有效期约 20 分钟（expi=1200），故边取边下，不一次性拿完再慢慢下。
+        与 download_album 相同：should_cancel() 为真时停止，返回 cancelled 报告。
         """
         tracks = self.list_tracks(platform, album_id)
         album_dir = self.album_dir(platform, album_title)
@@ -380,6 +394,9 @@ class Downloader:
             batch = tracks[start:start + NETEASE_BATCH_SIZE]
             urls, reasons = self._netease_batch_urls([track.track_id for track in batch])
             for offset, track in enumerate(batch):
+                if should_cancel and should_cancel():
+                    return replace(report, cancelled=True,
+                                   size_bytes=self.album_size_bytes(platform, album_title))
                 index = start + offset + 1
                 report = self._download_netease_one(track, index, album_dir, report,
                                                     urls.get(track.track_id),

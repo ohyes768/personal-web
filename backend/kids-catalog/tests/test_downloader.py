@@ -186,6 +186,46 @@ def test_download_album_existing_file_is_resumed_not_redownloaded(make_downloade
     assert existing.read_bytes() == b"already-here"
 
 
+def test_download_album_stops_when_cancelled_and_flags_report(make_downloader):
+    """用户取消：已完成曲目保留、剩余曲目不再下载，报告带 cancelled 标记供续传。"""
+    downloader, http = make_downloader(
+        platform="喜马拉雅",
+        pages=[("https://mobile.ximalaya.com/mobile/v1/album/track/?albumId=4436043&pageSize=30&pageId=1",
+                {"data": {"maxPageId": 1, "totalCount": 2, "list": [
+                    {"trackId": 1, "title": "第一首", "isPaid": False},
+                    {"trackId": 2, "title": "第二首", "isPaid": False}]}}),
+               ("https://m.ximalaya.com/tracks/1.json", {"play_path_64": "https://cdn.example/a.m4a"}),
+               ("https://m.ximalaya.com/tracks/2.json", {"play_path_64": "https://cdn.example/b.m4a"})])
+    state = {"cancelled": False}
+    report = downloader.download_album(
+        "喜马拉雅", "4436043", "取消专辑",
+        on_progress=lambda done, total: state.__setitem__("cancelled", True),
+        should_cancel=lambda: state["cancelled"])
+    assert report.cancelled is True
+    assert report.downloaded == 1
+    assert http.download_urls == ["https://cdn.example/a.m4a"]  # 第二首从未请求直链
+    assert (downloader.music_dir / "取消专辑" / "001-第一首.m4a").read_bytes() == b"audio-bytes"
+
+
+def test_download_album_resume_after_cancel_redownloads_missing_only(make_downloader):
+    """取消后续传：已有文件跳过、只下缺的曲目（download_album 的既有断点语义覆盖 cancelled 路径）。"""
+    downloader, http = make_downloader(
+        platform="喜马拉雅",
+        pages=[("https://mobile.ximalaya.com/mobile/v1/album/track/?albumId=4436043&pageSize=30&pageId=1",
+                {"data": {"maxPageId": 1, "totalCount": 2, "list": [
+                    {"trackId": 1, "title": "第一首", "isPaid": False},
+                    {"trackId": 2, "title": "第二首", "isPaid": False}]}}),
+               ("https://m.ximalaya.com/tracks/1.json", {"play_path_64": "https://cdn.example/a.m4a"}),
+               ("https://m.ximalaya.com/tracks/2.json", {"play_path_64": "https://cdn.example/b.m4a"})])
+    existing = downloader.music_dir / "续传专辑" / "001-第一首.m4a"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"first-half")
+    report = downloader.download_album("喜马拉雅", "4436043", "续传专辑")
+    assert report.downloaded == 2 and report.cancelled is False
+    assert http.download_urls == ["https://cdn.example/b.m4a"]  # 已存在的 001 不重下
+    assert existing.read_bytes() == b"first-half"
+
+
 def test_track_total_reads_platform_totals(make_downloader):
     """下载前成本提示的数据源：喜马拉雅 totalCount、蜻蜓 programs total，一页即可。"""
     make_downloader(
