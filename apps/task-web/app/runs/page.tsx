@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint, deliveryBadge, parseUsage } from "@/lib/api";
+import { apiGet, NOT_FOUND_MSG, Run, statusColor, statusLabel, statusHint, deliveryBadge, parseUsage, usageBrief } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 import { taskDisplayName } from "@/lib/name";
 
@@ -223,7 +223,7 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
         <thead>
           <tr>
             <th>run_id</th><th>任务</th><th>状态</th><th>推送</th><th>触发</th>
-            <th>计划时间</th><th>开始</th><th>结束</th><th>耗时</th><th>退出码</th>
+            <th>计划时间</th><th>开始</th><th>结束</th><th>耗时</th><th>退出码</th><th>Token</th>
           </tr>
         </thead>
         <tbody>
@@ -265,10 +265,11 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
               <td className="muted" title={r.finished_at || undefined}>{fmtTime(r.finished_at)}</td>
               <td className="muted">{r.duration_ms != null ? `${(r.duration_ms / 1000).toFixed(1)}s` : "-"}</td>
               <td className="mono">{r.exit_code ?? "-"}</td>
+              <td className="mono muted" title="52 worker pi token 用量（in / out / 总计 / pi 耗时）">{usageBrief(r.usage) ?? "-"}</td>
             </tr>
           ))}
           {runs.length === 0 && (
-            <tr><td colSpan={9} className="muted">
+            <tr><td colSpan={11} className="muted">
               暂无运行记录
               {!taskId && !status && !date && (
                 <span>——任务启用后定时触发会自动产生记录，也可以到 <Link href="/">任务页</Link> 手动执行一次</span>
