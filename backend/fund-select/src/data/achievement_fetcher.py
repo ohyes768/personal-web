@@ -10,6 +10,8 @@ import akshare as ak
 import pandas as pd
 
 
-def fetch_achievement(code: str) -> pd.DataFrame:
+def fetch_achievement(code: str, *, timeout: float | None = None) -> pd.DataFrame:
     """拉业绩排名（按周期）。失败抛异常；无数据返回空 DataFrame。"""
-    return ak.fund_individual_achievement_xq(symbol=code)
+    if timeout is None:
+        return ak.fund_individual_achievement_xq(symbol=code)
+    return ak.fund_individual_achievement_xq(symbol=code, timeout=timeout)

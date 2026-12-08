@@ -32,7 +32,9 @@ def client(manager):
 
 def test_pause_is_independent_and_persistent(client, manager, tmp_path, monkeypatch):
     jobs = client.get('/api/funds/scheduler/jobs').json()['jobs']
-    assert len(jobs) == 5 and all(j['enabled'] for j in jobs)
+    assert len(jobs) == 6 and all(j['enabled'] for j in jobs)
+    monitor = next(j for j in jobs if j['id'] == 'weekly_fund_replacement_check')
+    assert monitor['cron'] == '45 11 * * sat' and monitor['timezone'] == 'Asia/Shanghai'
     assert client.patch(f'/api/funds/scheduler/jobs/{IDS[0]}', json={'enabled': False}).status_code == 200
     second = SchedulerManager(state_dir=tmp_path)
     monkeypatch.setattr(second.scheduler, 'start', Mock())
@@ -47,6 +49,23 @@ def test_old_disabled_setting_migrates_to_all_tabs(tmp_path, monkeypatch):
     monkeypatch.setattr(instance.scheduler, 'start', Mock())
     instance.start(None)
     assert [j['enabled'] for j in instance.list_jobs() if j['id'] in IDS] == [False, True, False, False]
+
+
+def test_replacement_uses_internal_scheduler_dispatch(manager):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    job_id = 'weekly_fund_replacement_check'
+    trigger = manager.scheduler.get_job(job_id).trigger
+    now = datetime(2026, 12, 8, tzinfo=ZoneInfo('Asia/Shanghai'))
+    assert trigger.get_next_fire_time(None, now).isoformat() == '2026-12-12T11:45:00+08:00'
+
+    # With no configured private list the real dispatched runner fails safely without collecting.
+    asyncio.run(manager._run_scheduled(job_id))
+    [run] = manager.get_job_runs(job_id)
+    assert run['trigger'] == 'scheduled'
+    assert run['status'] == 'failed'
+    assert run['items'][0]['error'] == '持仓观察名单未配置或格式无效'
 
 
 def test_write_failure_keeps_state(client, manager, monkeypatch):

@@ -1,4 +1,4 @@
-"""Four independent weekly schedules, with one shared collection queue."""
+"""Service schedules with one shared collection queue."""
 import asyncio
 import json
 from collections import deque
@@ -37,9 +37,12 @@ class SchedulerManager:
         config = json.loads(SCHEDULER_CONFIG.read_text(encoding='utf-8'))
         settings = json.loads(self.settings_path.read_text(encoding='utf-8')) if self.settings_path.exists() else {}
         for spec in config['jobs']:
-            enabled = settings.get(spec['id'], settings.get(LEGACY_JOB_ID, spec.get('enabled', True)))
+            default = spec.get('enabled', True)
+            if spec['target'] != 'replacement_check':
+                default = settings.get(LEGACY_JOB_ID, default)
+            enabled = settings.get(spec['id'], default)
             spec = {**spec, 'enabled': enabled}
-            if spec['target'] not in ('refresh_tab', 'refresh_managers'):
+            if spec['target'] not in ('refresh_tab', 'refresh_managers', 'replacement_check'):
                 raise ValueError(f"未知定时任务 target: {spec['target']}")
             self.jobs_meta[spec['id']] = spec
             self.scheduler.add_job(
@@ -83,9 +86,13 @@ class SchedulerManager:
                 with self._snapshot_lock:
                     initial = deepcopy(self._current_runs[job_id])
                 self._update_snapshot(job_id, {**initial, 'status': 'running', 'start': _now()})
-                if self.jobs_meta[job_id]['target'] == 'refresh_managers':
+                target = self.jobs_meta[job_id]['target']
+                if target == 'refresh_managers':
                     from src.scheduler.managers_refresh import refresh_managers_sync
                     runner, kwargs = refresh_managers_sync, {}
+                elif target == 'replacement_check':
+                    from src.scheduler.fund_replacement import replacement_check_sync
+                    runner, kwargs = replacement_check_sync, {}
                 else:
                     runner, kwargs = refresh_tab_sync, {'tab': self.jobs_meta[job_id]['tab']}
                 result = await asyncio.to_thread(

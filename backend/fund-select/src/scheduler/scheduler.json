@@ -50,6 +50,16 @@
       "cron_human": "每月第一个周六 11:05（北京时间）",
       "enabled": true,
       "description": "经理全量重采（约 1900 人档案 + 净值，0.3s 限速跑 20-40 分钟）；手动刷新进行中时本轮自动跳过"
+    },
+    {
+      "id": "weekly_fund_replacement_check",
+      "name": "股基·持仓换基周检",
+      "tab": "fund-replacement",
+      "target": "replacement_check",
+      "cron": "45 11 * * sat",
+      "cron_human": "每周六 11:45（北京时间）",
+      "enabled": true,
+      "description": "按雪球同类排名和基金业绩基准检查本地观察名单。静默试跑，仅记录，不推送。"
     }
   ]
 }

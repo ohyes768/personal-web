@@ -14,6 +14,12 @@
 - 历史最新在前，损坏行跳过，每项最近20次；操作错误不被轮询清掉。
 - `test_weekly_refresh.py` / `test_scheduler_management.py` 覆盖四项时间、仅采集对应tab、独立设置/历史、旧数据迁移、排队无重叠、失败释放队列及线程执行。
 
+### 持仓换基周检（静默）
+
+- `weekly_fund_replacement_check` 每周六 11:45（Asia/Shanghai），走原有内部调度和手动执行队列。仅从 `data/scheduler/fund_replacement_watchlist.json` 读取本地观察名单（JSON 对象：六位代码 → 基金简称）；列表不提交、不随镜像发布，部署时在目标数据卷配置。未配置则不采集。旧 `weekly_fund_refresh` 设置不适用于此任务。
+- 近 3/6 月曲线须截止到本周最后一个应有交易日。读雪球 `performance_value` 而非 `than_value`；排名的基金收益和同窗口曲线相差 ≤0.01 个百分点是数据交叉核对，不是排名截止日证明。周中立即执行只留预览，不计周数。
+- 连续四个有效周近 3 月同类后 1/3 并跑输基准，且当前近 6 月也跑输才记候选。不可评或漏跑打断连续周数，但不视为恢复；有效周不再掉队才开启新一轮。同周有效判定不重复，可重跑补正不可评。逐只证据写 `data/scheduler/fund_replacement_weeks.jsonl`，调度 API 只返回汇总。静默模式不推送、不交易。
+
 ## 1. Scope / Trigger
 
 - 任务 09-01-fund-select-v1-bond：新增跨层契约（FastAPI ↔ Next.js 代理 ↔ 前端表格/对比），且补回了预研缺失的费率 fetcher 契约。
