@@ -222,7 +222,7 @@ export default function Worker52Page() {
                     <td className="muted">
                       {fmtTime(h.run.finished_at)}
                       <div>{h.run.duration_ms != null ? `${(h.run.duration_ms / 1000).toFixed(1)}s` : "-"}</div>
-                      {usageBrief(h.run.usage) && <div title="52 pi token 用量（in / out / 总计 / pi 耗时）">{usageBrief(h.run.usage)}</div>}
+                      {usageBrief(h.run.usage) && <div title="52 pi token 用量（输入 / 输出 / 总计）">{usageBrief(h.run.usage)}</div>}
                     </td>
                     <td>
                       {(artifactNames[h.run.run_id] || []).length === 0

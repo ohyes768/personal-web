@@ -265,7 +265,7 @@ function RunsListClient({ initialTaskId }: { initialTaskId: string }) {
               <td className="muted" title={r.finished_at || undefined}>{fmtTime(r.finished_at)}</td>
               <td className="muted">{r.duration_ms != null ? `${(r.duration_ms / 1000).toFixed(1)}s` : "-"}</td>
               <td className="mono">{r.exit_code ?? "-"}</td>
-              <td className="mono muted" title="52 worker pi token 用量（in / out / 总计 / pi 耗时）">{usageBrief(r.usage) ?? "-"}</td>
+              <td className="mono muted" title="52 worker pi token 用量（输入 / 输出 / 总计）">{usageBrief(r.usage) ?? "-"}</td>
             </tr>
           ))}
           {runs.length === 0 && (
