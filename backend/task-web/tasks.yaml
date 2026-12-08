@@ -423,6 +423,9 @@ tasks:
     network: nginx_nginx-bridge
     cron: "30 8 * * mon-fri"
     timeout: 3600
+    # 2026-12-08 补登记自动转投：52 的 pi 工具集已实际验证（16:42 w52 run 完整跑通）。
+    # 推送仍在 NAS 侧 deliver 逐篇投递；52 回传同名产物纳入 multi（artifact_glob）。
+    fallback: worker52
     # 2026-12-07 统一推送：run 成功后 deliver 逐篇推 RSS。
     # 正常路径读 ~/.hermes（容器内 /hermes-home）当日产物；52 兜底路径回传的
     # 同名产物也纳入（artifact_glob）；0 篇 = 无新股，记 skipped 不算失败。
@@ -469,6 +472,8 @@ tasks:
     network: nginx_nginx-bridge
     cron: "0 16 * * mon-fri"
     timeout: 3600
+    # 2026-12-08 补登记自动转投（同 research；17:27 w52 run 已验证并回传 token 用量）。
+    fallback: worker52
     # 2026-12-07 统一推送：同 research 任务，逐篇推 RSS，source=hk-ipo-backtest。
     deliver:
       kind: rss
