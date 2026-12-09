@@ -27,6 +27,7 @@ import type {
   AlertStatusItem,
   AlertStatusResponse,
 } from '@/lib/types';
+import { showToast } from '@/lib/toast';
 
 export interface UseAlertsStatusResult {
   /** 完整状态（来自 GET /favorites/alerts/status） */
@@ -118,7 +119,7 @@ export function useAlertsStatus(): UseAlertsStatusResult {
         // 回滚
         setStatus(prev);
         const msg = err instanceof Error ? err.message : '设置挡位失败';
-        alert(`设置挡位失败：${msg}`);
+        showToast(`设置挡位失败：${msg}`);
         throw err;
       }
     },
@@ -151,7 +152,7 @@ export function useAlertsStatus(): UseAlertsStatusResult {
       } catch (err) {
         setStatus(prev);
         const msg = err instanceof Error ? err.message : '清除挡位失败';
-        alert(`清除挡位失败：${msg}`);
+        showToast(`清除挡位失败：${msg}`);
         throw err;
       }
     },

@@ -46,7 +46,9 @@ export function DataUpdateDrawer({ isOpen, onClose, onOpenScheduler, children }:
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="关闭数据更新" className="absolute inset-0 bg-ink/20 backdrop-blur-[1px]" onClick={onClose} />
+      {/* 遮罩与 Modal/CompareDrawer 一致：纯 div + aria-hidden（视觉装饰，不进读屏/Tab 序列）；
+          关闭另有 Esc（modal-stack 最顶层）与标题栏 × 按钮 */}
+      <div className="absolute inset-0 bg-ink/20 backdrop-blur-[1px]" onClick={onClose} aria-hidden="true" />
       <aside
         ref={drawerRef}
         role="dialog"

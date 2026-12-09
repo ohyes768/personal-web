@@ -13,7 +13,7 @@ import { useHighlights } from '@/lib/hooks';
  */
 const HighlightBadge = ({ direction, children }: { direction: 'higher' | 'lower'; children: ReactNode }) => (
   <div
-    className="inline-flex items-center gap-1 px-2 py-1 bg-up-tint text-up-deep rounded"
+    className="inline-flex items-center gap-1 px-2 py-1 bg-good-tint text-good-deep rounded"
     title={direction === 'higher' ? '最优值：高者为优' : '最优值：低者为优'}
   >
     <StarIcon className="w-4 h-4 text-yellow-400" aria-hidden="true" />
@@ -308,7 +308,7 @@ export function CompareTable({ stocks, onRemove }: CompareTableProps) {
                   {amount !== null && amount !== undefined ? (
                     <div className="flex flex-col items-center gap-0.5">
                       {yoy !== null && yoy !== undefined ? (
-                        <span className={`font-mono text-sm font-semibold ${yoy >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        <span className={`font-mono text-sm font-semibold ${yoy >= 0 ? 'text-up' : 'text-down'}`}>
                           {formatPercent(yoy)}
                         </span>
                       ) : (

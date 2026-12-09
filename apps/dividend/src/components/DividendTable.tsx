@@ -283,6 +283,7 @@ export function DividendTable({
           <tr>
             <th className="w-16 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="收藏 / 挡位监控">
               <StarIconOutline className="w-4 h-4 inline-block text-ink-muted" />
+              <span className="ml-1">收藏</span>
             </th>
             <th className="w-16 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong uppercase tracking-wider">
               代码
@@ -300,12 +301,12 @@ export function DividendTable({
               </button>
             </th>
             <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong whitespace-nowrap" aria-sort={ariaSortFor('realtime_yield')}>
-              <button type="button" onClick={() => handleSort('realtime_yield')} className="w-full inline-flex items-center justify-end gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按实时股息率${sortField === 'realtime_yield' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
+              <button type="button" onClick={() => handleSort('realtime_yield')} title="近 12 个月分红 ÷ 现价" className="w-full inline-flex items-center justify-end gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按实时股息率${sortField === 'realtime_yield' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
                 实时股息率 <SortIcon field="realtime_yield" />
               </button>
             </th>
-            <th className="w-14 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong uppercase tracking-wider" aria-sort={ariaSortFor('m120')}>
-              <button type="button" onClick={() => handleSort('m120')} className="w-full inline-flex items-center gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按M120${sortField === 'm120' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
+            <th className="w-14 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong uppercase tracking-wider" aria-sort={ariaSortFor('m120')} title="M120：120 日均线（价格相对它的高低见「偏离M120」列）">
+              <button type="button" onClick={() => handleSort('m120')} className="w-full inline-flex items-center gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按M120（120日均线）${sortField === 'm120' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
                 M120 <SortIcon field="m120" />
               </button>
             </th>
@@ -319,22 +320,24 @@ export function DividendTable({
                 ROE <SortIcon field="roe" />
               </button>
             </th>
-            <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider">
+            <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="最新季度扣非净利润同比增速；点单元格看明细">
               扣非同比
             </th>
             <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider" aria-sort={ariaSortFor('cagr_3y')}>
-              <button type="button" onClick={() => handleSort('cagr_3y')} className="w-full inline-flex items-center justify-end gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按3年CAGR${sortField === 'cagr_3y' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
+              <button type="button" onClick={() => handleSort('cagr_3y')} title="扣非净利润 3 年复合年均增长率" className="w-full inline-flex items-center justify-end gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按3年CAGR${sortField === 'cagr_3y' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
                 3年CAGR <SortIcon field="cagr_3y" />
               </button>
             </th>
-            <th className="w-16 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider">
+            <th className="w-16 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="近一年分红 ÷ 净利润：60%–80% 标绿，>80% 偏红">
               分红比例
             </th>
             <th className="w-40 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong whitespace-nowrap">
               偏离M120
             </th>
-            {/* sticky 左缘软阴影：横滑时提示「左还有被钉住列盖住的内容」（冻结列标准暗示） */}
-            <th className="w-64 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider sticky right-0 z-20 bg-paper-deep border-l border-rule shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)]">
+            {/* 桌面（≥md）sticky：左缘软阴影提示「左还有被钉住列盖住的内容」（冻结列标准暗示）。
+                移动端（<md）不 sticky：w-64 操作列钉死在 390px 屏上会占 ~69% 宽、遮住主数据列；
+                改随表横滑，操作列在横滑末端按需查看，主数据列默认可见。 */}
+            <th className="w-64 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider border-l border-rule md:sticky md:right-0 md:z-20 md:bg-paper-deep md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)]">
               操作
             </th>
           </tr>
@@ -417,9 +420,9 @@ export function DividendTable({
                 <td className="w-20 px-2 py-3 text-sm text-right">
                   <span className={`font-mono ${
                     stock.avg_yield_3y && stock.avg_yield_3y >= 5
-                      ? 'text-up font-semibold'
+                      ? 'text-good-deep font-semibold'
                       : stock.avg_yield_3y && stock.avg_yield_3y >= 3
-                      ? 'text-up font-medium'
+                      ? 'text-good font-medium'
                       : 'text-ink-soft font-medium'
                   }`}>
                     {stock.avg_yield_3y ? `${formatValue(stock.avg_yield_3y)}%` : '-'}
@@ -429,10 +432,33 @@ export function DividendTable({
                   data-popover-trigger={`ttm:${stock.code}`}
                   className={`w-20 px-2 py-3 text-sm text-right select-none ${
                     technical && technical.yield_ttm !== null && technical.yield_ttm !== undefined
-                      ? `cursor-pointer hover:bg-paper-tint ${popover?.code === stock.code && popover.kind === 'ttm' ? 'bg-paper-tint' : ''}`
+                      ? `cursor-pointer hover:bg-paper-tint focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded-sm ${popover?.code === stock.code && popover.kind === 'ttm' ? 'bg-paper-tint' : ''}`
                       : ''
                   }`}
+                  role="button"
+                  tabIndex={
+                    technical && technical.yield_ttm !== null && technical.yield_ttm !== undefined ? 0 : -1
+                  }
+                  aria-expanded={popover?.code === stock.code && popover.kind === 'ttm'}
+                  aria-label={
+                    technical && technical.yield_ttm !== null && technical.yield_ttm !== undefined
+                      ? `${stock.name} 实时股息率 ${formatRealtimeYield(stock.dividend_2025, technical?.realtime ?? null)}，按 Enter 查看 TTM 详情`
+                      : `${stock.name} 无 TTM 数据`
+                  }
                   onClick={(e) => {
+                    e.stopPropagation();
+                    if (!technical || technical.yield_ttm === null || technical.yield_ttm === undefined) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (popover?.code === stock.code && popover.kind === 'ttm') {
+                      closePopover();
+                    } else {
+                      setPopover({ code: stock.code, rect, stock, kind: 'ttm' });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    e.stopPropagation();
                     if (!technical || technical.yield_ttm === null || technical.yield_ttm === undefined) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     if (popover?.code === stock.code && popover.kind === 'ttm') {
@@ -443,8 +469,8 @@ export function DividendTable({
                   }}
                   title={
                     technical && technical.yield_ttm !== null && technical.yield_ttm !== undefined
-                      ? '点击查看 TTM 股息率'
-                      : '无 TTM 数据'
+                      ? '近 12 个月分红 ÷ 现价；按 Enter 看明细'
+                      : '无近 12 个月分红数据'
                   }
                 >
                   {(() => {
@@ -454,9 +480,9 @@ export function DividendTable({
                     return (
                       <span className={`font-mono ${
                         yieldVal >= 5
-                          ? 'text-up font-semibold'
+                          ? 'text-good-deep font-semibold'
                           : yieldVal >= 3
-                          ? 'text-up font-medium'
+                          ? 'text-good font-medium'
                           : 'text-ink-soft font-medium'
                       }`}>
                         {realtimeYield}
@@ -475,8 +501,8 @@ export function DividendTable({
                     ? (
                       <span
                         className={`font-mono ${
-                          stock.roe < 0 ? 'text-down font-medium' :
-                          stock.roe >= 10 ? 'text-up font-semibold' :
+                          stock.roe < 0 ? 'text-bad font-medium' :
+                          stock.roe >= 10 ? 'text-good-deep font-semibold' :
                           'text-ink font-medium'
                         }`}
                       >
@@ -489,10 +515,33 @@ export function DividendTable({
                   data-popover-trigger={`koufei:${stock.code}`}
                   className={`w-20 px-1.5 py-3 text-sm text-right whitespace-nowrap select-none ${
                     stock.latest_quarter_yoy_pct !== null && stock.latest_quarter_yoy_pct !== undefined
-                      ? `cursor-pointer hover:bg-paper-tint ${popover?.code === stock.code && popover.kind === 'koufei' ? 'bg-paper-tint' : ''}`
+                      ? `cursor-pointer hover:bg-paper-tint focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded-sm ${popover?.code === stock.code && popover.kind === 'koufei' ? 'bg-paper-tint' : ''}`
                       : ''
                   }`}
+                  role="button"
+                  tabIndex={
+                    stock.latest_quarter_yoy_pct !== null && stock.latest_quarter_yoy_pct !== undefined ? 0 : -1
+                  }
+                  aria-expanded={popover?.code === stock.code && popover.kind === 'koufei'}
+                  aria-label={
+                    stock.latest_quarter_yoy_pct !== null && stock.latest_quarter_yoy_pct !== undefined
+                      ? `${stock.name} ${latestQuarterLabel(stock)} 扣非同比，按 Enter 查看详情`
+                      : `${stock.name} 无最新季度数据`
+                  }
                   onClick={(e) => {
+                    e.stopPropagation();
+                    if (stock.latest_quarter_yoy_pct === null || stock.latest_quarter_yoy_pct === undefined) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (popover?.code === stock.code && popover.kind === 'koufei') {
+                      closePopover();
+                    } else {
+                      setPopover({ code: stock.code, rect, stock, kind: 'koufei' });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    e.stopPropagation();
                     if (stock.latest_quarter_yoy_pct === null || stock.latest_quarter_yoy_pct === undefined) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     if (popover?.code === stock.code && popover.kind === 'koufei') {
@@ -503,7 +552,7 @@ export function DividendTable({
                   }}
                   title={
                     stock.latest_quarter_yoy_pct !== null && stock.latest_quarter_yoy_pct !== undefined
-                      ? `点击查看 ${latestQuarterLabel(stock)} 扣非同比`
+                      ? `查看 ${latestQuarterLabel(stock)} 扣非同比`
                       : '无最新季度数据'
                   }
                 >
@@ -535,7 +584,7 @@ export function DividendTable({
                         className={`font-mono ${
                           stock.payout_ratio < 30 ? 'text-ink-soft font-medium' :
                           stock.payout_ratio < 60 ? 'text-ink font-medium' :
-                          stock.payout_ratio <= 80 ? 'text-up font-semibold' :
+                          stock.payout_ratio <= 80 ? 'text-good font-semibold' :
                           'text-accent font-bold'
                         }`}
                       >
@@ -552,7 +601,7 @@ export function DividendTable({
                     </div>
                   </div>
                 </td>
-                <td className={`w-64 px-2 py-3 text-center sticky right-0 z-10 border-l border-rule shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)] ${isSelected ? 'bg-info-tint' : 'bg-paper-card group-even:bg-paper-tint group-hover:bg-paper-deep'}`}>
+                <td className={`w-64 px-2 py-3 text-center border-l border-rule md:sticky md:right-0 md:z-10 md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)] ${isSelected ? 'bg-info-tint' : 'md:bg-paper-card md:group-even:bg-paper-tint md:group-hover:bg-paper-deep'}`}>
                   <div className="flex items-center justify-center gap-1">
                     <Button
                       variant={isSelected ? 'primary' : 'ghost'}
@@ -603,9 +652,9 @@ export function DividendTable({
                         onOpenModal('quarterly', stock);
                       }}
                       className="h-7 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
-                      title="季度记录"
+                      title="季度分红记录"
                     >
-                      记录
+                      分红
                     </Button>
                     {/* 分隔线：时间维度 vs 横向维度 */}
                     <div className="w-px h-5 bg-rule mx-1 flex-shrink-0" aria-hidden="true" />
@@ -684,8 +733,9 @@ const FinancialPopover = forwardRef<HTMLDivElement, FinancialPopoverProps>(funct
     const amount = stock.latest_quarter_net_profit_ex_non_recurring;
     if (yoy === null || yoy === undefined) return null;
     const positive = yoy >= 0;
-    const accent = positive ? 'bg-emerald-500' : 'bg-rose-500';
-    const accentText = positive ? 'text-emerald-400' : 'text-rose-400';
+    // 扣非同比是「有向变化」：红涨绿跌（up=红涨/down=绿跌），与主表 :560 单元格同色
+    const accent = positive ? 'bg-up' : 'bg-down';
+    const accentText = positive ? 'text-up-deep' : 'text-down-deep';
     const label = latestQuarterLabel(stock);
     const hasLabel = Boolean(stock.latest_quarter_label);
 
@@ -743,11 +793,11 @@ const FinancialPopover = forwardRef<HTMLDivElement, FinancialPopoverProps>(funct
     ? `${(stock.dividend_2025 / realtime * 100).toFixed(2)}%`
     : null;
 
-  // TTM 颜色：>=5 绿加粗，>=3 绿，否则灰
+  // TTM 颜色：>=5 绿加粗，>=3 绿，否则灰（质量档：绿好，与涨跌方向解耦）
   const ttmClass = ttm >= 5
-    ? 'text-emerald-400'
+    ? 'text-good-deep'
     : ttm >= 3
-    ? 'text-emerald-300'
+    ? 'text-good'
     : 'text-gray-300';
   const accent = 'bg-sky-500';
 

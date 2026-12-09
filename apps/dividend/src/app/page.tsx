@@ -21,6 +21,7 @@ import { FavoritesTrackingTab } from '@/components/FavoritesTrackingTab';
 import { SchedulerSettingsModal } from '@/components/SchedulerSettingsModal';
 import { DataUpdateDrawer } from '@/components/DataUpdateDrawer';
 import { AgentBatchDoc } from '@/components/AgentBatchDoc';
+import { ToastHost } from '@/lib/toast';
 import { useDividendData, useTechnicalData, useDetailModal, useCompare, useDataUpdate } from '@/lib/hooks';
 import { useWatchlist } from '@/lib/hooks/useWatchlist';
 import { useStockSearch } from '@/lib/hooks/useStockSearch';
@@ -118,9 +119,9 @@ function IndexStatusPopover({
   const btnClass = !hasAnyData
     ? 'bg-paper-tint text-gray-400 border border-rule hover:text-ink-strong'
     : successCount === totalCount
-      ? 'bg-up-tint text-emerald-700 border border-emerald-400/40 hover:bg-up-tint/70'
+      ? 'bg-good-tint text-emerald-700 border border-emerald-400/40 hover:bg-good-tint/70'
       : failedCount === totalCount
-        ? 'bg-down-tint text-red-700 border border-red-400/40 hover:bg-down-tint/70'
+        ? 'bg-bad-tint text-red-700 border border-red-400/40 hover:bg-bad-tint/70'
         : 'bg-warn-tint text-amber-900 border border-amber-400/40 hover:bg-warn-tint/70';
 
   return (
@@ -271,7 +272,7 @@ function UpdateTaskRow({
             : tone === 'pending'
               ? 'border-l-amber-400'
               : tone === 'ok'
-                ? 'border-l-up'
+                ? 'border-l-good'
                 : 'border-l-rule'}
           ${onToggle ? 'cursor-pointer hover:bg-paper-tint' : ''}
         `}
@@ -432,6 +433,20 @@ function DividendPageContent() {
 
   // 刷新计数，用于强制表格重新渲染
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // 键盘加速器：1/2/3 切 tab（输入框内不触发，对新手不可见、不干扰）
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const map: Record<string, TabKey> = { '1': 'all', '2': 'alerts', '3': 'screening' };
+      const tab = map[e.key];
+      if (tab) { e.preventDefault(); handleTabChange(tab); }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [handleTabChange]);
 
   // 输出报告下拉菜单开关
   const [exportOpen, setExportOpen] = useState(false);
@@ -804,7 +819,7 @@ function DividendPageContent() {
                   <span className="text-blue-400">刷新中…</span>
                 ) : updateState.dividend === 'success' && updateState.dividend_failed_count !== undefined ? (
                   updateState.dividend_failed_count > 0 ? (
-                    <span className="text-down">完成 {updateState.dividend_completed_count} 条，失败 {updateState.dividend_failed_count} 条</span>
+                    <span className="text-bad">完成 {updateState.dividend_completed_count} 条，失败 {updateState.dividend_failed_count} 条</span>
                   ) : (
                     <span className="text-green-400">已是最新</span>
                   )
@@ -855,7 +870,7 @@ function DividendPageContent() {
                                         border-b border-rule last:border-b-0
                                         border-l-[3px] transition-colors
                                         ${isLoading ? 'border-l-info bg-paper-card' :
-                                          isCurrent ? 'border-l-up hover:bg-paper-tint' : 'border-l-amber-400 hover:bg-paper-tint'}
+                                          isCurrent ? 'border-l-good hover:bg-paper-tint' : 'border-l-amber-400 hover:bg-paper-tint'}
                                       `}
                                     >
                                       <div className="flex-1 min-w-0">
@@ -1022,7 +1037,7 @@ function DividendPageContent() {
                     <div className="font-medium">CSV 表格</div>
                   </button>
                   {exportError && (
-                    <p role="alert" className="px-4 py-2 text-xs text-down-deep bg-down-tint border-t border-down">{exportError}</p>
+                    <p role="alert" className="px-4 py-2 text-xs text-bad-deep bg-bad-tint border-t border-bad">{exportError}</p>
                   )}
                 </div>
               )}
@@ -1034,15 +1049,15 @@ function DividendPageContent() {
 
       {/* 错误提示：浅底深字（down 系语义色，AA 对比度）+ 重试 */}
       {error && (
-        <div role="alert" className="mb-4 bg-down-tint border border-down px-4 py-3 rounded flex items-center justify-between gap-3">
-          <span className="text-down-deep text-sm">加载失败：{error}</span>
+        <div role="alert" className="mb-4 bg-bad-tint border border-bad px-4 py-3 rounded flex items-center justify-between gap-3">
+          <span className="text-bad-deep text-sm">加载失败：{error}</span>
           <button
             type="button"
             onClick={() => {
               refetch({ min_yield: appliedFilter.min_yield, exchange: appliedFilter.exchange || undefined });
               setRefreshKey(k => k + 1);
             }}
-            className="shrink-0 px-3 py-1.5 rounded text-sm font-medium bg-down text-white hover:opacity-90 transition-opacity"
+            className="shrink-0 px-3 py-1.5 rounded text-sm font-medium bg-bad text-white hover:opacity-90 transition-opacity"
           >
             重试
           </button>
@@ -1112,8 +1127,8 @@ function DividendPageContent() {
       <div className="flex-1">
       {/* 点「挡位」但股票不在当前列表：行内提示 + 重试（替代原生 alert()） */}
       {openAlertError && (
-        <div role="alert" className="mb-4 bg-down-tint border border-down px-4 py-3 rounded flex items-center justify-between gap-3">
-          <span className="text-down-deep text-sm">{openAlertError}，请刷新页面后重试</span>
+        <div role="alert" className="mb-4 bg-bad-tint border border-bad px-4 py-3 rounded flex items-center justify-between gap-3">
+          <span className="text-bad-deep text-sm">{openAlertError}，请刷新页面后重试</span>
           <button
             type="button"
             onClick={() => {
@@ -1121,7 +1136,7 @@ function DividendPageContent() {
               refetch({ min_yield: appliedFilter.min_yield, exchange: appliedFilter.exchange || undefined });
               setRefreshKey(k => k + 1);
             }}
-            className="shrink-0 px-3 py-1.5 rounded text-sm font-medium bg-down text-white hover:opacity-90 transition-opacity"
+            className="shrink-0 px-3 py-1.5 rounded text-sm font-medium bg-bad text-white hover:opacity-90 transition-opacity"
           >
             重试
           </button>
@@ -1315,6 +1330,9 @@ function DividendPageContent() {
         onRemove={compare.removeStock}
         drawerRef={drawerRef}
       />
+
+      {/* 全局 toast（收藏/挡位写操作失败提示，替代原生 alert） */}
+      <ToastHost />
     </div>
   );
 }

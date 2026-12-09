@@ -14,6 +14,7 @@ import {
   removeFavorite,
   type FavoriteItem,
 } from '@/lib/watchlist';
+import { showToast } from '@/lib/toast';
 
 export interface UseWatchlistResult {
   /** O(1) 查询的 codes Set */
@@ -101,7 +102,7 @@ export function useWatchlist(): UseWatchlistResult {
       });
       setTotal(prev => wasInSet ? prev + 1 : prev - 1);
       const msg = err instanceof Error ? err.message : '操作失败';
-      alert(`收藏操作失败：${msg}`);
+      showToast(`收藏操作失败：${msg}`);
     }
   }, [codes, refresh]);
 

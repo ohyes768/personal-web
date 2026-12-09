@@ -18,7 +18,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       primary: 'bg-accent text-white hover:bg-accent-hover focus:ring-accent',
       secondary: 'bg-paper-card text-ink border border-rule hover:bg-paper-tint focus:ring-info',
       ghost: 'hover:bg-paper-deep text-ink focus:ring-info',
-      danger: 'bg-down text-white hover:bg-red-700 focus:ring-down',
+      danger: 'bg-bad text-white hover:bg-red-700 focus:ring-bad',
     };
 
     const sizeStyles = {

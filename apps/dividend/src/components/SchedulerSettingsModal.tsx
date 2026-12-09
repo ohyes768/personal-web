@@ -27,10 +27,10 @@ export interface SchedulerSettingsModalProps {
 // 状态徽章：浅底深字（语义 tint + deep 文字，AA 对比度）
 const STATUS_META: Record<SchedulerJobRun['status'], { label: string; cls: string }> = {
   partial_failed: { label: '部分失败', cls: 'bg-warn-tint text-warn-deep border-warn' },
-  interrupted: { label: '已中断', cls: 'bg-down-tint text-down-deep border-down' },
-  success: { label: '成功', cls: 'bg-up-tint text-up-deep border-up' },
+  interrupted: { label: '已中断', cls: 'bg-bad-tint text-bad-deep border-bad' },
+  success: { label: '成功', cls: 'bg-good-tint text-good-deep border-good' },
   skipped: { label: '跳过', cls: 'bg-warn-tint text-warn-deep border-warn' },
-  failed: { label: '失败', cls: 'bg-down-tint text-down-deep border-down' },
+  failed: { label: '失败', cls: 'bg-bad-tint text-bad-deep border-bad' },
 };
 
 function formatTs(iso?: string | null): string {
@@ -167,8 +167,8 @@ export function SchedulerSettingsModal({ isOpen, onClose }: SchedulerSettingsMod
           <div
             className={`px-4 py-2 rounded text-sm border ${
               toast.kind === 'success'
-                ? 'bg-up-tint border-up text-up-deep'
-                : 'bg-down-tint border-down text-down-deep'
+                ? 'bg-good-tint border-good text-good-deep'
+                : 'bg-bad-tint border-bad text-bad-deep'
             }`}
           >
             {toast.msg}

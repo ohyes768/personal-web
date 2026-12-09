@@ -334,7 +334,7 @@ export function AlertSettingsModal({
         )}
 
         {error && (
-          <div className="bg-down-tint border border-down text-down px-3 py-2 rounded text-sm">
+          <div className="bg-bad-tint border border-bad text-bad px-3 py-2 rounded text-sm">
             {error}
           </div>
         )}
@@ -346,7 +346,7 @@ export function AlertSettingsModal({
               variant="ghost"
               onClick={handleClearClick}
               disabled={saving || !currentConfig}
-              className={confirmClear ? 'text-down font-semibold' : 'text-down'}
+              className={confirmClear ? 'text-bad font-semibold' : 'text-bad'}
             >
               {confirmClear ? '再点一次确认清除' : '清除挡位'}
             </Button>

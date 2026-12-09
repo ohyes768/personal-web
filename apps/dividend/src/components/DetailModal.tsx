@@ -33,6 +33,15 @@ const formatValue = (value: number | null | undefined): string => {
   return value.toFixed(2);
 };
 
+// 后端错误里可能带上接口路径（如「请先调用 /board/refresh」），对用户是无意义的内部信息：
+// 映射成用户可读文案，并指向真正能恢复数据的入口（右上角「数据更新」抽屉）
+const friendlyLoadError = (raw: string): string => {
+  if (raw.includes('board/refresh') || raw.includes('请先调用')) {
+    return '板块数据尚未更新：请先在页面右上角「数据更新」里刷新行业板块，再重试';
+  }
+  return raw;
+};
+
 // 缓存相关配置
 const CACHE_KEY_PREFIX = 'dividend-board-info-';
 const CACHE_DURATION = 24 * 60 * 60 * 1000; // 1天（毫秒）
@@ -162,11 +171,11 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
     if (loadError) {
       return (
         <div className="py-8 text-center">
-          <p className="text-sm text-down-deep">加载失败：{loadError}</p>
+          <p className="text-sm text-bad-deep">加载失败：{friendlyLoadError(loadError)}</p>
           <button
             type="button"
             onClick={retryLoad}
-            className="mt-3 px-4 py-1.5 rounded text-sm font-medium bg-down text-white hover:opacity-90 transition-opacity"
+            className="mt-3 px-4 py-1.5 rounded text-sm font-medium bg-bad text-white hover:opacity-90 transition-opacity"
           >
             重试
           </button>
@@ -366,11 +375,11 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
 
         {!loading && loadError && (
           <div className="py-4 text-center">
-            <p className="text-sm text-down-deep">加载失败：{loadError}</p>
+            <p className="text-sm text-bad-deep">加载失败：{friendlyLoadError(loadError)}</p>
             <button
               type="button"
               onClick={retryLoad}
-              className="mt-3 px-4 py-1.5 rounded text-sm font-medium bg-down text-white hover:opacity-90 transition-opacity"
+              className="mt-3 px-4 py-1.5 rounded text-sm font-medium bg-bad text-white hover:opacity-90 transition-opacity"
             >
               重试
             </button>
@@ -401,7 +410,7 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
               {industryBoards.map((board, index) => (
                 <span
                   key={index}
-                  className="px-3 py-1.5 bg-up-tint border border-up text-up-deep rounded-full text-sm"
+                  className="px-3 py-1.5 bg-info-tint border border-info text-info rounded-full text-sm"
                 >
                   {board}
                 </span>
@@ -521,16 +530,16 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
                 key={card.label}
                 className={`rounded-lg p-4 text-center border ${
                   card.isPositive
-                    ? 'bg-green-900/20 border-green-800'
-                    : 'bg-red-900/20 border-red-800'
+                    ? 'bg-up-tint/40 border-up'
+                    : 'bg-down-tint/40 border-down'
                 }`}
               >
                 <div className="text-sm text-gray-400 mb-1">{card.label}</div>
                 <div
                   className={`text-lg font-semibold ${
                     card.isPositive
-                      ? 'text-green-400'
-                      : 'text-red-400'
+                      ? 'text-up'
+                      : 'text-down'
                   }`}
                 >
                   {card.value !== null && card.value !== undefined
