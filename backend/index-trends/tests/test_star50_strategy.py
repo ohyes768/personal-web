@@ -100,7 +100,8 @@ def test_strategy_route_keeps_price_signal_when_iv_is_stale(tmp_path):
         path = "/api/indices/000688/strategy"
         before = client.get(path).json()
         assert before["iv_state"] == "stale"
-        assert before["iv_percentile"] is None
+        # 当日值缺失时退回昨值算分位（2026-12-09 行为变更）：stale 也有分位可比
+        assert before["iv_percentile"] == 50.0
         assert before["total_pct"] == 100
 
         store.upsert_strategy_iv("000688", [(target.isoformat(), 0.6)])

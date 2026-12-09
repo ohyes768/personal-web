@@ -108,8 +108,11 @@ class Star50Service:
             ).items() if positive(iv)
         }
         current_iv = history.get(target)
-        percentile, samples = percentile_rank(history, sessions[:-1], current_iv)
         iv_day = max(history, default=None)
+        # 当日值缺失时退回最近可得值（昨值）算分位，标注 stale；
+        # 昨值分位仍可比（同一窗口同一算法），避免整条降级为「分位暂缺」
+        rank_basis = current_iv if current_iv is not None else history.get(iv_day)
+        percentile, samples = percentile_rank(history, sessions[:-1], rank_basis)
         iv_state = "ready" if percentile is not None else "insufficient_history"
         if current_iv is None:
             iv_state = "stale" if iv_day is not None else "missing"
