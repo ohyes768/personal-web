@@ -211,12 +211,15 @@ def test_multi_files_artifact_glob_dedupes(client, env, tmp_path):
 
 def test_multi_files_same_basename_local_wins(client, env, tmp_path):
     """跨机兜底去重：NAS 本地与 52 回传产物同名（同日必同名）只推本地份。"""
+    from datetime import date
+
     from src import queue
+    today = date.today().strftime("%Y%m%d")  # {today} 占位按真实本地日期渲染
     local_dir = tmp_path / "local"
     local_dir.mkdir()
-    local = local_dir / "pick-card-20261208.md"
+    local = local_dir / f"pick-card-{today}.md"
     local.write_text("# NAS 本地卡片", encoding="utf-8")
-    art = tmp_path / "pick-card-20261208.md"  # 52 回传，同名不同内容
+    art = tmp_path / f"pick-card-{today}.md"  # 52 回传，同名不同内容
     art.write_text("# 52 随机选股卡片", encoding="utf-8")
     cfg = {"multi": {"path_glob": f"{local_dir}/pick-card-{{today}}.md",
                      "artifact_glob": "pick-card-*.md"}}

@@ -131,26 +131,8 @@ tasks:
     cron: "40 14 * * mon-fri"
     timeout: 600
 
-  # 迁移来源：n8n「Stock info Push」14:35 + 16:30 科创50，两档统一为 14:35/16:35
-  # （同分钟不同小时 → 单条 cron 小时列表即可表达，合并为一条任务）
-  - id: star50-macd-push
-    name: 科创50 MACD推送
-    description: 科创50 指数 MACD 信号推送（14:35 / 16:35 两档）
-    targets: [dingtalk]
-    engine: docker
-    image: stock-info:latest
-    command: python star50_macd_push.py
-    cwd: /app
-    env:
-      PUSH_MODE: "1"
-      DINGTALK_PUSH_SKILL_DIR: /opt/dingtalk-push
-    env_file: /workspace/stock-info-dingding/.env
-    volumes:
-      - "/home/ohyes768/stock-info-dingding:/app"
-      - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
-
-    cron: "35 14,16 * * mon-fri"
-    timeout: 600
+  # （star50-macd-push 科创50 MACD推送已于 2026-12-09 删除：
+  #   策略「水上金叉+站上MA20」6年仅触发2次，已迁至 ~/study/star50-macd-strategy/）
 
   # 迁移来源：n8n「Stock info Push」17:00 ETF 轮动
   - id: etf-rotation-push
@@ -532,34 +514,106 @@ tasks:
   - id: hermes-a-share-macro-impact
     name: A股宏观影响周报（Hermes）
     group: ai
-    description: a-share-macro-impact-skill，推 RSS macro 频道+看板（已核实 SKILL.md 推送为必经步骤）
+    description: a-share-macro-impact-skill，报告落盘后由 task-web deliver 推 RSS macro 频道+看板（2026-12-09 起）；hermes 限流自动转投 52
     targets: [rss, web]
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      Run a-share-macro-impact-skill end-to-end following SKILL.md execution steps. Do not skip the final RSS push step.
+      使用 a-share-macro-impact-skill 生成今天的 A 股宏观影响周报。只做「取数→分析→落盘」，不做任何推送：RSS 由 task-web 在 run 成功后统一投递，macro 报告看板由 deliver shell 步上传。不要调用 publish_report.py / rss_relay_client.py 或任何推送脚本。
+
+      ## 步骤
+
+      1. 读 SKILL.md 与 references/analysis-framework.md，遵守其证据与措辞约束。
+      2. 固定输出目录 `OUT=/home/ohyes768/skills/finance-macro/output/a-share-macro-impact-skill/$(date +%Y%m%d)`：
+         - 目录不存在：从 skill 目录执行 `python scripts/fetch_snapshot.py --output-dir $OUT`（脚本会创建目录，已存在会报错）。
+         - 目录已存在（当日重跑）：不重跑 fetch，复用其中 evidence.json / raw_snapshots.json；若目录里还没有 evidence.json（上次中断），换 `$OUT-v2` 等新目录取数，完成后把 report.md 落到 $OUT/report.md。
+      3. 按 SKILL.md 第 3-4 步检查 warnings/quality、核对指标实际所属期，形成未来四周判断；再读 output/a-share-macro-impact-skill/ 下日期早于今天的最近一份报告对比判断变化（没有则标首次分析）。
+      4. 报告写到 `$OUT/report.md`，**第一行必须是一级标题**，标题格式：
+         `# YYYY-MM-DD A股宏观展望｜偏支撑/中性分化/偏压制｜相对利于成长/相对利于价值/风格无明显倾向`
+         日期与正文分析时点一致，第二段方向词必须出现在报告正文。同日重跑直接覆盖该文件（视为修订），禁止覆盖历史日期的报告。
+      5. final response：≤300 字摘要（核心判断 + 1-2 条主要驱动 + 一句数据限制），不要复述全文、不要贴链接。
+
+      ## 硬规则
+      - 缺失字段/未知状态/过期指标不得凭空补值；观察窗口不足写「无法确认趋势」
+      - 脚本失败时如实转述退出码与 stderr，不要生成看似有数据支持的报告
+      - 工具调用预算 ≤ 15 次
     skills: [a-share-macro-impact-skill]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
     cron: "0 20 * * mon"
     timeout: 3600
+    # 2026-12-09 登记 worker52 转投 + 统一推送：skill 不再自带推送（原 prompt
+    # "Do not skip the final RSS push step" 退役），RSS/看板改由 NAS 侧 deliver
+    # 投递，MACRO_SIGNAL_UPLOAD_TOKEN 不出 NAS。52 侧前提：/data/skills 有本
+    # skill 副本（纯标准库脚本，python3 直跑）；取数端点
+    # /api/macro/analysis/snapshot 已在 nginx 豁免 basic auth（web.conf
+    # 2026-12-09），52 只需出站可达 https://web.duomi77.cn:9443。
+    fallback: worker52
+    deliver:
+      - kind: rss
+        channel: macro
+        source: a-share-macro-impact
+        insecure: true
+        multi:
+          path_glob: /skills/finance-macro/output/a-share-macro-impact-skill/{today}/report.md
+          artifact_glob: report.md
+        timeout: 120
+      # macro 看板补投：report.md 无匹配或缺失时脚本自身 exit 0（不拖累聚合状态）
+      - kind: shell
+        command: python3 /skills/finance-macro/scripts/macro_board_push.py
+        timeout: 120
 
   - id: hermes-bond-macro-impact
     name: 债市宏观影响周报（Hermes）
     group: ai
-    description: bond-market-macro-impact-skill，推 RSS macro 频道+看板（已核实 SKILL.md 推送为必经步骤）
+    description: bond-market-macro-impact-skill，报告过闸落盘后由 task-web deliver 推 RSS macro 频道+看板（2026-12-09 起）；hermes 限流自动转投 52
     targets: [rss, web]
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      Run bond-market-macro-impact-skill end-to-end following SKILL.md execution steps. Do not skip the final RSS push step.
+      使用 bond-market-macro-impact-skill 生成今天的债市宏观影响周报。只做「取数→分析→过闸→落盘」，不做任何推送：RSS 由 task-web 在 run 成功后统一投递，macro 报告看板由 deliver shell 步上传。不要调用 publish_report.py / rss_relay_client.py 或任何推送脚本（原 SKILL.md 第 7 步的推送与回读校验整体退役）。
+
+      ## 步骤
+
+      1. 读 SKILL.md 与 references/，遵守其证据、措辞与数字声明约束。
+      2. 固定输出目录 `OUT=/home/ohyes768/skills/finance-macro/output/bond-market-macro-impact-skill/$(date +%Y%m%d)`：
+         - 目录不存在：从 skill 目录执行 `python scripts/fetch_snapshot.py --output-dir $OUT`（脚本会创建目录，已存在会报错）。
+         - 目录已存在（当日重跑）：不重跑 fetch，复用其中 evidence.json；若里面还没有 evidence.json（上次中断），换 `$OUT-v2` 等新目录取数，完成后把 report.md / claims.json 落回 $OUT/。
+      3. 按 SKILL.md 形成判断，写 claims.json（数字按「序列键+日期」声明，不写值）到 $OUT/。
+      4. 报告写到 `$OUT/report.md`，**第一行必须是一级标题**，标题格式：
+         `# YYYY-MM-DD 利率债展望｜偏支持债券价格/中性分化/偏压制债券价格｜曲线趋陡/趋平/无明显方向`
+         日期与正文分析时点一致，第二段方向词必须出现在报告正文。同日重跑直接覆盖该文件（视为修订），禁止覆盖历史日期的报告。
+      5. **落盘前过闸（必经，替代原推送闸门）**：`python scripts/verify_report.py $OUT "<完整标题>"`，三道闸门（结构/claims 数字回查/负值利差方向词）必须全过；不过就修 report.md 或 claims.json 后重跑，带病报告不得写盘定稿。
+      6. final response：≤300 字摘要（核心判断 + 1-2 条主要驱动 + 一句数据限制），不要复述全文、不要贴链接。
+
+      ## 硬规则
+      - 缺失字段/未知状态/过期指标不得凭空补值；严禁未来数据泄漏
+      - 脚本失败时如实转述退出码与 stderr，不要生成看似有数据支持的报告
+      - 工具调用预算 ≤ 20 次
     skills: [bond-market-macro-impact-skill]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
     cron: "5 20 * * mon"
     timeout: 3600
+    # 2026-12-09 登记 worker52 转投 + 统一推送（同 a-share-macro-impact）：
+    # verify_report.py 三道闸门保留在落盘前；52 侧需同步本 skill 副本
+    # （含 verify_report.py），取数端点 nginx 已豁免 basic auth。
+    fallback: worker52
+    deliver:
+      - kind: rss
+        channel: macro
+        source: bond-macro-impact
+        insecure: true
+        multi:
+          path_glob: /skills/finance-macro/output/bond-market-macro-impact-skill/{today}/report.md
+          artifact_glob: report.md
+        timeout: 120
+      # macro 看板补投：report.md 无匹配或缺失时脚本自身 exit 0（不拖累聚合状态）
+      - kind: shell
+        command: python3 /skills/finance-macro/scripts/macro_board_push.py
+        timeout: 120
 
   - id: hermes-waytoagi-tracker
     name: WaytoAGI更新日志追踪（Hermes）
