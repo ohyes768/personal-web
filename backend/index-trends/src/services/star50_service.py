@@ -19,6 +19,8 @@ from src.services.store import Store
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 BACKFILL_BATCH = 4
+# 隐波采集起点：科创50ETF期权上市日（上交所接口可逐日回填）。
+IV_HISTORY_START = date(2023, 11, 8)
 
 
 def year_start(day: date) -> date:
@@ -28,7 +30,7 @@ def year_start(day: date) -> date:
 
 def etf_closes() -> dict[str, float]:
     with provider.new_client() as client:
-        bars = provider.fetch_kline(ETF_SYMBOL, "day", 320, client, adjustment="")
+        bars = provider.fetch_kline(ETF_SYMBOL, "day", 800, client, adjustment="")
     return {bar.date: bar.close for bar in bars if positive(bar.close)}
 
 
@@ -48,7 +50,7 @@ class Star50Service:
             target = expected_last_session(calendar, self.now())
             if target is None:
                 return
-            start = year_start(target)
+            start = min(year_start(target), IV_HISTORY_START)
             cached = self.store.load_strategy_iv(STAR50_CODE, start.isoformat(), target.isoformat())
             missing = [
                 day for day in reversed(calendar.sessions(start, target))
