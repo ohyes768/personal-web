@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from './shared-ui/Modal';
 import { formatElapsedSince } from '@/lib/quality';
+import { executorApi, type AnalysisExecutorState } from '@/lib/api';
 
 const buttonClass = 'rounded border border-rule-strong px-2 py-1 text-xs text-ink hover:border-accent disabled:opacity-40';
 
@@ -30,6 +31,8 @@ export interface QueueRowData {
   itemId: string | null;
   name: string | null;
   state: string;
+  /** 执行通道：hermes（默认）/ queue（52 队列），受理时定格 */
+  executor?: string | null;
   error: string | null;
   startedAt: string | null;
   position: number | null;
@@ -75,6 +78,29 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
     return () => clearInterval(timer);
   }, [active, isOpen]);
 
+  // 执行通道开关（hermes | queue）：打开面板时拉取一次，切换即时生效（只影响新任务）
+  const [executor, setExecutor] = useState<AnalysisExecutorState | null>(null);
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    executorApi.get().then(state => { if (alive) setExecutor(state); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isOpen]);
+
+  async function switchExecutor(next: 'hermes' | 'queue') {
+    if (!executor || executor.executor === next || switching) return;
+    setSwitching(true);
+    setActionError('');
+    try {
+      setExecutor(await executorApi.set(next));
+    } catch {
+      setActionError('通道切换失败，请稍后重试');
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   function markBusy(itemId: string, busy: boolean) {
     if (busy) busyIds.current.add(itemId);
     else busyIds.current.delete(itemId);
@@ -107,7 +133,10 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
       </button>
       <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="任务队列" size="md">
         <div className="rounded-xl border border-rule bg-paper-card p-4">
-          <p className="text-xs text-ink-muted">运行 {runningCount} · 排队 {queuedCount}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-ink-muted">运行 {runningCount} · 排队 {queuedCount}</p>
+            <ExecutorSwitch state={executor} busy={switching} onSwitch={switchExecutor} />
+          </div>
           {actionError && <p role="alert" className="mt-2 text-xs text-red-700">{actionError}</p>}
           {runningCount === 0 && queuedCount === 0 && (
             <p className="mt-2 text-xs text-ink-muted">暂无进行中的任务</p>
@@ -125,7 +154,7 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
                       const cancelling = row.state === 'cancelling' || inflight.has(row.itemId || '');
                       return (
                         <li key={row.itemId || row.code} className="flex flex-wrap items-center gap-2 text-sm">
-                          <TypeBadge label={section.label} state={row.state} />
+                          <TypeBadge label={section.label} state={row.state} executor={row.executor} />
                           <span className="font-medium text-ink">{row.name || row.code}</span>
                           <span className="text-xs text-ink-muted">{row.code}</span>
                           <span className="text-xs text-ink-muted">已分析 {formatElapsedSince(row.startedAt, nowMs)}</span>
@@ -175,14 +204,51 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
 }
 
 /** 行首类型徽章：评级 / 估值；运行中的任务补「正在分析」前缀 */
-function TypeBadge({ label, state }: { label: string; state: string }) {
+function TypeBadge({ label, state, executor }: { label: string; state: string; executor?: string | null }) {
   const running = state === 'running' || state === 'cancelling';
+  const onQueue = executor === 'queue';
+  const stateText = running ? `${label}·正在分析` : `${label}·排队${onQueue ? '（52）' : ''}`;
   return (
     <span
-      className={`rounded px-1.5 py-0.5 text-xs ${running ? 'bg-paper-deep text-accent-deep font-medium' : 'bg-paper-tint text-ink-muted'}`}
+      className={`rounded px-1.5 py-0.5 text-xs ${onQueue ? 'bg-info-tint text-ink-strong' : running ? 'bg-paper-deep text-accent-deep font-medium' : 'bg-paper-tint text-ink-muted'}`}
     >
-      {running ? `${label}·正在分析` : `${label}·排队`}
+      {stateText}
     </span>
+  );
+}
+
+/** 通道两段切换：不可用通道置灰，悬停说明原因 */
+function ExecutorSwitch({ state, busy, onSwitch }: {
+  state: AnalysisExecutorState | null;
+  busy: boolean;
+  onSwitch: (next: 'hermes' | 'queue') => void;
+}) {
+  if (!state) return null;
+  const option = (value: 'hermes' | 'queue', label: string) => {
+    const current = state.executor === value;
+    const disabled = busy || current || (value === 'queue' && !state.queue_available);
+    const title = value === 'queue' && !state.queue_available
+      ? `52 队列不可用：${state.queue_unavailable_reason}`
+      : undefined;
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        title={title}
+        aria-pressed={current}
+        onClick={() => onSwitch(value)}
+        className={`rounded border px-2 py-1 text-xs ${current ? 'border-accent bg-paper-deep text-accent-deep font-medium' : 'border-rule-strong text-ink hover:border-accent'} disabled:opacity-40`}
+      >
+        {label}
+      </button>
+    );
+  };
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="分析执行通道">
+      <span className="text-xs text-ink-muted">执行通道</span>
+      {option('hermes', '本机 Hermes')}
+      {option('queue', '52 队列')}
+    </div>
   );
 }
 

@@ -78,11 +78,38 @@ async def lifespan(app: FastAPI):
 
     # Hermes 跨 service 全局并发闸：quality + valuation 合计 ≤ HERMES_MAX_CONCURRENT
     hermes_limiter = HermesLimiter.from_env()
-    quality_service = QualityService(PROJECT_ROOT / 'data' / 'quality_scores.json', limiter=hermes_limiter)
+    # 52 队列通道（2026-12-09 执行通道开关）：client/settings 注入两个 service
+    from src.services.executor_settings import ExecutorSettings
+    from src.services.taskweb_queue_client import load_client
+    executor_settings = ExecutorSettings(PROJECT_ROOT / 'data' / 'analysis_executor.json')
+    queue_client = load_client()
+    quality_service = QualityService(PROJECT_ROOT / 'data' / 'quality_scores.json',
+                                     limiter=hermes_limiter,
+                                     queue_client=queue_client,
+                                     executor_settings=executor_settings)
     set_quality_service(quality_service)
 
-    valuation_service = ValuationService(PROJECT_ROOT / 'data' / 'valuation_reports.json', limiter=hermes_limiter)
+    valuation_service = ValuationService(PROJECT_ROOT / 'data' / 'valuation_reports.json',
+                                         limiter=hermes_limiter,
+                                         queue_client=queue_client,
+                                         executor_settings=executor_settings)
     set_valuation_service(valuation_service)
+
+    # 上次进程未带走的 52 在途任务：best-effort 取消，避免 52 空跑（幂等安全）
+    import json as _json
+    try:
+        registry_pending = executor_settings.pending_file()
+        leftovers = _json.loads(registry_pending.read_text(encoding='utf-8')) if registry_pending.exists() else {}
+        for run_id in list(leftovers):
+            try:
+                queue_client.cancel(run_id)
+            except Exception:
+                logger.warning('重启取消 52 在途任务失败 %s', run_id, exc_info=True)
+        if leftovers:
+            registry_pending.write_text('{}', encoding='utf-8')
+            logger.info('重启清理：已请求取消 %d 条 52 在途任务', len(leftovers))
+    except OSError:
+        logger.warning('52 在途任务登记读取失败', exc_info=True)
 
     # 设置服务到路由
     set_services(data_reader, filter_service, sort_service, m120_service, pe_service,

@@ -25,10 +25,12 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.api.models import DividendStock
+from src.services.executor_settings import ExecutorSettings, PendingRegistry
 from src.services.hermes_client import HermesConfig, HermesError, HermesRunCancelled, HermesRunFailed
 from src.services.hermes_limiter import HermesLimiter
 from src.services.quality_service import QueueConflict
 from src.services.run_log import STATE_CANCELLED, STATE_COMPLETED, STATE_FAILED, RunLog
+from src.services.taskweb_queue_client import SOURCE, TaskQueueClient, TaskQueueError
 from src.services.valuation_version import VERSION_PATTERN, current_valuation_skill_version
 from src.utils.atomic_file import atomic_write
 from src.utils.logger import setup_logger
@@ -36,6 +38,8 @@ from src.utils.logger import setup_logger
 logger = setup_logger(__name__)
 
 SKILL_NAME = "stock-four-level-valuation"
+# 52 队列壳任务（tasks.yaml 登记，prompt 逐条携带）
+QUEUE_TASK_ID = "dividend-valuation"
 
 # 随 run 提交的 ephemeral system prompt：预算与收口纪律（每次 API 调用可见，
 # 不被上下文压缩稀释，不落对话记录）。只放 skill 管不住的流程纪律——估值戒律
@@ -332,11 +336,19 @@ class ValuationService:
     最近一次尝试的终态（含失败的 run_id）另存台账文件，重启后失败行仍可下载会话记录。
     """
 
-    def __init__(self, reports_path: Path, limiter: HermesLimiter | None = None):
+    def __init__(self, reports_path: Path, limiter: HermesLimiter | None = None,
+                 queue_client: "TaskQueueClient | None" = None,
+                 executor_settings: "ExecutorSettings | None" = None):
         self.reports_path = reports_path
         # 跨 service 全局限流（quality + valuation 合计 ≤ HERMES_MAX_CONCURRENT）；
         # None = 不参与全局限流（测试用），本地 limit 仍然生效
         self._limiter = limiter
+        # 52 队列通道（2026-12-09 执行通道开关）：client/settings 任一缺失即通道不可用
+        self._queue_client = queue_client
+        self._executor_settings = executor_settings
+        self._pending_registry = (
+            PendingRegistry(executor_settings.pending_file())
+            if executor_settings is not None else None)
         self._file_lock = threading.RLock()
         self._cond = threading.Condition(threading.RLock())
         self._items: dict[str, dict] = {}
@@ -350,6 +362,10 @@ class ValuationService:
 
     # ---- 逐股状态 ----
 
+    def find_run_entry(self, run_id: str) -> dict | None:
+        """台账按 run_id 查（会话下载 executor 分流用）。"""
+        return self._run_log.find_by_run_id(run_id)
+
     def _run_log_path(self) -> Path:
         return self.reports_path.with_name("valuation_run_log.json")
 
@@ -360,6 +376,7 @@ class ValuationService:
             positions = {code: index + 1 for index, code in enumerate(self._pending)}
             result = {code: {
                 "state": item.get("state"),
+                "executor": item.get("executor", "hermes"),
                 "error": item.get("error"),
                 "updated_at": item.get("updated_at"),
                 "name": item.get("name"),
@@ -385,6 +402,7 @@ class ValuationService:
                     "finished_at": entry.get("finished_at"),
                     "item_id": None,
                     "position": None,
+                    "executor": entry.get("executor") or "hermes",
                     "run_id": entry.get("run_id"),
                 }
             return result
@@ -458,6 +476,8 @@ class ValuationService:
                 "queued_at": _now(), "started_at": None, "finished_at": None, "updated_at": _now(),
                 "data_date": snap["data_date"], "payload": snap["payload"],
                 "skill_version": snap["skill_version"], "attempt_id": uuid4().hex,
+                # 执行通道快照（2026-12-09 开关）：受理时定格，切换开关不影响已受理项
+                "executor": snap.get("executor", "hermes"),
                 "cancel_generation": int(self._cancel_generations.get(code, 0)),
                 "cancel_requested": False, "cancel_event": threading.Event(),
                 "run_id": None, "stop_sent": False,
@@ -485,6 +505,7 @@ class ValuationService:
         market_snapshot_fn: Callable[[str], dict] | None = None,
         stop_run_fn: Optional[Callable[[HermesConfig, str], str]] = None,
         get_run_fn: Optional[Callable[[HermesConfig, str], dict]] = None,
+        executor: str = "hermes",
     ) -> Optional[dict]:
         """受理批量估值；返回 job dict（含 reused）或 None（服务关闭中）。
 
@@ -494,6 +515,9 @@ class ValuationService:
         """
         if not hermes_config.is_configured:
             raise ValueError("Hermes 未配置")
+        if executor == "queue":
+            if self._queue_client is None or not self._queue_client.is_configured:
+                raise ValueError("52 队列通道未配置（TASK_WEB_QUEUE_BASE_URL/TOKEN）")
         missing = [code for code in codes if code not in stocks]
         if missing:
             raise ValueError(f"以下股票不在采集池：{','.join(missing)}")
@@ -506,6 +530,7 @@ class ValuationService:
                 "name": stocks[code].name,
                 "data_date": data_date,
                 "skill_version": skill_version,
+                "executor": executor,
                 "payload": build_valuation_payload(stocks[code], quality_scores.get(code), snapshot),
             }
 
@@ -516,15 +541,35 @@ class ValuationService:
                 self._cond.notify_all()
             while True:
                 with self._cond:
-                    while self._running >= limit or not self._pending:
-                        if not self._pending and self._running == 0:
-                            self._accepting = False
-                            self._active_job_id = None
-                            return
-                        self._cond.wait()
+                    while True:
+                        # 52 队列通道项不吃 Hermes 名额：只要排头是它就直接派发
+                        queue_head = next(
+                            (c for c in self._pending
+                             if (self._items.get(c) or {}).get("executor") == "queue"), None)
+                        if queue_head is not None:
+                            break
+                        if self._running >= limit or not self._pending:
+                            if not self._pending and self._running == 0:
+                                self._accepting = False
+                                self._active_job_id = None
+                                return
+                            self._cond.wait()
+                            continue
+                        break
                     code = self._pending.popleft()
                     item = self._items.get(code)
                     if not item or item.get("state") != "queued":
+                        continue
+                    # 52 队列通道：不占 Hermes 全局名额，直接派发（已 popleft 出队）
+                    if item.get("executor") == "queue":
+                        started_at = _now()
+                        item.update(state="running", started_at=started_at,
+                                    updated_at=started_at, error=None)
+                        self._running += 1
+                        threading.Thread(
+                            target=self._run_one_queue, daemon=True,
+                            args=(code, progress, hermes_config.timeout),
+                        ).start()
                         continue
                     # 放回队首，锁外等共享全局名额；等待期间项保持 queued（可取消/调序）
                     self._pending.appendleft(code)
@@ -648,6 +693,9 @@ class ValuationService:
             code, item = found
             if item.get("state") != "queued" or code not in self._pending:
                 raise QueueConflict("任务已开始执行，无法调整排队顺序")
+            # 52 队列通道顺序即受理顺序（52 侧按入队序执行），不提供调序
+            if item.get("executor") == "queue":
+                raise QueueConflict("52 队列通道的任务不支持调序")
             order = list(self._pending)
             index = order.index(code)
             if action in ("front", "up") and index == 0:
@@ -681,6 +729,88 @@ class ValuationService:
             return
         event.wait(interval)
         event.clear()
+
+    def _run_one_queue(self, code: str, progress: Callable[..., None],
+                       timeout: float) -> None:
+        """52 队列通道执行：入队 task-web → 轮询终态 → 走现有解析/落盘。
+
+        不占 Hermes 全局名额；取消经 cancel_requested 触发 task-web 侧取消。
+        估值的 ephemeral instructions（VALUATION_INSTRUCTIONS）在队列通道折进
+        prompt 文本（task-web claim 契约无 instructions 字段）。
+        """
+        item = self._items[code]
+        client = self._queue_client
+        registry = self._pending_registry
+        external_id = f"valuation-{code}-{item.get('attempt_id')}"
+        tw_run: Optional[str] = None
+        try:
+            try:
+                kind, report, error, duration, bump = self._execute_queue(
+                    item, client, external_id, timeout)
+            except Exception as exc:  # 未预期异常按该股失败计，避免 _running 不归零
+                logger.exception("股票 %s 估值过程异常（52 通道）", code)
+                kind, report, error, duration, bump = "failed", None, f"估值过程异常: {exc}"[:300], None, False
+            tw_run = item.get("run_id")
+            if kind == "completed" and report is not None:
+                try:
+                    self._save_one(report, item["data_date"],
+                                   duration if duration is not None else 0.0,
+                                   run_id=item.get("run_id"))
+                except (OSError, ValueError) as exc:
+                    logger.exception("估值结果落盘失败 %s（52 通道）", code)
+                    kind, error, bump = "failed", f"估值结果保存失败: {exc}", False
+            if kind == "cancelled" and bump:
+                try:
+                    self._store_generation(code, int(item.get("cancel_generation") or 0) + 1)
+                except OSError:
+                    logger.exception("取消后的幂等代数未能落盘 %s", code)
+            self._record_attempt(code, item, kind, error)
+            self._finish_item(code, item, kind, error, progress)
+        finally:
+            if tw_run and registry is not None:
+                registry.unregister(tw_run)
+
+    def _execute_queue(self, item, client: TaskQueueClient, external_id: str,
+                       timeout: float):
+        started = monotonic()
+        expected_version = item["skill_version"]
+        # instructions 折进 prompt：task-web claim 契约无 system prompt 字段
+        prompt = (
+            build_prompt(item["payload"], expected_version, item["data_date"])
+            + "\n\n## 执行纪律（原随 run 提交的系统指令，52 通道折入正文）\n"
+            + VALUATION_INSTRUCTIONS
+        )
+        label = f"{item['code']} {item['name']}·估值"
+        try:
+            run_id = client.enqueue(QUEUE_TASK_ID, prompt, external_id, label)
+        except TaskQueueError as exc:
+            return "failed", None, f"52 队列入队失败: {exc}"[:300], None, False
+        with self._cond:
+            if item.get("attempt_id"):
+                item["run_id"] = run_id
+        if self._pending_registry is not None:
+            self._pending_registry.register(run_id, {
+                "code": item["code"], "kind": "valuation", "attempt_id": external_id})
+        try:
+            data = client.poll_until_terminal(
+                run_id, timeout=timeout,
+                should_cancel=lambda: self._queue_cancel_requested(item))
+        except TaskQueueError as exc:
+            if item.get("cancel_requested"):
+                return "cancelled", None, "", None, True
+            return "failed", None, str(exc)[:300], None, False
+        status = str(data.get("status") or "")
+        if status == "success":
+            return self._accept_output(item, str(data.get("output") or ""),
+                                       expected_version, started)
+        if status == "cancelled":
+            return "cancelled", None, "", None, True
+        detail = str(data.get("output") or data.get("log_tail") or "").strip()
+        return "failed", None, f"52 执行失败: {detail[:260] or status}", None, False
+
+    def _queue_cancel_requested(self, item: dict) -> bool:
+        with self._cond:
+            return bool(item.get("cancel_requested"))
 
     def _run_one(self, code, hermes_config, submit_run_fn, poll_run_fn, progress, stop_run_fn, get_run_fn,
                  holds_slot: bool = False) -> None:
@@ -718,6 +848,7 @@ class ValuationService:
             state=state,
             run_id=item.get("run_id"),
             name=item.get("name"),
+            executor=item.get("executor", "hermes"),
             error=error if state == STATE_FAILED else None,
             attempt_id=item.get("attempt_id"),
             queued_at=item.get("queued_at"),

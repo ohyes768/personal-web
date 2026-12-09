@@ -102,6 +102,10 @@ services:
       - HERMES_MAX_CONCURRENT=${HERMES_MAX_CONCURRENT:-1}
       - HERMES_QUALITY_SKILL_VERSION=${HERMES_QUALITY_SKILL_VERSION:-}
       - HERMES_QUALITY_SKILL_PATH=${HERMES_QUALITY_SKILL_PATH:-}
+      # 52 队列执行通道（2026-12-09 dividend 开关）：容器内直连 task-web（同 app-net），
+      # token 与 task-web 的 TASK_WEB_ENQUEUE_TOKEN 相同；留空则开关置灰不可切
+      - TASK_WEB_QUEUE_BASE_URL=${TASK_WEB_QUEUE_BASE_URL:-http://task-web-backend:8101}
+      - TASK_WEB_QUEUE_TOKEN=${TASK_WEB_QUEUE_TOKEN:-}
     networks:
       - app-net
     healthcheck:
@@ -654,6 +658,8 @@ services:
                   "TASK_WEB_ADMIN_PASSWORD=${TASK_WEB_ADMIN_PASSWORD:-}",
                   # 52 worker fallback 拉取队列鉴权（.env 配置；空 = worker API 关闭）
                   "TASK_WEB_WORKER_TOKEN=${TASK_WEB_WORKER_TOKEN:-}",
+                  # 服务间通用入队（dividend 通道开关等；空 = 入队 API 关闭）
+                  "TASK_WEB_ENQUEUE_TOKEN=${TASK_WEB_ENQUEUE_TOKEN:-}",
                   # Hermes profile 目录覆盖（JSON）；留空用代码内默认
                   # default → .env.hermes-default + ~/.hermes/cron，ohyes768 → .env + profiles/ohyes768/cron
                   "TASK_WEB_HERMES_PROFILES=${TASK_WEB_HERMES_PROFILES:-}",

@@ -132,6 +132,21 @@ def init_db() -> None:
     # 旧卷无损升级：runs 表补 usage（2026-12-07 pi token 统计）
     if "usage" not in rcols:
         conn.execute("ALTER TABLE runs ADD COLUMN usage TEXT")
+    # 旧卷无损升级：runs 表补 source（2026-12-09 外部任务来源，取消后仍可对账）
+    if "source" not in rcols:
+        conn.execute("ALTER TABLE runs ADD COLUMN source TEXT")
+    # 旧卷无损升级：worker_queue 补外部任务列（2026-12-09 dividend 通道开关）：
+    # prompt 逐条携带（NULL=用登记任务 prompt）；source/external_id 标识调用方
+    # 任务（NULL=登记任务/转投）；label 页面展示。
+    qcols = {r[1] for r in conn.execute("PRAGMA table_info(worker_queue)").fetchall()}
+    for name, ddl in (
+        ("prompt", "TEXT"),
+        ("source", "TEXT"),
+        ("external_id", "TEXT"),
+        ("label", "TEXT"),
+    ):
+        if name not in qcols:
+            conn.execute(f"ALTER TABLE worker_queue ADD COLUMN {name} {ddl}")
     conn.commit()
 
 
@@ -283,12 +298,16 @@ def set_profile_override(task_id: str, profile: str | None) -> None:
 # ---------------------------------------------------------------------------
 
 def insert_run(run: dict) -> None:
+    params = dict(run)
+    params.setdefault("source", None)  # 外部任务来源（2026-12-09）；登记任务/转投为 NULL
     get_conn().execute(
         """INSERT INTO runs (run_id, task_id, scheduled_at, started_at, finished_at,
-             duration_ms, trigger, status, exit_code, log_path, missed_schedule_at)
+             duration_ms, trigger, status, exit_code, log_path, missed_schedule_at,
+             source)
            VALUES (:run_id, :task_id, :scheduled_at, :started_at, :finished_at,
-             :duration_ms, :trigger, :status, :exit_code, :log_path, :missed_schedule_at)""",
-        run,
+             :duration_ms, :trigger, :status, :exit_code, :log_path, :missed_schedule_at,
+             :source)""",
+        params,
     )
     get_conn().commit()
 

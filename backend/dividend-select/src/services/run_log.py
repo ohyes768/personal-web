@@ -31,6 +31,14 @@ class RunLog:
         self._failed = {code: entry for code, entry in self._entries.items()
                         if entry.get("state") == STATE_FAILED}
 
+    def find_by_run_id(self, run_id: str) -> dict | None:
+        """按 run_id 找台账条目（executor 分流：hermes 会话 vs 52 执行记录）。"""
+        with self._lock:
+            for entry in self._entries.values():
+                if entry.get("run_id") == run_id:
+                    return entry
+        return None
+
     def _load(self) -> dict:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -43,13 +51,15 @@ class RunLog:
     def record(self, code: str, *, state: str, run_id: str | None = None, name: str | None = None,
                error: str | None = None, attempt_id: str | None = None, queued_at: str | None = None,
                started_at: str | None = None, finished_at: str | None = None,
-               updated_at: str | None = None) -> None:
+               updated_at: str | None = None, executor: str | None = None) -> None:
         """写入一次尝试的终态；同一只股票只保留最近一次。"""
         entry = {
             "code": code,
             "name": name,
             "state": state,
             "run_id": run_id,
+            # 执行通道（2026-12-09）：hermes | queue，会话下载据此分流
+            "executor": executor if executor in ("hermes", "queue") else None,
             "error": error,
             "attempt_id": attempt_id,
             "queued_at": queued_at,

@@ -11,6 +11,8 @@ from typing import Annotated, Optional
 import pandas as pd
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from fastapi.responses import Response
+from pathlib import Path
+from pydantic import BaseModel
 
 from src.api.models import (
     ScreeningRequest, ScreeningResponse,
@@ -176,6 +178,8 @@ def _compute_yield_ttm(row, realtime_price, calculator) -> Optional[float]:
     return None
 
 # 创建路由
+PROJECT_ROOT = Path(__file__).parent.parent
+
 router = APIRouter()
 
 
@@ -3756,7 +3760,8 @@ async def analyze_quality(body: CodesRequest):
         job = quality_service.submit_analysis(
             codes, cfg, stocks, _quality_data_date(), require_refresh_jobs(),
             submit_run_fn=submit_run, poll_run_fn=poll_run,
-            stop_run_fn=stop_run, get_run_fn=get_run)
+            stop_run_fn=stop_run, get_run_fn=get_run,
+            executor=_current_executor())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if job is None:
@@ -3860,7 +3865,8 @@ async def analyze_valuation(body: CodesRequest):
         job = valuation_service.submit_valuation(
             codes, cfg, stocks, _quality_data_date(), require_refresh_jobs(), quality_scores,
             submit_run_fn=submit_run, poll_run_fn=poll_run, market_snapshot_fn=_snapshot,
-            stop_run_fn=stop_run, get_run_fn=get_run)
+            stop_run_fn=stop_run, get_run_fn=get_run,
+            executor=_current_executor())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if job is None:
@@ -3923,7 +3929,18 @@ async def get_valuation_reports():
 
 
 async def _download_run_session(run_id: str) -> Response:
-    """下载一个 Hermes run 的会话记录（markdown attachment）。quality/valuation 共用。"""
+    """下载一个分析尝试的执行记录（markdown attachment）。quality/valuation 共用。
+
+    executor=queue（52 通道）→ 从 task-web 取执行记录（最终回复 + 日志尾部）；
+    其余走 Hermes 会话。台账里该 run 的 executor 字段决定分流。"""
+    entry = None
+    for svc in (quality_service, valuation_service):
+        if svc is not None:
+            entry = svc.find_run_entry(run_id)
+            if entry is not None:
+                break
+    if entry is not None and entry.get("executor") == "queue":
+        return _download_taskweb_run_session(run_id)
     cfg = HermesConfig.from_env()
     if not cfg.is_configured:
         raise HTTPException(status_code=503, detail="Hermes 未配置（需设置 HERMES_BASE_URL 与 HERMES_API_KEY）")
@@ -3940,6 +3957,95 @@ async def _download_run_session(run_id: str) -> Response:
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def _download_taskweb_run_session(run_id: str) -> Response:
+    """52 通道执行记录：task-web run 的最终回复 + 日志尾部。"""
+    from src.services.taskweb_queue_client import TaskQueueClient, TaskQueueConfig, TaskQueueError
+
+    client = TaskQueueClient(TaskQueueConfig.from_env())
+    if not client.is_configured:
+        raise HTTPException(status_code=503, detail="52 队列通道未配置，无法取回执行记录")
+    try:
+        data = client.get_run(run_id)
+    except TaskQueueError as exc:
+        raise HTTPException(status_code=404, detail=f"task-web 无此执行记录：{run_id}（{str(exc)[:150]}）")
+    parts = [
+        f"# 52 执行记录 {run_id}",
+        "",
+        f"- task_id: {data.get('task_id')}",
+        f"- status: {data.get('status')}",
+        f"- started_at: {data.get('started_at')}",
+        f"- finished_at: {data.get('finished_at')}",
+        f"- duration_ms: {data.get('duration_ms')}",
+        "",
+        "## 最终回复",
+        "",
+        str(data.get("output") or "（无）"),
+        "",
+        "## task-web 日志尾部",
+        "",
+        "```",
+        str(data.get("log_tail") or "（无）"),
+        "```",
+    ]
+    filename = f"taskweb-{run_id}-record.md"
+    return Response(
+        content="\n".join(parts),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+class ExecutorUpdateRequest(BaseModel):
+    executor: str
+
+
+@router.get("/analysis-executor")
+async def get_analysis_executor():
+    """当前分析执行通道 + 52 队列通道可用性。"""
+    from src.services.executor_settings import VALID_EXECUTORS
+    from src.services.taskweb_queue_client import availability
+
+    settings = _executor_settings()
+    ok, reason = availability()
+    return {
+        "executor": settings.get() if settings.get() in VALID_EXECUTORS else "hermes",
+        "queue_available": ok,
+        "queue_unavailable_reason": reason,
+    }
+
+
+@router.put("/analysis-executor")
+async def set_analysis_executor(body: ExecutorUpdateRequest):
+    """切换分析执行通道（全局，只影响新受理任务）。通道不可用时拒绝。"""
+    from src.services.taskweb_queue_client import availability
+
+    if body.executor not in ("hermes", "queue"):
+        raise HTTPException(status_code=400, detail="executor 非法（可选 hermes | queue）")
+    if body.executor == "queue":
+        ok, reason = availability()
+        if not ok:
+            raise HTTPException(status_code=409, detail=f"52 队列通道不可用：{reason}")
+    settings = _executor_settings()
+    try:
+        settings.set(body.executor)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    ok, reason = availability()
+    return {"executor": settings.get(), "queue_available": ok,
+            "queue_unavailable_reason": reason}
+
+
+def _current_executor() -> str:
+    """当前分析执行通道（受理时定格为条目快照）。"""
+    return _executor_settings().get()
+
+
+def _executor_settings():
+    from src.services.executor_settings import ExecutorSettings
+
+    return ExecutorSettings(PROJECT_ROOT / "data" / "analysis_executor.json")
 
 
 @router.get("/valuation/runs/{run_id}/session")

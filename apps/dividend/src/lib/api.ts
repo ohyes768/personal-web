@@ -209,6 +209,20 @@ export const dividendApi = {
 /**
  * 数据更新 API
  */
+/** 分析执行通道开关（2026-12-09）：hermes = 本机 Hermes；queue = 52 队列 */
+export interface AnalysisExecutorState {
+  executor: 'hermes' | 'queue';
+  queue_available: boolean;
+  queue_unavailable_reason: string;
+}
+
+export const executorApi = {
+  get: () =>
+    directClient.get<AnalysisExecutorState>('/api/dividend/analysis-executor'),
+  set: (executor: 'hermes' | 'queue') =>
+    directClient.put<AnalysisExecutorState>('/api/dividend/analysis-executor', { executor }),
+};
+
 export const dividendUpdateApi = {
   getRefreshJob: (id: string) => directClient.get<RefreshJob>(`/api/dividend/refresh/jobs/${id}`),
   getLatestRefreshJob: (kind: RefreshKind) => directClient.get<RefreshJob | null>(`/api/dividend/refresh/jobs?kind=${kind}`),

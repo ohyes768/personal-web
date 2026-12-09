@@ -24,6 +24,7 @@ from src.api import routes
 from src.api.routes import router
 from src.api.worker import router as worker_router
 from src.api.queue_admin import router as queue_admin_router
+from src.api.queue_service import router as queue_service_router
 from src.config import get_server_host, get_server_port, get_timezone
 from src.db import init_db
 from src.profiles import catalog as profile_catalog
@@ -63,6 +64,7 @@ app.add_middleware(
 app.include_router(router, prefix="/api")
 app.include_router(worker_router, prefix="/api")
 app.include_router(queue_admin_router, prefix="/api")
+app.include_router(queue_service_router, prefix="/api")
 
 
 if __name__ == "__main__":

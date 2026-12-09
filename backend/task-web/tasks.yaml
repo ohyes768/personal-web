@@ -1152,3 +1152,30 @@ tasks:
     network: nginx_nginx-bridge
     cron: "0 7 * * tue,fri"
     timeout: 900
+
+  # ---- dividend 分析执行通道（2026-12-09）：52 队列壳任务 ----
+  # dividend 后端按需逐次投递（prompt 逐条携带，来源 source=dividend），
+  # 这里只做登记壳：无 cron / deliver / fallback，导入即禁用，不会自行调度。
+  # 结果不走推送，由 dividend 轮询 /api/queue/runs/{id} 取回后自行校验落盘。
+  # 52 侧前提：/data/skills 同步两个 skill 且版本与 NAS 一致（dividend 版本
+  # 门禁会拒收版本不符结果）；Python ≥ 3.12；东财 F10 与搜索可达。
+  - id: dividend-quality-rating
+    name: 股票基本面评级（dividend 投递）
+    group: ai
+    description: dividend 评级任务经 52 队列执行的登记壳；prompt 由调用方逐次携带，无 cron/推送
+    targets: []
+    engine: docker
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    skills: [basic-quality-rating]
+    timeout: 1800
+  - id: dividend-valuation
+    name: 股票四挡位估值（dividend 投递）
+    group: ai
+    description: dividend 估值任务经 52 队列执行的登记壳；prompt 由调用方逐次携带，无 cron/推送
+    targets: []
+    engine: docker
+    image: hermes-trigger:latest
+    command: python hermes_trigger.py
+    skills: [stock-four-level-valuation]
+    timeout: 3600

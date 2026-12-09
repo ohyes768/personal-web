@@ -56,6 +56,8 @@ export interface ValuationPerCodeItem {
   position?: number | null;
   /** 本次分析的 Hermes run id（session_id 同值）；失败时用于下载失败那次的会话记录 */
   run_id?: string | null;
+  /** 执行通道（2026-12-09 开关）：hermes | queue；旧后端缺省视为 hermes */
+  executor?: string | null;
 }
 
 export type ValuationPerCodeMap = Record<string, ValuationPerCodeItem>;
@@ -92,6 +94,7 @@ export interface ValuationQueueRow {
   code: string;
   itemId: string | null;
   name: string | null;
+  executor: string;
   state: ValuationPerCodeItem['state'];
   error: string | null;
   queuedAt: string | null;
@@ -115,6 +118,7 @@ export function buildValuationQueue(perCode: ValuationPerCodeMap): ValuationQueu
       itemId: item.item_id ?? null,
       name: item.name ?? null,
       state: item.state,
+      executor: item.executor ?? 'hermes',
       error: item.error ?? null,
       queuedAt: item.queued_at ?? null,
       startedAt: item.started_at ?? null,

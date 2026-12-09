@@ -136,6 +136,63 @@ def enqueue_manual(task: dict) -> str | None:
     return new_run_id
 
 
+def enqueue_external(task_id: str, prompt: str, source: str, external_id: str,
+                     label: str = "") -> str | None:
+    """服务间通用入队（2026-12-09 dividend 通道开关）：prompt 逐条携带。
+
+    互斥口径：source 非空按 (source, external_id) 判重；与登记任务的
+    「同 task_id 一条」互不影响。返回新 run_id；重复返回 None（调用方转 409）。
+    """
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,63}", source or ""):
+        raise ValueError(f"source 非法: {source!r}")
+    if not _re.fullmatch(r"[A-Za-z0-9._\-]{1,128}", external_id or ""):
+        raise ValueError(f"external_id 非法: {external_id!r}")
+    if not (prompt or "").strip():
+        raise ValueError("prompt 不能为空")
+    if len(prompt) > 200_000:
+        raise ValueError("prompt 超长（上限 200k 字符）")
+    task = db.get_task(task_id)
+    if task is None:
+        raise ValueError(f"task_id 未登记: {task_id!r}")
+    if db.get_conn().execute(
+        "SELECT 1 FROM worker_queue WHERE source=? AND external_id=?",
+        (source, external_id),
+    ).fetchone():
+        logger.info("外部任务 %s/%s 已排队，跳过重复入队", source, external_id)
+        return None
+
+    new_run_id = f"{db.new_run_id(task_id)}-w52-{source[:12]}"
+    deadline = db.now_str()  # 实际 deadline 在 claim 时按 timeout 重算
+    db.insert_run({
+        "run_id": new_run_id, "task_id": task_id,
+        "scheduled_at": db.now_str(),
+        "started_at": None, "finished_at": None, "duration_ms": None,
+        "trigger": "worker52", "status": "queued", "exit_code": None,
+        "log_path": str(get_log_dir() / f"{new_run_id}.err"),
+        "missed_schedule_at": None,
+        "source": source,
+    })
+    db.get_conn().execute(
+        """INSERT INTO worker_queue
+           (run_id, task_id, claimed_at, deadline, result,
+            prompt, source, external_id, label)
+           VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?)""",
+        (new_run_id, task_id, deadline, prompt, source, external_id,
+         (label or "")[:120]),
+    )
+    db.get_conn().commit()
+    _, fh_err = _append_log(new_run_id)
+    fh_err.write(
+        f"[task-web] 外部任务入队：source={source} external_id={external_id}"
+        f" label={label[:120]}\n".encode()
+    )
+    fh_err.close()
+    logger.warning("外部任务入队 %s（%s/%s，run %s）", task_id, source,
+                   external_id, new_run_id)
+    return new_run_id
+
+
 def _append_log(run_id: str):
     log_dir = get_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -151,7 +208,9 @@ def claim() -> dict | None:
     """领取最早入队的一条：run → running，queue 行写 claimed_at/deadline。"""
     conn = db.get_conn()
     row = conn.execute(
-        """SELECT q.run_id, q.task_id FROM worker_queue q
+        """SELECT q.run_id, q.task_id, q.prompt AS qprompt,
+                  q.source AS qsource, q.external_id AS qext, q.label AS qlabel
+           FROM worker_queue q
            JOIN runs r ON r.run_id = q.run_id
            WHERE r.status='queued'
            ORDER BY q.rowid LIMIT 1"""
@@ -179,7 +238,11 @@ def claim() -> dict | None:
         "run_id": row["run_id"],
         "task_id": task["id"],
         "name": task.get("name"),
-        "prompt": task.get("prompt"),
+        # 逐条 prompt 优先（外部任务）；登记任务/转投仍用 tasks.yaml 的 prompt
+        "prompt": row["qprompt"] or task.get("prompt"),
+        "source": row["qsource"],
+        "external_id": row["qext"],
+        "label": row["qlabel"],
         "timeout": timeout,
         "deadline": deadline,
     }
@@ -223,6 +286,11 @@ def complete(run_id: str, final_response: str,
     saved: list[str] = []
     task = db.get_task((db.get_run(run_id) or {}).get("task_id", "")) or {}
     deliver = _deliver_cfg(task)
+    # 外部任务（source 非空）不触发 deliver：结果留给调用方取，推送是登记任务的语义
+    _run_row = db.get_run(run_id) or {}
+    if _run_row.get("source"):
+        deliver = None
+        fh.write(f"[deliver] 外部任务（source={_run_row['source']}）跳过推送\n".encode())
     for art in artifacts or []:
         name = str(art.get("name") or "artifact.txt")
         safe = re.sub(r"[^A-Za-z0-9._\-]", "_", name)
@@ -239,7 +307,8 @@ def complete(run_id: str, final_response: str,
     }, ensure_ascii=False)
     db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
     db.get_conn().commit()
-    _run_deliver_and_record(deliver, final_response, saved, run_id)
+    if deliver:
+        _run_deliver_and_record(deliver, final_response, saved, run_id)
     logger.info("run %s worker52 完成: %s artifacts=%d", run_id, status, len(saved))
     return {"status": status, "artifacts": saved}
 
@@ -453,10 +522,55 @@ def abandon(run_id: str, reason: str = "") -> bool:
     return True
 
 
+def cancel_external(run_id: str, source: str) -> str | None:
+    """服务间取消（外部任务）：queued/running → cancelled + 删队列行（52 再回传
+    拿 404，结果不被写入，无孤儿）。非本来源返回 None；已终态返回现状态。"""
+    run = db.get_run(run_id)
+    if run is None or run.get("source") != source:
+        return None
+    if run["status"] not in ("queued", "running"):
+        return run["status"]  # 已终态：如实返回，调用方视为幂等成功
+    finished = db.now_str()
+    started = run.get("started_at") or finished
+    db.update_run(run_id, finished_at=finished,
+                  duration_ms=_diff_ms(started, finished),
+                  status="cancelled", exit_code=None)
+    db.get_conn().execute("DELETE FROM worker_queue WHERE run_id=?", (run_id,))
+    db.get_conn().commit()
+    _, fh = _append_log(run_id)
+    fh.write(f"[task-web] 外部任务取消（source={source}）\n".encode())
+    fh.close()
+    return "cancelled"
+
+
+def external_run_status(run_id: str, source: str) -> dict | None:
+    """服务间查结果：run 基本态 + 输出 + 日志尾部。非本来源返回 None。"""
+    conn = db.get_conn()
+    row = conn.execute(
+        """SELECT r.run_id, r.task_id, r.status, r.output,
+                  r.started_at, r.finished_at, r.duration_ms, r.usage,
+                  r.source, q.external_id, q.label
+           FROM runs r
+           LEFT JOIN worker_queue q ON q.run_id = r.run_id
+           WHERE r.run_id=?""", (run_id,)).fetchone()
+    if row is None or row["source"] != source:
+        return None
+    import json as _json
+    out = dict(row)
+    if out.get("usage"):
+        try:
+            out["usage"] = _json.loads(out["usage"])
+        except ValueError:
+            pass
+    out["log_tail"] = read_run_logs(run_id)[-4000:]
+    return out
+
+
 def list_queue() -> list[dict]:
     """队列区数据：worker_queue join runs（含 deadline/claimed_at，页面算倒计时）。"""
     rows = db.get_conn().execute(
         """SELECT q.run_id, q.task_id, q.claimed_at, q.deadline,
+                  q.source, q.external_id, q.label,
                   r.status, r.started_at, r.finished_at, r.scheduled_at, t.name
            FROM worker_queue q
            JOIN runs r ON r.run_id = q.run_id

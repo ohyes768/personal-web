@@ -15,6 +15,9 @@ interface QueueItem {
   started_at: string | null;
   scheduled_at: string | null;
   name: string | null;
+  source: string | null;
+  external_id: string | null;
+  label: string | null;
 }
 
 interface HistoryEntry {
@@ -159,6 +162,12 @@ export default function Worker52Page() {
                     <tr key={it.run_id}>
                       <td>
                         <strong>{it.name ? taskDisplayName(it.name) : it.task_id}</strong>
+                        {it.source ? (
+                          <span className="badge" title={`来源 ${it.source}${it.external_id ? ` · ${it.external_id}` : ""}`}>
+                            {it.source === "dividend" ? "dividend" : it.source}
+                          </span>
+                        ) : null}
+                        {it.label ? <div className="muted">{it.label}</div> : null}
                         <div className="mono muted truncate" title={it.run_id}>{it.run_id}</div>
                       </td>
                       <td>
