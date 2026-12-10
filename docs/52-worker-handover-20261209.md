@@ -57,6 +57,28 @@ dividend 页面「任务队列」面板新增执行通道开关：本机 Hermes�
 
 ---
 
+## ⚠️ 已知问题（2026-12-10 联调实测，需要 52 侧修）
+
+**pi 最终回复是叙述性总结，不是 skill 要求的裸 JSON。**
+
+实测（601958 金钼股份评级）：52 侧 pi 完整跑完了分析，但回传的 final_response 是一段
+中文总结（"金钼股份为中国钼行业龙头……加权 2.95/5"），而 dividend 契约要求最终回复
+是**唯一一条完整 JSON 对象**（11 字段含 report_md，见 basic-quality-rating SKILL.md
+输出约束）。dividend 校验闸门如实拒绝了它（`解析失败: output 不是合法 JSON`）——闸门
+工作正常，但结果没能入库展示。
+
+可能的根因（52 侧排查）：
+1. pi 执行器回传的是"最后一句话"而 skill 交付的 JSON 在更早的消息/文件里——应改为
+   回传交付物原文；
+2. 或 pi 未遵守 prompt 的输出约束——需要强化（比如让 skill 把 rating.json 落盘后，
+   worker 直接读该文件作为回传正文）。
+
+**推荐修法**：52 worker 在执行结束后，若工作目录存在 `rating.json`（评级）/
+`result.json`（估值）或最终 JSON 文件，直接以其文件内容作为 final_response 回传；
+文本总结可以丢弃。这是最稳的对接方式，绕开模型最后一句话不可控的问题。
+
+估值任务的对应交付物是 finalize 产出的 `result.json`（17 字段），同样适用。
+
 ## 三、一次性核查项
 
 - [ ] `/data/skills` 同步 4 个 skill：`a-share-macro-impact-skill`、`bond-market-macro-impact-skill`、`basic-quality-rating`、`stock-four-level-valuation`
