@@ -184,7 +184,7 @@ class TestPayloadAndPrompt:
             stock(), {"skill_version": "4.4.0", "dimensions": {"business": 4}, "summary": "s"},
             {"realtime": 12.5, "close": 12.4, "pe": 8.0, "pb": 1.1})
         assert payload["market_snapshot"]["realtime"] == 12.5
-        assert "不得按现价比例" in payload["market_snapshot"]["note"]
+        assert "唯一有效现价" in payload["market_snapshot"]["note"]
         assert payload["existing_quality_rating"]["skill_version"] == "4.4.0"
         assert payload["eps_year"] is None or isinstance(payload["eps_year"], int)
 
