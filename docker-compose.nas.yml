@@ -56,6 +56,7 @@
 #   /api/services/*      → service-manager-backend:8102/api/*  (nginx 直转后端，剥前缀)
 #                          容器元数据经 socket-proxy（只读 GET）读取 Docker Engine
 #   /api/review/*        → daily-review-backend:8103/api/*  (nginx 直转后端)
+#   /api/parking/v1/*    → family-parking-backend:8113/api/parking/v1/*（原样转发）
 #
 # 数据卷（用 named volume，docker 自动管理在 /var/lib/docker/volumes/）：
 #   dividend-data / dividend-logs / dividend-config
@@ -824,6 +825,21 @@ services:
     networks: [app-net]
     depends_on:
       daily-review-backend: { condition: service_healthy }
+
+  family-parking-backend:
+    build: { context: ./backend/family-parking }
+    container_name: family-parking-backend
+    restart: unless-stopped
+    volumes:
+      - family-parking-data:/data
+      - family-parking-qr:/output
+    networks: [app-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8113/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 # =============================================================================
 # 网络 & 数据卷
 # =============================================================================
@@ -840,6 +856,10 @@ networks:
     internal: true
 
 volumes:
+  family-parking-data:
+    name: family-parking-data
+  family-parking-qr:
+    name: family-parking-qr
   dividend-data:
     name: dividend-data
   dividend-logs:
