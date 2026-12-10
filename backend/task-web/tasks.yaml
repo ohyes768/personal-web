@@ -1168,7 +1168,7 @@ tasks:
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     skills: [basic-quality-rating]
-    timeout: 1800
+    timeout: 3600
   - id: dividend-valuation
     name: 股票四挡位估值（dividend 投递）
     group: ai
