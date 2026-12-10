@@ -207,7 +207,9 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
 function TypeBadge({ label, state, executor }: { label: string; state: string; executor?: string | null }) {
   const running = state === 'running' || state === 'cancelling';
   const onQueue = executor === 'queue';
-  const stateText = running ? `${label}·正在分析` : `${label}·排队${onQueue ? '（52）' : ''}`;
+  const stateText = running
+    ? (onQueue ? `${label}·52 执行中` : `${label}·正在分析`)
+    : (onQueue ? `${label}·52 队列排队` : `${label}·排队`);
   return (
     <span
       className={`rounded px-1.5 py-0.5 text-xs ${onQueue ? 'bg-info-tint text-ink-strong' : running ? 'bg-paper-deep text-accent-deep font-medium' : 'bg-paper-tint text-ink-muted'}`}
