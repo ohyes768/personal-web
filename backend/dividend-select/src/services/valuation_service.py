@@ -278,7 +278,16 @@ def build_valuation_payload(
         "yield_2024": stock.yield_2024,
         "yield_2025": stock.yield_2025,
         "avg_yield_3y": stock.avg_yield_3y,
+        "dividend_2023": stock.dividend_2023,
+        "dividend_2024": stock.dividend_2024,
         "dividend_2025": stock.dividend_2025,
+        "dividend_history": [h.model_dump() for h in (stock.dividend_history or [])],
+        "avg_price_2023": stock.avg_price_2023,
+        "avg_price_2024": stock.avg_price_2024,
+        "avg_price_2025": stock.avg_price_2025,
+        "high_price_2025": stock.high_price_2025,
+        "low_price_2025": stock.low_price_2025,
+        "roe_history": [r.model_dump() for r in (stock.roe_history or [])],
         "payout_ratio": stock.payout_ratio,
         "roe": stock.roe,
         "roe_year": stock.roe_year,
@@ -293,7 +302,8 @@ def build_valuation_payload(
         "eps_year": stock.eps_year,
         "market_snapshot": {"realtime": None, "close": None, "pe": None, "pb": None,
                             **(market_snapshot or {}),
-                            "note": "现价仅行情参考，不得按现价比例推导四点"},
+                            "note": "realtime 是本任务唯一有效现价（受理时点）；报告引用现价/基准价必须"
+                                    "等于 realtime，另造基准价会被现价一致性闸门判失败"},
     }
     if quality_record:
         payload["existing_quality_rating"] = {
@@ -314,11 +324,13 @@ def build_prompt(payload: dict, skill_version: str | None = None, data_date: str
     data = json.dumps(payload, ensure_ascii=False)
     return (
         f"请使用 {SKILL_NAME} skill 对以下单只 A 股做四挡位估值（重仓/加仓/减仓/全卖价格观察线）。\n"
-        f"数据截止日按 {data_date} 使用；材料不足时按 skill 规则做最多两轮定向补查，仍缺则收口为"
-        " insufficient_data，不要继续无限搜索。\n"
+        f"数据截止日按 {data_date} 使用；下方 JSON 已内联分红/价格/ROE 历史与行情快照，"
+        "优先使用内联材料，仅真实缺口才做最多两轮定向补查，仍缺则收口为 insufficient_data。\n"
+        "stock.json 必须带 market 块：realtime 取内联 market_snapshot.realtime，price_date 取 data_date。\n"
         "下方 JSON 为调用方内联材料（财务/行情事实与既有基本面评级）：登记证据时 origin 用 "
-        "inline:<日期>:<简短描述>；既有评级只可复用证据与风险，不得把评分或星级映射为价格；"
-        "现价仅行情参考，禁止以现价比例推导四个价格点。\n"
+        "inline:<日期>:<简短描述>；既有评级只可复用证据与风险，不得把评分或星级映射为价格；\n"
+        "现价唯一来源是 market_snapshot.realtime：报告引用的现价/基准价必须等于它，"
+        "禁止另造基准价或从搜索结果改用其他价格（现价一致性闸门会判失败）。\n"
         "严格按 skill 流程完成 finalize 与 check，最终回复只输出一个完整 JSON 对象（17 字段、含 "
         "report_md），不要 markdown 代码围栏，不要任何解释文字。\n"
         "输出 skill_version，必须来自本次实际执行 skill 的 metadata.version，不得猜测或回填。\n"
