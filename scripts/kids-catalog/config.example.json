@@ -1,0 +1,9 @@
+{
+  "interval_seconds": 15,
+  "max_requests": 30,
+  "cache_days": 7,
+  "sources": [
+    {"url": "https://m.qingting.fm/categories/1599/attrs/3823/", "mode": "http"},
+    {"url": "https://m.qingting.fm/vchannels/499868/", "mode": "http"}
+  ]
+}

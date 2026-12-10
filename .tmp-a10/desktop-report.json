@@ -1,0 +1,123 @@
+{
+  "consoleErrors": [],
+  "network400": [],
+  "postGenerate": 0,
+  "steps": {
+    "onboarding": "visible=true",
+    "to_playlist": "location=?tab=playlist",
+    "dock_open": "clicked play; waiting 10s for decode errors to settle",
+    "modal_open": "open=true",
+    "esc_close": "modal still open? false",
+    "contrast_catalog": "ERROR: page.evaluate: ReferenceError: s is not defined\n    at eval (eval at evaluate (:313:29), <anonymous>:1:17)\n    at UtilityScript.evaluate (<anonymous>:315:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)",
+    "contrast_playlist": "ERROR: page.evaluate: ReferenceError: s is not defined\n    at eval (eval at evaluate (:313:29), <anonymous>:1:17)\n    at UtilityScript.evaluate (<anonymous>:315:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)"
+  },
+  "checks": {
+    "onboardingText": "选合集「下载」（或「全部下载」）去「设备歌单」勾选并「生成歌单」音频盒子按编号取歌知道了",
+    "h4": {
+      "chips": [
+        "全部（16）",
+        "待下载（15）",
+        "已下载（2）"
+      ],
+      "bulkButton": "全部下载（15 个合集）"
+    },
+    "usageFold": "用法（30 秒）点卡片「下载」（或「全部下载」），后台逐集下载，可随时「取消」「设备歌单」勾选合集后「生成歌单」音频盒子按编号取歌；重新生成后编号可能变化，请回盒子确认快捷键：Alt+1/2/3 切页 · 播放条 空格 播放/暂停、←/→ 切曲 · 候选清单 ↑/↓ 勾选",
+    "h3": {
+      "candidateCount": 2,
+      "before": [
+        true,
+        true
+      ],
+      "after": [
+        false,
+        true
+      ],
+      "localStorageAfterUncheck": "[\"0-3岁宝宝早教幼儿三字儿歌启蒙\"]",
+      "afterRoundTrip": {
+        "checked": [
+          false,
+          true
+        ],
+        "localStorage": "[\"0-3岁宝宝早教幼儿三字儿歌启蒙\"]"
+      }
+    },
+    "noteFold": "重新生成后，编号可能调整。设备按同一版本的编号查询合集名称——相当于你家音频盒子按编号找歌，编号变化后盒子会找不到歌。重新生成后请打开盒子看一眼：能列出新编号的合集、点一首能出声，就说明送歌成功。",
+    "h4sym": {
+      "armedButtonText": "生成歌单",
+      "cancelButton": false,
+      "message": "重新生成会重排编号，盒子里按旧编号找歌会找不到。再点一次「生成歌单」确认。",
+      "postGenerateSoFar": 0,
+      "afterCancel": {
+        "buttonText": "生成歌单",
+        "cancelStillThere": false,
+        "postGenerate": 0
+      }
+    },
+    "restore": {
+      "armedButtonText": "再点一次：确认恢复上一版",
+      "cancelButton": true,
+      "message": "上一版有 1 个合集（生成于 2026/12/7 22:55:47）。再点一次「恢复上一版」，设备会重新同步；再点一次可以切回新版。",
+      "afterCancel": {
+        "buttonText": "恢复上一版"
+      }
+    },
+    "skippedFold": "absent (generation.skipped empty — correct)",
+    "dock": {
+      "dockText": "0-3岁宝宝早教幼儿三字儿歌启蒙2/19 首 · 03.0-3岁宝宝早教幼儿三字儿歌语言启蒙-小镜子这个合集的编码浏览器暂时解不了，但你的音频盒子能正常播放。已暂停空格 播放/暂停 · ←→ 切曲播放0:000:00上一首下一首曲目02.0-3岁宝宝早教幼儿三字儿歌语言启蒙-穿衣歌03.0-3岁宝宝早教幼儿三字儿歌语言启蒙-小镜子04.0-3岁宝宝早教幼儿三字儿歌语言启蒙-叮铃铃05.0-3岁宝宝早教幼儿三字儿歌语言启蒙-看画报06.0-3岁宝宝早教幼儿三字儿歌语言启蒙-胡萝卜07.0-3岁宝宝早教幼儿三字儿歌语言启蒙-逛公园08.0-3岁宝宝早教幼儿三字儿歌语言启蒙-小汽车09.0-3岁宝宝",
+      "errorShown": "这个合集的编码浏览器暂时解不了，但你的音频盒子能正常播放。"
+    },
+    "tracksAria": {
+      "currentHasAria": "true",
+      "currentText": "03.0-3岁宝宝早教幼儿三字儿歌语言启蒙-小镜子",
+      "totalTracks": 19,
+      "ariaCount": 1
+    },
+    "altTabs": [
+      "?tab=catalog",
+      "?tab=manual",
+      "?tab=playlist"
+    ],
+    "modalLabel": "管理《0-3岁宝宝早教幼儿三字儿歌启蒙》曲目",
+    "focusTrap": {
+      "forward": [
+        "button.modal-close:× inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true"
+      ],
+      "backward": [
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.secondary:删除 inModal=true",
+        "button.modal-close:× inModal=true"
+      ]
+    },
+    "deleteArm": {
+      "deleteButtons": 19,
+      "afterArmingRow": {
+        "rowButtons": [
+          "确认删除",
+          "取消"
+        ]
+      }
+    }
+  }
+}

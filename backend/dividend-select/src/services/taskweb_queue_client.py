@@ -117,15 +117,18 @@ class TaskQueueClient:
 
     def poll_until_terminal(self, run_id: str, timeout: float,
                             interval: float = POLL_INTERVAL_DEFAULT,
-                            should_cancel=None) -> dict:
+                            should_cancel=None, on_status=None) -> dict:
         """轮询到终态；should_cancel() 真值时先取消再等终态。返回终态 dict。
 
+        on_status(status) 在每次查询到新状态时回调（queued→running→终态），
+        供调用方把「52 已领取」与调度态区分开；回调异常不影响轮询。
         超时抛 TaskQueueError（含最后状态）。查询连续失败不中断轮询（task-web
         重启窗口），仅在 cancel 检查点与超时判定时生效。
         """
         deadline = time.monotonic() + timeout
         cancel_sent = False
         last_error: Optional[str] = None
+        last_status: Optional[str] = None
         while True:
             if should_cancel is not None and should_cancel() and not cancel_sent:
                 self.cancel(run_id)
@@ -141,6 +144,12 @@ class TaskQueueClient:
                 time.sleep(interval)
                 continue
             status = str(data.get("status") or "")
+            if on_status is not None and status != last_status:
+                try:
+                    on_status(status)
+                except Exception:
+                    pass
+                last_status = status
             if status in ("success", "failed", "cancelled"):
                 return data
             if time.monotonic() >= deadline:

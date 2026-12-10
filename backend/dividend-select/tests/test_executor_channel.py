@@ -391,3 +391,21 @@ class TestExecutorAPI:
         assert resp.status_code == 200
         assert "hermes session" in resp.text
         routes.set_quality_service(None)
+
+
+class TestQueueClaimedSemantics:
+    """52 领取语义：派发不写 started_at，run 变 running 才写 claimed_at。"""
+
+    def test_mark_queue_claimed(self, tmp_path):
+        for svc in (
+            ValuationService(tmp_path / "v.json"),
+            QualityService(tmp_path / "q.json"),
+        ):
+            item = {"state": "running", "started_at": None, "claimed_at": None}
+            svc._mark_queue_claimed(item, "queued")
+            assert item["claimed_at"] is None and item["started_at"] is None
+            svc._mark_queue_claimed(item, "running")
+            assert item["claimed_at"] and item["started_at"] == item["claimed_at"]
+            first = item["claimed_at"]
+            svc._mark_queue_claimed(item, "running")
+            assert item["claimed_at"] == first  # 幂等

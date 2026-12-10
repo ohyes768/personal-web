@@ -394,6 +394,7 @@ class ValuationService:
                 "name": item.get("name"),
                 "queued_at": item.get("queued_at"),
                 "started_at": item.get("started_at"),
+                "claimed_at": item.get("claimed_at"),
                 "finished_at": item.get("finished_at"),
                 "item_id": item.get("attempt_id"),
                 "position": positions.get(code),
@@ -411,6 +412,7 @@ class ValuationService:
                     "name": entry.get("name"),
                     "queued_at": entry.get("queued_at"),
                     "started_at": entry.get("started_at"),
+                    "claimed_at": entry.get("claimed_at"),
                     "finished_at": entry.get("finished_at"),
                     "item_id": None,
                     "position": None,
@@ -485,7 +487,8 @@ class ValuationService:
             snap = snapshots[code]
             self._items[code] = {
                 "code": code, "name": snap["name"], "state": "queued", "error": None,
-                "queued_at": _now(), "started_at": None, "finished_at": None, "updated_at": _now(),
+                "queued_at": _now(), "started_at": None, "claimed_at": None,
+                "finished_at": None, "updated_at": _now(),
                 "data_date": snap["data_date"], "payload": snap["payload"],
                 "skill_version": snap["skill_version"], "attempt_id": uuid4().hex,
                 # 执行通道快照（2026-12-09 开关）：受理时定格，切换开关不影响已受理项
@@ -572,11 +575,12 @@ class ValuationService:
                     item = self._items.get(code)
                     if not item or item.get("state") != "queued":
                         continue
-                    # 52 队列通道：不占 Hermes 全局名额，直接派发（已 popleft 出队）
+                    # 52 队列通道：不占 Hermes 全局名额，直接派发（已 popleft 出队）。
+                    # state 置 running 仅为调度计账；started_at 待 52 真正领取（claimed_at）才写，
+                    # 前端用 claimed_at 区分「52 排队中」与「52 执行中」。
                     if item.get("executor") == "queue":
-                        started_at = _now()
-                        item.update(state="running", started_at=started_at,
-                                    updated_at=started_at, error=None)
+                        item.update(state="running", started_at=None, claimed_at=None,
+                                    updated_at=_now(), error=None)
                         self._running += 1
                         threading.Thread(
                             target=self._run_one_queue, daemon=True,
@@ -806,7 +810,8 @@ class ValuationService:
         try:
             data = client.poll_until_terminal(
                 run_id, timeout=timeout,
-                should_cancel=lambda: self._queue_cancel_requested(item))
+                should_cancel=lambda: self._queue_cancel_requested(item),
+                on_status=lambda status: self._mark_queue_claimed(item, status))
         except TaskQueueError as exc:
             if item.get("cancel_requested"):
                 return "cancelled", None, "", None, True
@@ -819,6 +824,18 @@ class ValuationService:
             return "cancelled", None, "", None, True
         detail = str(data.get("output") or data.get("log_tail") or "").strip()
         return "failed", None, f"52 执行失败: {detail[:260] or status}", None, False
+
+    def _mark_queue_claimed(self, item: dict, status: str) -> None:
+        """52 领取信号：task-web run 变 running 才算真正开始执行（用于徽章与计时）。"""
+        if status != "running":
+            return
+        with self._cond:
+            if item.get("claimed_at"):
+                return
+            now = _now()
+            item["claimed_at"] = now
+            item["started_at"] = now
+            item["updated_at"] = now
 
     def _queue_cancel_requested(self, item: dict) -> bool:
         with self._cond:

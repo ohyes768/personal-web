@@ -1,0 +1,17 @@
+services:
+  kids-catalog:
+    build:
+      context: .
+      dockerfile: ${CATALOG_DOCKERFILE:-Dockerfile}
+    user: "${CATALOG_UID:-1000}:${CATALOG_GID:-1000}"
+    init: true
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    shm_size: 256mb
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./config.json:/config/config.json:ro
+      - ./data:/data

@@ -1,0 +1,9 @@
+{
+  "interval_seconds": 15,
+  "max_requests": 30,
+  "cache_days": 7,
+  "sources": [
+    {"url": "https://m.qingting.fm/vchannels/499868/", "mode": "http"},
+    {"url": "https://www.ximalaya.com/album/12891461", "mode": "browser"}
+  ]
+}

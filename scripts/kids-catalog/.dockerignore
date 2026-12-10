@@ -1,0 +1,9 @@
+data
+config.json
+.env
+.env.*
+.venv
+.pytest*
+.ruff_cache
+**/__pycache__
+tests

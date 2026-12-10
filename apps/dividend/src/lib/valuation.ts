@@ -51,6 +51,8 @@ export interface ValuationPerCodeItem {
   name?: string | null;
   queued_at?: string | null;
   started_at?: string | null;
+  /** 52 真正领取时刻；null = 已派发但 52 尚未领取 */
+  claimed_at?: string | null;
   finished_at?: string | null;
   item_id?: string | null;
   position?: number | null;
@@ -99,6 +101,7 @@ export interface ValuationQueueRow {
   error: string | null;
   queuedAt: string | null;
   startedAt: string | null;
+  claimedAt: string | null;
   finishedAt: string | null;
   position: number | null;
 }
@@ -122,11 +125,14 @@ export function buildValuationQueue(perCode: ValuationPerCodeMap): ValuationQueu
       error: item.error ?? null,
       queuedAt: item.queued_at ?? null,
       startedAt: item.started_at ?? null,
+      claimedAt: item.claimed_at ?? null,
       finishedAt: item.finished_at ?? null,
       position: item.position ?? null,
     };
-    if (item.state === 'running' || item.state === 'cancelling') running.push(row);
-    else if (item.state === 'queued') queued.push(row);
+    // 52 通道已派发但未领取（claimedAt 为空）按排队展示，避免「全在执行中」的误导
+    const unclaimedQueue = item.executor === 'queue' && !item.claimed_at && item.state === 'running';
+    if (item.state === 'cancelling' || (item.state === 'running' && !unclaimedQueue)) running.push(row);
+    else if (item.state === 'queued' || unclaimedQueue) queued.push(row);
   }
   queued.sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER));
   return { rows: [...running, ...queued], runningCount: running.length, queuedCount: queued.length };

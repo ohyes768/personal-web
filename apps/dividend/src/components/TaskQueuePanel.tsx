@@ -35,6 +35,8 @@ export interface QueueRowData {
   executor?: string | null;
   error: string | null;
   startedAt: string | null;
+  /** 52 真正领取时刻；null = 已派发但 52 尚未领取 */
+  claimedAt?: string | null;
   position: number | null;
 }
 
@@ -154,10 +156,12 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
                       const cancelling = row.state === 'cancelling' || inflight.has(row.itemId || '');
                       return (
                         <li key={row.itemId || row.code} className="flex flex-wrap items-center gap-2 text-sm">
-                          <TypeBadge label={section.label} state={row.state} executor={row.executor} />
+                          <TypeBadge label={section.label} state={row.state} executor={row.executor} claimed={!!row.claimedAt} />
                           <span className="font-medium text-ink">{row.name || row.code}</span>
                           <span className="text-xs text-ink-muted">{row.code}</span>
-                          <span className="text-xs text-ink-muted">已分析 {formatElapsedSince(row.startedAt, nowMs)}</span>
+                          {row.executor === 'queue' && !row.claimedAt
+                            ? <span className="text-xs text-ink-muted">等待 52 领取…</span>
+                            : <span className="text-xs text-ink-muted">已分析 {formatElapsedSince(row.executor === 'queue' ? row.claimedAt ?? null : row.startedAt, nowMs)}</span>}
                           <button
                             type="button"
                             className={buttonClass}
@@ -204,11 +208,11 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
 }
 
 /** 行首类型徽章：评级 / 估值；运行中的任务补「正在分析」前缀 */
-function TypeBadge({ label, state, executor }: { label: string; state: string; executor?: string | null }) {
+function TypeBadge({ label, state, executor, claimed }: { label: string; state: string; executor?: string | null; claimed?: boolean }) {
   const running = state === 'running' || state === 'cancelling';
   const onQueue = executor === 'queue';
   const stateText = running
-    ? (onQueue ? `${label}·52 执行中` : `${label}·正在分析`)
+    ? (onQueue ? (claimed ? `${label}·52 执行中` : `${label}·52 排队中`) : `${label}·正在分析`)
     : (onQueue ? `${label}·52 队列排队` : `${label}·排队`);
   return (
     <span
