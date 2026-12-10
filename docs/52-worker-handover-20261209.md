@@ -114,19 +114,23 @@ tasks.yaml 登记内容），结果由 dividend 后端轮询取回并做现有�
 估值任务的对应交付物是 finalize 产出的 `result.json`（17 字段），同样适用。
 宏观周报两条同理：以 `report.md` 文件内容回传（或作为 artifact）。
 
-**这是当前 52 侧唯一的阻塞项。修完后 NAS 侧重发一只股票即可全链路闭环。**
+**2026-12-10 已修复（52 侧）**：`/data/worker52/worker.py` 新增 `find_deliverable()`——pi 执行成功后在工作目录递归查找最新的 `rating.json` / `result.json` / `report.md`，找到即以其文件内容覆盖 final_response 并追加为同名 artifact，文本总结丢弃；查找失败时降级按 pi 原文回传。已通过旧运行目录验证查找逻辑，worker 已重启生效。历史运行目录已挪至 `/data/worker52/archive/` 防止误命中。**待 NAS 侧重发一只股票做端到端闭环确认。**
 
 ---
 
 ## 三、一次性核查项
 
-- [ ] 🔴 `/data/skills` 同步 4 个 skill：`a-share-macro-impact-skill`、
+- [x] ✅ `/data/skills` 同步 4 个 skill：`a-share-macro-impact-skill`、
       `bond-market-macro-impact-skill`、`basic-quality-rating`（4.4.0）、
-      `stock-four-level-valuation`（1.4.0）——版本与 NAS 一致
+      `stock-four-level-valuation`（1.4.0）——版本与 NAS 一致（2026-12-10 核验）
 - [x] ✅ 52 worker 对 `claim().prompt`（逐条 prompt）的处理——已实测确认无需改造
 - [x] ✅ 出站连通性：`web.duomi77.cn:9443`——已验证可达
-- [ ] 🔴 回传格式：按「已知问题」改为交付物原文/文件回传
-- [x] ✅ Python 版本 ≥ 3.12（已满足，pi 正常执行）
+- [x] ✅ 回传格式：worker.py 已改为交付物文件优先回传（见「已知问题」修复说明，2026-12-10）
+- [x] ✅ Python 版本：已装 Python 3.12.16（uv 独立解释器，venv 在 `/data/py312`），
+      worker 服务 PATH 已前置 `/data/py312/bin`，skill 脚本调用解析到 3.12；
+      worker 本体仍以系统 3.7.9 绝对路径启动，互不影响
+- [x] ✅ pi 会话记录：worker 调 pi 已去掉 `--no-session`，会话落
+      `/root/.pi/agent/sessions/--data-worker52--/`
 
 ## 四、不需要 52 做的
 
