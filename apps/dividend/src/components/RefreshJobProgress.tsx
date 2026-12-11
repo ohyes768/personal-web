@@ -13,7 +13,7 @@ export function RefreshJobProgress({ job, error, onRetry }: {
       {active && job.reused && <p>已有同类任务，继续显示当前进度</p>}
       <p>已处理 {job.processed}/{job.total}，成功 {job.succeeded}，失败 {job.failed}，未处理 {job.remaining}</p>
       {active && <progress aria-label={`${job.kind} 刷新进度`} className="mt-1 h-1.5 w-full" value={job.processed} max={Math.max(job.total, 1)} />}
-      {(error || job.error) && <p className="mt-1 text-bad">{error || job.error}</p>}
+      {(error || job.error) && <p className="mt-1 text-bad break-words whitespace-pre-wrap">{error || job.error}</p>}
       {!active && job.retry_codes.length > 0 && (
         <button type="button" className="mt-1 text-info underline" onClick={() => onRetry(job.retry_codes)}>重试失败和未处理股票</button>
       )}

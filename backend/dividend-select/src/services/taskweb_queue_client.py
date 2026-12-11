@@ -124,8 +124,13 @@ class TaskQueueClient:
         供调用方把「52 已领取」与调度态区分开；回调异常不影响轮询。
         超时抛 TaskQueueError（含最后状态）。查询连续失败不中断轮询（task-web
         重启窗口），仅在 cancel 检查点与超时判定时生效。
+
+        timeout 只计执行时长：deadline 从 run 首次进入 running 才起算，
+        task-web 队列里排队（queued）的时间不计入——排队多久取决于 52 侧
+        队列深度，把排队算进单个任务超时会把未执行的任务误判成超时。
+        排队阶段没有本地上限，取消（cancel_requested）仍然随时生效。
         """
-        deadline = time.monotonic() + timeout
+        run_deadline: Optional[float] = None
         cancel_sent = False
         last_error: Optional[str] = None
         last_status: Optional[str] = None
@@ -138,7 +143,7 @@ class TaskQueueClient:
                 last_error = None
             except TaskQueueError as exc:
                 last_error = str(exc)
-                if time.monotonic() >= deadline:
+                if run_deadline is not None and time.monotonic() >= run_deadline:
                     raise TaskQueueError(
                         f"task-web run {run_id} 查询超时（最后错误: {last_error}）")
                 time.sleep(interval)
@@ -152,7 +157,9 @@ class TaskQueueClient:
                 last_status = status
             if status in ("success", "failed", "cancelled"):
                 return data
-            if time.monotonic() >= deadline:
+            if status == "running" and run_deadline is None:
+                run_deadline = time.monotonic() + timeout
+            if run_deadline is not None and time.monotonic() >= run_deadline:
                 if not cancel_sent:
                     self.cancel(run_id)
                 raise TaskQueueError(

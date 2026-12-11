@@ -170,14 +170,7 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
                           >
                             {cancelling ? '取消中…' : '取消'}
                           </button>
-                          {row.error && (
-                            <span
-                              className="basis-full truncate text-xs text-red-700"
-                              title={row.error}
-                            >
-                              {summarizeQueueError(row.error)}
-                            </span>
-                          )}
+                          {row.error && <QueueErrorLine error={row.error} />}
                         </li>
                       );
                     })}
@@ -258,8 +251,44 @@ function ExecutorSwitch({ state, busy, onSwitch }: {
   );
 }
 
-function QueueRow({ row, typeLabel, queuedCount, busy, onMove, onCancel }: {
-  row: QueueRowData;
+/**
+ * 队列行的失败原因：默认一行摘要（截断、不撑宽面板），点击展开全文。
+ *
+ * 折叠态是 flex 子项，必须带 min-w-0，否则 truncate 失效、长原文会把
+ * 弹框拉宽；展开态用 whitespace-pre-wrap break-words 换行展示全文，
+ * 并提供一键复制（贴日志排查用）。全文始终在 title 里兜底。
+ */
+function QueueErrorLine({ error }: { error: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const summary = summarizeQueueError(error);
+  return (
+    <span className="block w-full min-w-0 text-xs text-red-700">
+      <button
+        type="button"
+        className={`flex w-full min-w-0 items-baseline gap-1 text-left ${expanded ? '' : 'truncate'}`}
+        title={expanded ? '点击收起' : `${error}（点击展开/收起）`}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(v => !v)}
+      >
+        <span className="shrink-0">⚠ 失败原因{expanded ? '（点此收起）' : ''}：</span>
+        <span className={expanded ? 'whitespace-pre-wrap break-words min-w-0' : 'truncate min-w-0'}>
+          {summary}
+        </span>
+      </button>
+      {expanded && (
+        <button
+          type="button"
+          className="ml-1 text-info underline"
+          onClick={() => void navigator.clipboard?.writeText(error)}
+        >
+          复制全文
+        </button>
+      )}
+    </span>
+  );
+}
+
+function QueueRow({ row, typeLabel, queuedCount, busy, onMove, onCancel }: {  row: QueueRowData;
   typeLabel: string;
   queuedCount: number;
   busy: boolean;
