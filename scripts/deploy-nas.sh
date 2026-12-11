@@ -53,7 +53,7 @@ NAS 部署脚本（Ubuntu Server + docker-compose.nas.yml）
   ./scripts/deploy-nas.sh <target> [side] [options]
 
 target:
-  dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | nginx | all
+  dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | family-parking | nginx | all
   （nginx 只同步 nginx/web.conf 到 nginx 容器并 reload，不走 build/up，忽略 side）
 
 side:（默认 both）
@@ -286,7 +286,7 @@ git_pull_tolerant() {
 get_backend_services() {
     local target="$1" side="$2"
     case "$target" in
-        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review)
+        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review|family-parking)
             case "$side" in
                 backend|both) echo "${target}-backend" ;;
                 frontend)    echo "" ;;
@@ -320,9 +320,9 @@ get_backend_services() {
 get_frontend_apps() {
     local target="$1" side="$2"
     case "$target" in
-        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review)
+        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review|family-parking)
             case "$side" in
-                frontend|both) echo "$target" ;;
+                frontend|both) [[ "$target" == "family-parking" ]] && echo "" || echo "$target" ;;
                 backend)      echo "" ;;
                 *)
                     echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
