@@ -1413,3 +1413,26 @@ index-trends 改注册表驱动多指数，新增创业板50（399673）：无�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 86: skill-manager 新增 NAS DSH 软链接同步目标
+<!-- trellis-session: v=2 fp=ba27d5f92990dfc0 -->
+
+**Date**: 2026-12-13
+**Task**: skill-manager 新增 NAS DSH 软链接同步目标
+**Package**: backend/douyin-processor
+**Branch**: `master`
+
+### Summary
+
+新增固定安装目标 dsh（~/.dsh/skills，SKILL_MANAGER_DSH_SKILLS_ROOT + 同路径 bind mount）。models 分类、config 校验、dsh_target_v1 一次性 seed、TargetResolver 固定根分支与降级、dsh_compat frontmatter 双路径预检、compose 挂载与部署白名单、前端 provider 展示。NAS 端到端验收：发布 portfolio-tracker 到 dsh 后不重启 DSH 即出现在会话 skill 目录（热加载实证）；不兼容 frontmatter（中文 name）plan/publish 双路径 blocked；reserved_target 拒绝网页变更；下架/清理探针干净。存量 3 个测试失败（nginx 路由、部署脚本断言、direct_cache unchanged）为静态化遗留，与本改动无关。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `16161974` | skill-manager: 新增 NAS DSH 固定安装目标 dsh——软链接同步 ~/.dsh/skills |
+
+### Status
+
+[OK] **Completed**
