@@ -47,6 +47,15 @@ class Settings(BaseSettings):
             "targets_mount_root", "SKILL_MANAGER_TARGETS_MOUNT_ROOT"
         ),
     )
+    # NAS DSH 固定目标根（~/.dsh/skills）。可选：未设置时不产生 dsh 目标，
+    # 行为与旧版本完全一致。存在性由 TargetResolver 运行期判定（缺失降级
+    # 为目标不可用），这里只做路径合法性校验，绝不 mkdir。
+    dsh_skills_root: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "dsh_skills_root", "SKILL_MANAGER_DSH_SKILLS_ROOT"
+        ),
+    )
 
     @model_validator(mode="after")
     def _validate_mounted_roots(self) -> "Settings":
@@ -107,6 +116,22 @@ class Settings(BaseSettings):
             if any(t.id == 'hermes' and (resolved.is_relative_to(t.skills_root.resolve()) or t.skills_root.resolve().is_relative_to(resolved)) for t in self.hermes_targets):
                 raise ValueError("default skills root overlaps profiles root")
             self.hermes_profiles_root = self.hermes_profiles_root.absolute()
+        if self.dsh_skills_root is not None:
+            if not self.dsh_skills_root.is_absolute():
+                raise ValueError("dsh skills root must be absolute")
+            resolved = self.dsh_skills_root.resolve()
+            # 与源库/缓存/state、任一 Hermes 目标根、profiles 父目录互不包含
+            boundaries = [getattr(self, name) for name in _MOUNT_ROOT_FIELDS]
+            boundaries += [t.skills_root.resolve() for t in self.hermes_targets]
+            if self.hermes_profiles_root is not None:
+                boundaries.append(self.hermes_profiles_root)
+            for other in boundaries:
+                if resolved == other or resolved.is_relative_to(other) or other.is_relative_to(resolved):
+                    raise ValueError("dsh skills root overlaps a source, cache, state, hermes target or profiles root")
+            if self.targets_mount_root and not resolved.is_relative_to(self.targets_mount_root):
+                raise ValueError("dsh skills root must be inside targets_mount_root")
+            # 保留配置路径本身（不 resolve），运行期检测符号链接重定向
+            self.dsh_skills_root = self.dsh_skills_root.absolute()
         self._legacy_hermes_root = self.hermes_skills_root
         default = next((t for t in self.hermes_targets if t.id == "hermes"), None)
         self.hermes_skills_root = default.skills_root if default else None

@@ -124,3 +124,72 @@ def test_delete_github_check(tmp_path):
     store.delete_github_check("macro")
 
     assert store.get_github_check("macro") is None
+
+
+# ---------- initialize_dsh_target：一次性 seed ----------
+
+
+def _dsh_row(store):
+    return store.get_install_target("dsh")
+
+
+def test_initialize_dsh_target_seeds_once(tmp_path):
+    store = SkillStateStore(tmp_path / "state" / "skills.sqlite3")
+    root = tmp_path / "dsh-skills"
+    root.mkdir()
+
+    store.initialize_dsh_target(root)
+
+    row = _dsh_row(store)
+    assert row["id"] == "dsh"
+    assert row["provider"] == "dsh"
+    assert row["profile_name"] == "default"
+    assert row["name"] == "NAS DSH"
+    assert row["last_root"] == str(root.resolve())
+    assert row["managed"] == 1
+
+
+def test_initialize_dsh_target_second_boot_neither_reseeds_nor_renames(tmp_path):
+    store = SkillStateStore(tmp_path / "state" / "skills.sqlite3")
+    root = tmp_path / "dsh-skills"
+    root.mkdir()
+    store.initialize_dsh_target(root)
+
+    # 二次启动：改了 env 根、也模拟管理员改过显示名 —— 都不被覆盖
+    renamed = dict(_dsh_row(store))
+    renamed["name"] = "自定义名"
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
+        conn.execute("UPDATE install_target SET name='自定义名' WHERE id='dsh'")
+    store.initialize_dsh_target(tmp_path / "other-root")
+
+    row = _dsh_row(store)
+    assert row["name"] == "自定义名"
+    assert row["last_root"] == str(root.resolve())
+    assert row["managed"] == 1
+
+
+def test_initialize_dsh_target_keeps_existing_row_on_root_conflict(tmp_path):
+    store = SkillStateStore(tmp_path / "state" / "skills.sqlite3")
+    existing = tmp_path / "existing-dsh"
+    existing.mkdir()
+    env_root = tmp_path / "env-dsh"
+    env_root.mkdir()
+    # 预置一行指向别的目录（模拟人工迁移过的授权）
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
+        conn.execute(
+            "INSERT INTO install_target (id,provider,profile_name,name,last_root,managed) VALUES ('dsh','dsh','default','人工迁移',?,1)",
+            (str(existing.resolve()),),
+        )
+
+    store.initialize_dsh_target(env_root)
+
+    row = _dsh_row(store)
+    assert row["last_root"] == str(existing.resolve())
+    assert row["name"] == "人工迁移"
+    assert row["managed"] == 1
+    # 审计留痕而不是静默改授权
+    with closing(sqlite3.connect(store.db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        actions = [r["action"] for r in conn.execute(
+            "SELECT action FROM target_config_history WHERE target='dsh'")]
+    assert actions == ["seed-root-conflict"]

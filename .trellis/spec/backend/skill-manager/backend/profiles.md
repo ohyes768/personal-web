@@ -104,3 +104,28 @@ InstallTargetManager.test.ts覆盖默认只读、新增确认一次、active删�
 
 Wrong：在构造时缓存configured dict，或者每次启动sync env覆盖DB。
 Correct：一次性受信任seed，操作时live读取managed/tombstone/revision，并复验固定父根及冻结skills路径。
+
+## DSH 固定目标（2026-12-13）
+
+### Scope / Trigger
+
+安装目标分类、配置 seed、目标可用性判定、发布/安装预检与部署挂载涉及固定目标 `dsh` 时。
+
+### Contracts
+
+- 目标 id `dsh` 属于 link 类：`is_install_target()` 认 `dsh`，`target_kind()` 返回 `link`；不得为它新开枚举或固定集合补集（沿用既有分类原则）。
+- 授权根来自 env `SKILL_MANAGER_DSH_SKILLS_ROOT`（缺省部署 `/home/ohyes768/.dsh/skills`，compose 同路径 bind mount、`create_host_path:false`）。Settings 校验绝对路径、与源/缓存/state/Hermes 根/profiles 根互不包含；不要求目录存在、不 mkdir。
+- 授权真源是一次性迁移 `dsh_target_v1`（`SkillStateStore.initialize_dsh_target`）：首次插入 `id='dsh',provider='dsh',profile_name='default'` 行并置 managed=1；之后 env 不重种、不覆盖显示名、不复活软删除；已存在同 id 行且 `last_root` 不同时保持原行并记审计 `seed-root-conflict`。
+- `TargetResolver.root('dsh')`：env 未配置、行未授权、根是符号链接（重定向）、`resolve()` 与 `last_root` 不一致、目录缺失或不可读写 → `TargetUnavailable`。与默认 `hermes` 的有意差异：漂移时降级为不可用而非启动失败（可选目标不拖垮服务）。
+- `dsh` 不可网页管理：`editable()` 恒 False，`mutate()` 返回 `reserved_target`；`catalog()` 透传 provider 列。
+- DSH frontmatter 预检（`src/services/dsh_compat.py`，复用 `parse_skill_md_frontmatter`，不引入 PyYAML）：`target=='dsh'` 时在 `_plan_one` 与 `_publish_one` 双路径拦截缺 `name`/`description`、`name` 非 kebab-case、块标量 name 的源，原因以「DSH 不兼容：」开头；下架不预检；Hermes 目标不受影响。预检只拦明确违规，DSH 是最终裁判。
+- 部署挂载白名单 `tests/test_deployment_files.py BACKEND_ALLOWED_MOUNTS` 必须含 `${DSH_SKILLS_HOST_PATH}:${DSH_SKILLS_HOST_PATH}:rw`。
+
+### Wrong vs Correct
+
+Wrong：让 env 每次启动覆盖 dsh 行；把 DSH 做成 profiles 式网页目标；不兼容 frontmatter 只告警不拦（发布成功但 DSH 静默丢弃）。
+Correct：一次性 seed + live 读取 + 漂移降级 + 双路径预检；回滚先下架再移除挂载。
+
+### Tests
+
+`tests/test_dsh_target.py`：未配置不出现、seed 一次性、漂移/缺失/符号链接降级、reserved_target、发布与占用 blocked、双路径预检、导出拒绝、下架不预检。

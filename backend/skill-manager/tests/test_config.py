@@ -91,3 +91,87 @@ def test_settings_accepts_absent_targets_mount_root(monkeypatch, tmp_path):
 
     assert settings.targets_mount_root is None
     assert settings.hermes_skills_root == hermes.resolve()
+
+
+# ---------- dsh_skills_root（NAS DSH 固定目标） ----------
+
+
+def test_settings_accepts_dsh_root_without_overlap(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    dsh = tmp_path / "dsh-home" / "skills"
+    dsh.mkdir(parents=True)
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", str(dsh))
+
+    settings = Settings(targets_mount_root=None)
+
+    # 保留配置路径本身（不 resolve），供运行期检测符号链接重定向
+    assert settings.dsh_skills_root == dsh.absolute()
+
+
+def test_settings_rejects_relative_dsh_root(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", "dsh-skills")
+
+    with pytest.raises(ValueError, match="dsh skills root must be absolute"):
+        Settings()
+
+
+def test_settings_rejects_dsh_root_overlapping_controlled_roots(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    # dsh 根与源库根重叠
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", str(source / "nested"))
+
+    with pytest.raises(ValueError, match="dsh skills root overlaps"):
+        Settings()
+
+
+def test_settings_rejects_dsh_root_overlapping_hermes_target(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    # dsh 根是 hermes 根的父目录（互相包含）
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", str(targets))
+
+    with pytest.raises(ValueError, match="dsh skills root overlaps"):
+        Settings()
+
+
+def test_settings_rejects_dsh_root_outside_targets_mount(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    outside = tmp_path / "dsh-outside" / "skills"
+    outside.mkdir(parents=True)
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", str(outside))
+
+    with pytest.raises(ValueError, match="dsh skills root must be inside targets_mount_root"):
+        Settings(targets_mount_root=targets)
+
+
+def test_settings_accepts_dsh_root_inside_targets_mount(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+    dsh = targets / "dsh" / "skills"
+    dsh.mkdir(parents=True)
+    monkeypatch.setenv("SKILL_MANAGER_DSH_SKILLS_ROOT", str(dsh))
+
+    settings = Settings(targets_mount_root=targets)
+
+    assert settings.dsh_skills_root == dsh.absolute()
+
+
+def test_settings_ignores_dsh_root_when_unset(monkeypatch, tmp_path):
+    source, cache, state, targets = _prepare_roots(tmp_path)
+    _set_base_env(monkeypatch, tmp_path, source, cache, state, targets)
+    monkeypatch.setenv("HERMES_SKILLS_ROOT", str(targets / "hermes"))
+
+    settings = Settings()
+
+    assert settings.dsh_skills_root is None

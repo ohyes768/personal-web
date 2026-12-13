@@ -1,0 +1,28 @@
+{
+  "id": "skill-manager-dsh-target",
+  "name": "skill-manager-dsh-target",
+  "title": "skill-manager 增加 NAS DSH 软链接同步目标",
+  "description": "让 skill-manager 在两个 Hermes profile 之外，把已登记 Skill 以软链接同步到 NAS 上 DSH 的 ~/.dsh/skills；先出方案，评审后再实现。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend/skill-manager",
+  "priority": "P2",
+  "creator": "jackson.tang",
+  "assignee": "jackson.tang",
+  "createdAt": "2026-12-13",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "package": "backend/skill-manager"
+  }
+}

@@ -1,5 +1,5 @@
-export type LinkTargetKey = 'hermes' | `hermes:profile:${string}`;
-export const isInstallTarget = (id: string) => id === 'hermes' || id.startsWith('hermes:profile:');
+export type LinkTargetKey = 'hermes' | 'dsh' | `hermes:profile:${string}`;
+export const isInstallTarget = (id: string) => id === 'hermes' || id === 'dsh' || id.startsWith('hermes:profile:');
 import type { ExportTarget } from './types';
 export type ExportTargetKey = string;
 export type TargetKey = LinkTargetKey;

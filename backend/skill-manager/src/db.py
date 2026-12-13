@@ -226,6 +226,42 @@ class SkillStateStore:
                 conn.execute('UPDATE install_target SET managed=1 WHERE id=?', (target,))
             conn.execute("INSERT INTO state_migration VALUES ('install_targets_ui_v1')")
 
+    def initialize_dsh_target(self, root, name='NAS DSH') -> None:
+        """一次性 seed 固定 DSH 目标（迁移 id `dsh_target_v1`）。
+
+        env `SKILL_MANAGER_DSH_SKILLS_ROOT` 只在首次迁移时生效：之后以
+        install_target 行为授权真源，二次启动不重种、不覆盖显示名、不
+        复活软删除（与 install_targets_ui_v1 同口径）。已存在同 id 行且
+        last_root 不同时保持原行并记审计，绝不静默改授权。
+        """
+        with closing(self._connect()) as conn, conn:
+            conn.execute('BEGIN IMMEDIATE')
+            if conn.execute("SELECT 1 FROM state_migration WHERE id='dsh_target_v1'").fetchone():
+                return
+            resolved = str(Path(root).resolve())
+            previous = conn.execute("SELECT * FROM install_target WHERE id='dsh'").fetchone()
+            previous = dict(previous) if previous else None
+            if previous is None:
+                conn.execute(
+                    "INSERT INTO install_target (id,provider,profile_name,name,last_root,managed) VALUES ('dsh','dsh','default',?,?,1)",
+                    (name, resolved),
+                )
+                current = dict(conn.execute("SELECT * FROM install_target WHERE id='dsh'").fetchone())
+                self._target_audit(conn, 'dsh', 'create', None, current)
+            else:
+                if previous['last_root'] != resolved:
+                    # 保留原行与原授权，不跟随 env 漂移；审计留痕供人工处理
+                    self._target_audit(conn, 'dsh', 'seed-root-conflict', previous, {'env_root': resolved})
+                    conn.execute("INSERT INTO state_migration VALUES ('dsh_target_v1')")
+                    return
+                conn.execute(
+                    "UPDATE install_target SET managed=1,provider='dsh',profile_name='default' WHERE id='dsh' AND (managed=0 OR provider<>'dsh' OR profile_name<>'default')",
+                )
+                current = dict(conn.execute("SELECT * FROM install_target WHERE id='dsh'").fetchone())
+                if current != previous:
+                    self._target_audit(conn, 'dsh', 'restore', previous, current)
+            conn.execute("INSERT INTO state_migration VALUES ('dsh_target_v1')")
+
     @staticmethod
     def _target_audit(conn, target, action, previous, current):
         conn.execute('INSERT INTO target_config_history (target,action,previous,current,created_at) VALUES (?,?,?,?,?)',

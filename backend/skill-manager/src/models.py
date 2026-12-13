@@ -27,13 +27,15 @@ class TargetKey(StrEnum):
 
 
 TargetKind = Literal["link", "export"]
-INSTALL_TARGET_PATTERN = r"^hermes(?::profile:[a-z0-9][a-z0-9-]{0,62})?$"
+# dsh：NAS 上 DSH 的固定用户根（~/.dsh/skills），单根覆盖 web/desktop 两个
+# profile（共用同一 DSH 配置根，见 .trellis/tasks/12-13-skill-manager-dsh-target）。
+INSTALL_TARGET_PATTERN = r"^(hermes(?::profile:[a-z0-9][a-z0-9-]{0,62})?|dsh)$"
 InstallTargetId = Annotated[str, Field(pattern=INSTALL_TARGET_PATTERN)]
-PublishTargetId = Annotated[str, Field(pattern=r"^(hermes(?::profile:[a-z0-9][a-z0-9-]{0,62})?|windows-codex|windows-claude)$")]
+PublishTargetId = Annotated[str, Field(pattern=r"^(hermes(?::profile:[a-z0-9][a-z0-9-]{0,62})?|dsh|windows-codex|windows-claude)$")]
 
 
 def is_install_target(target: str) -> bool:
-    return target == "hermes" or target.startswith("hermes:profile:")
+    return target == "hermes" or target == "dsh" or target.startswith("hermes:profile:")
 
 
 class InstallTargetConfig(BaseModel):
@@ -46,7 +48,7 @@ class InstallTargetConfig(BaseModel):
 
 class InstallTarget(BaseModel):
     id: str
-    provider: Literal["hermes"] = "hermes"
+    provider: Literal["hermes", "dsh"] = "hermes"
     profile_name: str
     name: str
     install_path: str

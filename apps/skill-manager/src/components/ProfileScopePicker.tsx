@@ -23,6 +23,7 @@ type Status = 'available' | 'unavailable' | 'removed' | 'loading' | 'error' | 'i
 /** provider 字段在数据里固定小写，渲染时按 label 映射大写显示（design §3 mockup）。 */
 const PROVIDER_LABEL: Record<InstallTarget['provider'], string> = {
   hermes: 'Hermes',
+  dsh: 'DSH',
 };
 
 const DOT_CLASS: Record<Status, string> = {

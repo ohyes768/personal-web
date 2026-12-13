@@ -59,6 +59,7 @@ ls -ld /home/ohyes768/.hermes/skills /home/ohyes768/.hermes/profiles
 | `GITHUB_SKILL_CACHE_HOST_PATH` | GitHub 仓库缓存目录的绝对路径 |
 | `HERMES_SKILLS_HOST_PATH` | 默认 skills 的绝对路径；缺省 `/home/ohyes768/.hermes/skills`，存量配置保持原值 |
 | `HERMES_PROFILES_HOST_PATH` | profiles 父目录的绝对路径；缺省 `/home/ohyes768/.hermes/profiles` |
+| `DSH_SKILLS_HOST_PATH` | NAS DSH 用户 Skill 根的绝对路径；缺省 `/home/ohyes768/.dsh/skills`。设置了它后端才产生固定目标 `dsh`（见下文「DSH 软链接同步目标」）；不设置则行为与旧版本一致 |
 | `SKILL_MANAGER_ADMIN_PASSWORD` | 管理密码。发布/下架/回滚/登记时在确认窗口输入；缺失时 compose 拒绝启动后端 |
 
 源库、缓存、默认 skills 和 profiles 父目录以读写方式同路径 bind mount 进后端容器，发布的 symlink target 在宿主机同样可解析。2026-10-14 用户确认一次性挂载 profiles 父目录，新增 profile 不再逐项增加挂载；容器因此也能访问父目录内其他 profile 文件，应用功能仅管理 skills。容器没有 docker.sock。
@@ -208,6 +209,20 @@ SKILL_MANAGER_HERMES_TARGETS='[{"id":"hermes","name":"默认环境","profile_nam
 管理和部署看板共用当前 profile，URL `target` 保存选择。安装弹窗默认只选当前目标，可勾选多个目标；预览逐 Skill/profile 显示结果。密码确认一次，部分失败只重试失败组合；下架仅移除所选 profile 的受管链接。
 
 各 profile 共享一份自研源和 GitHub 缓存内容，无法独立固定版本。仓库更新预览列出同仓库其他已安装 profile，包括本次未选择的目标；Clone 同样可能改变其共享内容。Hermes 对可写源的修改也会被其他 profile 看到。
+
+### DSH 软链接同步目标（2026-12-13）
+
+`docker-compose.nas.yml` 同路径挂载 `${DSH_SKILLS_HOST_PATH:-/home/ohyes768/.dsh/skills}`，后端 `SKILL_MANAGER_DSH_SKILLS_ROOT` 与挂载源/目标使用同一变量。设置了该变量时产生一个**固定只读**安装目标 `dsh`，指向 NAS 上 DSH 的用户 Skill 根 `~/.dsh/skills`；DSH 的 `web`/`desktop` 两个 profile 共用同一配置根，因此单根即可覆盖。
+
+与 Hermes 目标的差异：
+
+- 授权真源同样是后端 SQLite（一次性迁移 `dsh_target_v1` 首次 seed），之后 env 变更**不会**跟随；env 与 DB 记录不一致、根被符号链接重定向、根缺失或不可读写时，`dsh` 在目录中降级为「不可用」并写明原因，发布/安装请求返回 `target_unavailable`，无任何写操作。目标不可用不影响服务启动，也不影响 Hermes 目标。
+- 目标页对 `dsh` 无新增/改名/删除入口（`reserved_target`）。
+- DSH 只加载 frontmatter 合规的 Skill（kebab-case `name` + 非空 `description`），不合规的会被 DSH 静默丢弃；后端在计划预览与发布执行两条路径都会预检并标记 `blocked`，原因以「DSH 不兼容：」开头。同一 Skill 对 Hermes 目标不受影响。已发布的链接下架时不受预检影响。
+- DSH 目录里已存在的普通目录（非软链接）按「占用」拒绝覆盖，例如 `hk-ipo-helper`。
+- 同步即时生效依赖 DSH 的目录监听；发布后通常无需重启 DSH，端到端异常时再重启确认。
+
+回滚：从 compose 移除该挂载与 env（或只 unset `SKILL_MANAGER_DSH_SKILLS_ROOT`）→ `dsh` 目标消失且不可用，Hermes 不受影响；`~/.dsh/skills` 中已存在的链接不会自动清理，需先在管理台下架或手工删除。
 
 移除配置不会清除安装台账，也不会赋予旧目录写权限。仍有 active 安装时禁止同 ID 更换规范目录，源删除也被这些记录阻止；应恢复原配置并明确下架。目录替换或链接变化会使已有计划失效，需重新预览。
 

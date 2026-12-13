@@ -88,6 +88,7 @@ from src.services.operation_lock import operation_lock
 from src.services.registry import RegistryService, RegistryValidationError
 from src.services.task_manager import GithubTaskManager
 from src.services.targets import TargetUnavailable, TargetConfigError
+from src.services.dsh_compat import dsh_compat_issue
 
 router = APIRouter(prefix="/api")
 
@@ -891,6 +892,15 @@ def _plan_one(
             skill_id=skill.id, target=target, action="blocked",
             reason=f"源不可用：{exc}",
         )
+    # DSH 会静默丢弃 frontmatter 不兼容的 Skill（缺 name/description 或
+    # name 非 kebab-case 只打一条 warn）；预检拦截并写明原因（design D6）。
+    if target == "dsh":
+        issue = dsh_compat_issue(source)
+        if issue:
+            return PlanItem(
+                skill_id=skill.id, target=target, action="blocked",
+                reason=f"DSH 不兼容：{issue}",
+            )
     try:
         final_link = publisher._target_root(target) / skill.id
     except PublishBlockedError as exc:
@@ -1027,6 +1037,15 @@ def _publish_one(
             skill_id=skill.id, target=target, status="blocked",
             error=f"发布被拒绝：{exc}",
         )
+    # DSH 会静默丢弃 frontmatter 不兼容的 Skill；发布路径同样前置拦截，
+    # 保证绕过计划预览的直接发布也拦得住（design D6）。下架不受影响。
+    if target == "dsh":
+        issue = dsh_compat_issue(source)
+        if issue:
+            return PublishResultItem(
+                skill_id=skill.id, target=target, status="blocked",
+                error=f"DSH 不兼容：{issue}",
+            )
     try:
         return publisher.publish(skill.id, target, source, revision)
     except PublishBlockedError as exc:

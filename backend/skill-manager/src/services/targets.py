@@ -25,8 +25,12 @@ class TargetResolver:
         self.legacy = {t.id: t for t in settings.hermes_targets}
         self.legacy_roots = {key: value.skills_root.resolve() for key, value in self.legacy.items()}
         self.profiles_root = settings.hermes_profiles_root.resolve() if settings.hermes_profiles_root else None
+        # DSH 固定目标：保留配置路径本身（不 resolve），运行期检测符号链接重定向
+        self.dsh_skills_root = settings.dsh_skills_root
         if store:
             with operation_lock:
+                if self.dsh_skills_root is not None:
+                    store.initialize_dsh_target(self.dsh_skills_root)
                 authorized = []
                 for target in settings.hermes_targets:
                     if target.id == 'hermes' or self.profiles_root is None:
@@ -77,6 +81,13 @@ class TargetResolver:
                 raise TargetUnavailable('默认目录未配置')
             root = item.skills_root
             expected = self.legacy_roots[target]
+        elif target == 'dsh':
+            if self.dsh_skills_root is None:
+                raise TargetUnavailable('DSH 目标未配置')
+            root = self.dsh_skills_root
+            expected = Path(row['last_root'])
+            if root.is_symlink():
+                raise TargetUnavailable('DSH skills 目录发生符号链接重定向')
         elif self.profiles_root is not None:
             root = self.profile_path(row['profile_name'])
             expected = Path(row['last_root'])
@@ -108,6 +119,9 @@ class TargetResolver:
         return (row['id'],row['name'],row['profile_name'],row['config_revision'],row['managed'],row['removed_at'],str(root),stat.st_dev,stat.st_ino,state)
 
     def editable(self, row):
+        # dsh 是固定只读目标：只经一次性 seed 授权，不进网页管理范围
+        if row['id'] == 'dsh':
+            return False
         return bool(self.profiles_root and row['id'] != 'hermes' and row['managed'] and not row['removed_at'] and Path(row['last_root']) == self.profiles_root / row['profile_name'] / 'skills')
 
     def catalog(self):
@@ -127,7 +141,7 @@ class TargetResolver:
             except (TargetUnavailable,OSError,RuntimeError) as exc:
                 reason = str(exc)
             editable = self.editable(row)
-            result.append(InstallTarget(id=key,name=row['name'],profile_name=row['profile_name'],install_path=row['last_root'],configured=bool(row['managed'] and not row['removed_at']),available=not reason,unavailable_reason=reason,editable=editable,deletable=editable and not active.get(key,0),removed=bool(row['removed_at']),active_installation_count=active.get(key,0),config_revision=row['config_revision']))
+            result.append(InstallTarget(id=key,provider=row.get('provider','hermes'),name=row['name'],profile_name=row['profile_name'],install_path=row['last_root'],configured=bool(row['managed'] and not row['removed_at']),available=not reason,unavailable_reason=reason,editable=editable,deletable=editable and not active.get(key,0),removed=bool(row['removed_at']),active_installation_count=active.get(key,0),config_revision=row['config_revision']))
         return result
 
     def profiles(self):
@@ -145,7 +159,7 @@ class TargetResolver:
                 self._validate_new_root(skills)
             except (TargetUnavailable,OSError,RuntimeError) as exc:
                 reason = str(exc)
-            existing = next((r for r in rows if r['profile_name']==directory.name and r['managed'] and not r['removed_at']),None)
+            existing = next((r for r in rows if r.get('provider','hermes')=='hermes' and r['profile_name']==directory.name and r['managed'] and not r['removed_at']),None)
             result.append(dict(profile_name=directory.name,skills_path=str(skills),available=not reason,unavailable_reason=reason,existing_target_id=existing['id'] if existing else None))
         return result
 
@@ -175,8 +189,8 @@ class TargetResolver:
         return self.store.create_install_target(target,profile_name,name.strip(),str(root))
 
     def mutate(self,target,revision,name=None):
-        if target=='hermes':
-            raise TargetConfigError('reserved_target','默认目录固定，只读且不可删除')
+        if target in ('hermes','dsh'):
+            raise TargetConfigError('reserved_target','固定目标只读，不可修改或删除')
         row = self._row(target)
         if not row or not self.editable(row):
             raise TargetConfigError('target_not_found','目标不存在、已移除或不在网页管理范围')

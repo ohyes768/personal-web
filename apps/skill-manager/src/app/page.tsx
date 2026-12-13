@@ -20,6 +20,7 @@ import {
   unpublishSkill,
 } from '@/lib/api';
 import type { TargetKey } from '@/lib/queue';
+import { isInstallTarget } from '@/lib/targets';
 import { runUnpublishBatch, type UnpublishItem, type UnpublishResult } from '@/lib/batchActions';
 import {
   errorBlockClass,
@@ -572,7 +573,7 @@ function SkillManagerPage() {
               将从 GitHub 拉取「{pendingClone.skillName}
               」的仓库到本机缓存目录（共享缓存更新会影响同仓库所有已安装 profile 的内容）。
               大仓库经代理可能需要数分钟，请耐心等待。
-            </p><ul className="mt-2 text-xs text-amber-700">{skills.filter(s => s.repository === skills.find(s => s.id === pendingClone.skillId)?.repository).flatMap(s => Object.entries(s.deployments).filter(([target,d]) => (target === 'hermes' || target.startsWith('hermes:profile:')) && d.status === 'active').map(([target]) => <li key={`${s.id}:${target}`}>共享缓存影响：{s.name} → {label(target)}</li>))}</ul></div>
+            </p><ul className="mt-2 text-xs text-amber-700">{skills.filter(s => s.repository === skills.find(s => s.id === pendingClone.skillId)?.repository).flatMap(s => Object.entries(s.deployments).filter(([target,d]) => isInstallTarget(target) && d.status === 'active').map(([target]) => <li key={`${s.id}:${target}`}>共享缓存影响：{s.name} → {label(target)}</li>))}</ul></div>
           }
           confirmLabel="开始同步"
           busy={actionBusy}

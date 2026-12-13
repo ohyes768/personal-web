@@ -477,6 +477,14 @@ services:
         target: ${HERMES_PROFILES_HOST_PATH:-/home/ohyes768/.hermes/profiles}
         bind:
           create_host_path: false
+      # NAS DSH 固定目标（~/.dsh/skills）：同路径挂载，宿主目录缺失启动失败
+      # （create_host_path:false），与 Hermes skills 挂载同口径。env 未设置时
+      # 后端不产生 dsh 目标，行为不变。
+      - type: bind
+        source: ${DSH_SKILLS_HOST_PATH:-/home/ohyes768/.dsh/skills}
+        target: ${DSH_SKILLS_HOST_PATH:-/home/ohyes768/.dsh/skills}
+        bind:
+          create_host_path: false
       - skill-manager-state:/app/state
       - ./deploy/fastgithub-ca.pem:/etc/ssl/fastgithub-ca.pem:ro
     environment:
@@ -485,6 +493,7 @@ services:
       - GITHUB_SKILL_CACHE_ROOT=${GITHUB_SKILL_CACHE_HOST_PATH:-}
       - HERMES_SKILLS_ROOT=${HERMES_SKILLS_HOST_PATH:-/home/ohyes768/.hermes/skills}
       - SKILL_MANAGER_HERMES_PROFILES_ROOT=${HERMES_PROFILES_HOST_PATH:-/home/ohyes768/.hermes/profiles}
+      - SKILL_MANAGER_DSH_SKILLS_ROOT=${DSH_SKILLS_HOST_PATH:-/home/ohyes768/.dsh/skills}
       - SKILL_MANAGER_HERMES_TARGETS=${SKILL_MANAGER_HERMES_TARGETS:-}
       - SKILL_MANAGER_STATE_DIR=/app/state
       - HTTPS_PROXY=http://host.docker.internal:38458
