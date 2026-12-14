@@ -1,0 +1,57 @@
+name: family-parking-bench
+
+services:
+  parking-python:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: family-parking-bench-python:latest
+    environment:
+      PARKING_DATA_DIR: /data
+    volumes:
+      - bench-python-data:/data
+      - bench-python-qr:/output
+    networks:
+      - bench-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8113/healthz', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  parking-go:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    image: family-parking-bench-go:latest
+    environment:
+      PARKING_DATA_DIR: /data
+    volumes:
+      - bench-go-data:/data
+      - bench-go-qr:/output
+    networks:
+      - bench-net
+    healthcheck:
+      test: ["CMD", "/parking", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  bench-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  bench-python-data:
+  bench-python-qr:
+  bench-go-data:
+  bench-go-qr:

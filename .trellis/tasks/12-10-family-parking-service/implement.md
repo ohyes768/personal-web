@@ -32,3 +32,13 @@ Android 端的开发顺序和专项验收见 [Android 开发计划](android-plan
 - [ ] 用两台 Android 手机验证公网读取、扫码选车、切换车辆和恢复上次选择。用已知地面位置检查 WGS84 字段与地图标记是否一致。
 - [ ] 两台设备分别提交旧、新位置。让旧记录离线留存并重启 App，再联网补传。预期 API 返回 `stale`，待同步提示消失，地图显示新位置。再模拟提交成功但响应丢失，验证重传同一报告不会产生重复更新。
 - [ ] 实测手机上生成地图截图和分享到微信。执行 [需求页](prd.md) 的 R1–R5 验收表，记录设备、网络、结果和未通过的项。
+
+## 泊记 Go 重构（已完成切换）
+
+2026-12-14 生产容器已切到 Go 实现（`backend/family-parking/go` + `Dockerfile.go`），Python 实现保留为回退基线。执行记录与实测见 [Go 重构计划](go-plan.md)。
+
+- [x] 跨语言契约对拍、Linux `go test -race`、同机三轮跑分达标（Go ≤15 MiB 且较 Python 降 ≥50%）。
+- [x] 切换生产：快照 → 停 Python → Go 挂原卷 → healthy → 数据一致 → App 公网契约验证。
+- [x] 隔离卷演练：备份恢复、回退 Python、空卷 guard、坏库 healthcheck、二维码补打。
+- [x] Android 侧新增 `GoServerContractTest`（App 的 Retrofit+Gson 栈直连真实 Go），applied/duplicate/409/stale/422/404 全通过；默认 opt-in 跳过，CI 单测 17 项无回归。
+- [ ] 观察 24 小时：家人真实上报一次后复核 `/api/parking/v1/vehicles` 与资源占用，再决定 Python 代码清理时间。

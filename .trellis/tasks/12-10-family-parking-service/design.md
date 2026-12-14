@@ -33,3 +33,7 @@ NAS 通过 `python -m parking.manage add --name "家用车" --qr /output/car.png
 ## 部署边界
 
 车辆读取与上报由公网 HTTPS 路由提供，任何能连接该地址的客户端都可以调用。车辆登记命令与数据卷只在 NAS 上操作。先用测试车辆从手机流量验证 TLS、路由和读写，再登记实际车辆。容器不单独映射宿主机端口，位置与备注留在 SQLite，HTTP 访问日志只需保留路径与状态。回滚时撤掉 nginx 路由并停止容器，SQLite 持久卷保留用于恢复。
+
+## 泊记 Go 重构（规划）
+
+保持 HTTP 和 SQLite 兼容，沿用现有 nginx 路由。服务替换回退时恢复 Python 容器及其健康检查，保留路由和当前数据卷。 详见 [Go 重构计划](go-plan.md)。

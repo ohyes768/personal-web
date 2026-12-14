@@ -1,0 +1,16 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background><color android:color="#00432F" /></background>
+    <foreground>
+        <inset android:inset="16%">
+            <bitmap android:src="@drawable/boji_launcher" android:gravity="fill" android:filter="true" />
+        </inset>
+    </foreground>
+    <monochrome>
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M54,49 C51,45 46,41 46,36 A8,8 0,1 1,62 36 C62,41 57,45 54,49 Z M54,32.5 a3.5,3.5 0,1 0,0 7 a3.5,3.5 0,1 0,0 -7 Z" />
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M24,66 Q24,60 30,59 L39,57 Q46,50 55,50 Q62,50 71,56 L81,58 L84,64 Q84,68 79,68 L78,68 A7,7 0,0 0,64 68 L44,68 A7,7 0,0 0,30 68 L27,68 Q24,68 24,66 Z M44,57 L54,57 L54,52.5 Q49,52.5 44,57 Z M57,52.5 L57,57 L68,57 Q62,53 57,52.5 Z M37,63 a5,5 0,1 0,0 10 a5,5 0,1 0,0 -10 M71,63 a5,5 0,1 0,0 10 a5,5 0,1 0,0 -10" />
+        </vector>
+    </monochrome>
+</adaptive-icon>

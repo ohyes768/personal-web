@@ -836,15 +836,21 @@ services:
       daily-review-backend: { condition: service_healthy }
 
   family-parking-backend:
-    build: { context: ./backend/family-parking }
+    # Go 实现（Dockerfile.go，运行镜像不依赖 Python）。回退：改回 build.context 并恢复 python 健康检查，
+    # 镜像 personal-web-family-parking-backend:python-b7809e9b 仍保留在本机。
+    build: { context: ./backend/family-parking, dockerfile: Dockerfile.go }
+    image: personal-web-family-parking-backend:go
     container_name: family-parking-backend
     restart: unless-stopped
     volumes:
       - family-parking-data:/data
       - family-parking-qr:/output
     networks: [app-net]
+    environment:
+      # 生产卷已含数据；若 /data 为空则拒绝启动，避免路径挂错时误建空库
+      - PARKING_REQUIRE_EXISTING_DB=1
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8113/healthz', timeout=3).close()"]
+      test: ["CMD", "/parking", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
