@@ -41,4 +41,4 @@ Android 端的开发顺序和专项验收见 [Android 开发计划](android-plan
 - [x] 切换生产：快照 → 停 Python → Go 挂原卷 → healthy → 数据一致 → App 公网契约验证。
 - [x] 隔离卷演练：备份恢复、回退 Python、空卷 guard、坏库 healthcheck、二维码补打。
 - [x] Android 侧新增 `GoServerContractTest`（App 的 Retrofit+Gson 栈直连真实 Go），applied/duplicate/409/stale/422/404 全通过；默认 opt-in 跳过，CI 单测 17 项无回归。
-- [ ] 观察 24 小时：家人真实上报一次后复核 `/api/parking/v1/vehicles` 与资源占用，再决定 Python 代码清理时间。
+- [x] 真实手机 App 上报收尾：2026-12-14 13:49 App 实测上报已落库（Go 接收、SQLite 完整性与外键校验通过、内存约 5 MiB、0 报错）；已取消 24h 观察并清理 NAS 旧 Python 备份镜像（159MB），Go 镜像 11.4MB 独立运行。

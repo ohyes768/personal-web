@@ -11,7 +11,7 @@
 | 3 HTTP 与 CLI | `go vet` + `go test`（Windows）+ `go test -race`（Linux golang:1.26.12 容器）全绿；二维码解码、补打、退出码通过 |
 | 4 同机对比 | 独立 Compose 项目 `family-parking-bench` 三轮跑分，见下方「实测」 |
 | 5 上线 | 11:33 切换：Python sqlite3 backup API 生成最终快照 → 停旧容器 → Go 挂原卷启动 → healthy；3 车 ID/记录与快照一致；App 走公网 `https://web.duomi77.cn:9443` 契约 9 项全通过 |
-| 6 回退与观察 | 隔离卷演练：Go 写→回退 Python 读一致；备份恢复可打开；空卷 guard 拒启；坏库 healthcheck 失败；补打字节一致。观察 24h 后再定 Python 代码清理 |
+| 6 回退与收尾 | 隔离卷演练：Go 写→回退 Python 读一致；备份恢复可打开；空卷 guard 拒启；坏库 healthcheck 失败；补打字节一致。13:49 真实手机 App 上报落库并通过校验；用户确认跳过 24h 观察，已删旧 Python 备份镜像（159MB）与 24h 定时任务；仓库保留 Python 代码便于后续随时重建回退 |
 
 **实测（NAS n100，独立 Compose 项目，每轮重建容器与卷，预热 5 min → 空闲 10 min 每 5 s 采样 → 负载 5 min 2 rps 读写 9:1）**
 
