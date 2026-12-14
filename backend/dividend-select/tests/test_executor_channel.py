@@ -325,6 +325,15 @@ class TestExecutorAPI:
         tc, _ = self._client(monkeypatch, tmp_path)
         assert tc.put("/analysis-executor", json={"executor": "auto"}).status_code == 400
 
+    def test_default_executor_settings_path_matches_data_dir(self):
+        """路由层开关落盘路径必须指向持久卷 DATA_DIR（与 main.py 同目录），防止重建容器丢失开关。"""
+        from src.api import routes
+        from src.utils.helpers import DATA_DIR
+
+        settings = routes._executor_settings()
+        assert settings._path.resolve() == (DATA_DIR / "analysis_executor.json").resolve()
+        assert (routes.PROJECT_ROOT / "data").resolve() == DATA_DIR.resolve()
+
     def test_session_branch_taskweb(self, monkeypatch, tmp_path):
         """executor=queue 的台账条目 → 下载走 task-web（不碰 Hermes）。"""
         from fastapi import FastAPI

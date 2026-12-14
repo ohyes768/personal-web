@@ -178,7 +178,7 @@ def _compute_yield_ttm(row, realtime_price, calculator) -> Optional[float]:
     return None
 
 # 创建路由
-PROJECT_ROOT = Path(__file__).parent.parent
+PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 router = APIRouter()
 
@@ -4045,7 +4045,7 @@ def _current_executor() -> str:
 def _executor_settings():
     from src.services.executor_settings import ExecutorSettings
 
-    return ExecutorSettings(PROJECT_ROOT / "data" / "analysis_executor.json")
+    return ExecutorSettings(DATA_DIR / "analysis_executor.json")
 
 
 @router.get("/valuation/runs/{run_id}/session")
