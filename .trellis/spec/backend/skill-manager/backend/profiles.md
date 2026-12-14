@@ -129,3 +129,7 @@ Correct：一次性 seed + live 读取 + 漂移降级 + 双路径预检；回滚
 ### Tests
 
 `tests/test_dsh_target.py`：未配置不出现、seed 一次性、漂移/缺失/符号链接降级、reserved_target、发布与占用 blocked、双路径预检、导出拒绝、下架不预检。
+
+### 预检补强（2026-12-14 review）
+
+invocation 布尔键（`disable-model-invocation` / `user-invocable`）同属 DSH 静默丢弃范围（严格布尔文法 true/false/yes/no/on/off/1/0），`_invocation_issue` 与 name/description 预检一并拦截；块标量值拒绝、引号包裹放行。残余不检项：`metadata` 嵌套 YAML 非法（无 PyYAML，保守不拦，DSH 仍整条丢弃）；frontmatter `name` 跨 Skill 重名遮蔽与源事后改坏无预警（已知范围外）。
