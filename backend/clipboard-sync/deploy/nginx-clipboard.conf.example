@@ -1,0 +1,92 @@
+# clipboard-sync Nginx 反向代理参考片段
+#
+# 使用说明：
+# 1. 将 upstream 指向实际容器名或宿主机回环地址（如 127.0.0.1:8080 或 clipboard-sync:8080）。
+# 2. 对外只暴露 /api/v1/clipboard 相关业务接口；/health 保持仅容器/内网可见。
+# 3. 若挂载到已启用站级 auth_basic 的 server 块，业务路径需显式 auth_basic off（应用自身通过 Bearer 令牌鉴权）。
+# 4. 禁止记录 Authorization 请求头和请求正文，关闭 proxy_request_buffering 避免明文剪贴板暂存到磁盘。
+
+# 可在 http {} 级别配置单 IP 限流区：
+# limit_req_zone $binary_remote_addr zone=clipboard_api:10m rate=10r/s;
+
+upstream clipboard_sync_backend {
+    server 127.0.0.1:8080;
+    keepalive 8;
+}
+
+# 放入启用 TLS 1.2/1.3 的 HTTPS server {} 内：
+# 仅放行已定义的业务接口（POST /api/v1/clipboard、GET /api/v1/clipboard/latest、POST /api/v1/clipboard/{id}/ack）
+location = /api/v1/clipboard {
+    auth_basic off;
+    # limit_req zone=clipboard_api burst=20 nodelay;
+
+    client_max_body_size 2m;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    proxy_cache off;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Authorization $http_authorization;
+
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 15s;
+    proxy_read_timeout 15s;
+
+    proxy_pass http://clipboard_sync_backend;
+}
+
+location = /api/v1/clipboard/latest {
+    auth_basic off;
+    # limit_req zone=clipboard_api burst=30 nodelay;
+
+    # 避免每 2 秒空轮询刷满访问日志（按需开启）
+    # access_log off;
+
+    proxy_buffering off;
+    proxy_cache off;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Authorization $http_authorization;
+
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 10s;
+
+    proxy_pass http://clipboard_sync_backend;
+}
+
+location ~ ^/api/v1/clipboard/[0-9a-f]{32}/ack$ {
+    auth_basic off;
+    # limit_req zone=clipboard_api burst=20 nodelay;
+
+    client_max_body_size 1k;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    proxy_cache off;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Authorization $http_authorization;
+
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 10s;
+
+    proxy_pass http://clipboard_sync_backend;
+}
+
+# 不要对外反代 /health；容器健康检查由内建子命令 `/clipboard-sync healthcheck` 在容器内执行。

@@ -1,0 +1,27 @@
+services:
+  clipboard-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: personal-web-clipboard-sync:latest
+    container_name: clipboard-sync
+    restart: unless-stopped
+    # 单副本运行：内存收件箱不可多副本水平扩展
+    env_file:
+      - .env
+    # 仅绑定宿主机回环供本机反代转发；若挂载到现有反代容器网络，可移除 ports 并接入外部网络
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/clipboard-sync", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

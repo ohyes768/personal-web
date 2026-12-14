@@ -53,7 +53,7 @@ NAS 部署脚本（Ubuntu Server + docker-compose.nas.yml）
   ./scripts/deploy-nas.sh <target> [side] [options]
 
 target:
-  dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | family-parking | nginx | all
+  dividend | douyin | rss-relay | macro | fund-select | housing-map | skill-manager | kids-catalog | index-trends | task-web | service-manager | daily-review | family-parking | clipboard-sync | nginx | all
   （nginx 只同步 nginx/web.conf 到 nginx 容器并 reload，不走 build/up，忽略 side）
 
 side:（默认 both）
@@ -296,6 +296,16 @@ get_backend_services() {
                     ;;
             esac
             ;;
+        clipboard-sync)
+            case "$side" in
+                backend|both) echo "clipboard-ntfy clipboard-sync-backend" ;;
+                frontend)    echo "" ;;
+                *)
+                    echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
         all)
             # side 现在如实生效：all frontend = 只重建 12 个前端静态产物（不碰容器），
             # all backend = 只部后端容器，all（both）= 两者都做。
@@ -320,9 +330,9 @@ get_backend_services() {
 get_frontend_apps() {
     local target="$1" side="$2"
     case "$target" in
-        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review|family-parking)
+        dividend|douyin|rss-relay|macro|fund-select|housing-map|skill-manager|kids-catalog|index-trends|task-web|service-manager|daily-review|family-parking|clipboard-sync)
             case "$side" in
-                frontend|both) [[ "$target" == "family-parking" ]] && echo "" || echo "$target" ;;
+                frontend|both) [[ "$target" == "family-parking" || "$target" == "clipboard-sync" ]] && echo "" || echo "$target" ;;
                 backend)      echo "" ;;
                 *)
                     echo "错误: side 必须是 backend | frontend | both，实际 '$side'" >&2

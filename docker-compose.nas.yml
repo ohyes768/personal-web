@@ -855,6 +855,87 @@ services:
       timeout: 5s
       retries: 3
 
+  # ---------------------------------------------------------------------------
+  # clipboard-sync（NFC 剪贴板跨设备同步 Go 服务 + 私有 ntfy 推送）
+  # 外网入口：https://clip.duomi77.cn:9443（复用 9443，nginx 按 server_name 分流，
+  # 不叠加站点 basic auth，分别走 Bearer Token 与 ntfy deny-all 独立 token）
+  # ---------------------------------------------------------------------------
+  clipboard-ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: clipboard-ntfy
+    restart: unless-stopped
+    command: ["serve"]
+    networks: [app-net]
+    environment:
+      - TZ=Asia/Shanghai
+      - NTFY_BASE_URL=https://clip.duomi77.cn:9443
+      - NTFY_LISTEN_HTTP=:2586
+      - NTFY_BEHIND_PROXY=true
+      - NTFY_AUTH_FILE=/var/lib/ntfy/user.db
+      - NTFY_AUTH_DEFAULT_ACCESS=deny-all
+      - NTFY_CACHE_FILE=/var/cache/ntfy/cache.db
+      - NTFY_CACHE_DURATION=10m
+      - NTFY_KEEPALIVE_INTERVAL=45s
+      - NTFY_ENABLE_LOGIN=true
+    volumes:
+      - clipboard-ntfy-data:/var/lib/ntfy
+      - clipboard-ntfy-cache:/var/cache/ntfy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 96m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 http://127.0.0.1:2586/v1/health -O - | grep -q '\"healthy\":true' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  clipboard-sync-backend:
+    build:
+      context: ./backend/clipboard-sync
+      dockerfile: Dockerfile
+    image: personal-web-clipboard-sync:latest
+    container_name: clipboard-sync-backend
+    restart: unless-stopped
+    networks: [app-net]
+    environment:
+      - TZ=Asia/Shanghai
+      - LISTEN_ADDR=:8114
+      - PHONE_TOKEN=${CLIPBOARD_PHONE_TOKEN:?CLIPBOARD_PHONE_TOKEN is required}
+      - WINDOWS_TOKEN=${CLIPBOARD_WINDOWS_TOKEN:?CLIPBOARD_WINDOWS_TOKEN is required}
+      - MESSAGE_TTL=${CLIPBOARD_MESSAGE_TTL:-5m}
+      - MAX_TEXT_BYTES=${CLIPBOARD_MAX_TEXT_BYTES:-262144}
+      - REAPER_INTERVAL=${CLIPBOARD_REAPER_INTERVAL:-10s}
+      - DEDUP_TTL=${CLIPBOARD_DEDUP_TTL:-10m}
+      - DEDUP_MAX_ENTRIES=${CLIPBOARD_DEDUP_MAX_ENTRIES:-512}
+      - RATE_LIMIT_POST_PER_MIN=${CLIPBOARD_RATE_LIMIT_POST_PER_MIN:-30}
+      - RATE_LIMIT_POST_BURST=${CLIPBOARD_RATE_LIMIT_POST_BURST:-10}
+      - RATE_LIMIT_GET_PER_MIN=${CLIPBOARD_RATE_LIMIT_GET_PER_MIN:-60}
+      - RATE_LIMIT_GET_BURST=${CLIPBOARD_RATE_LIMIT_GET_BURST:-20}
+      - RATE_LIMIT_ACK_PER_MIN=${CLIPBOARD_RATE_LIMIT_ACK_PER_MIN:-60}
+      - RATE_LIMIT_ACK_BURST=${CLIPBOARD_RATE_LIMIT_ACK_BURST:-20}
+      - NTFY_ENABLED=${CLIPBOARD_NTFY_ENABLED:-true}
+      - NTFY_BASE_URL=${CLIPBOARD_NTFY_BASE_URL:-http://clipboard-ntfy:2586}
+      - NTFY_TOPIC=${CLIPBOARD_NTFY_TOPIC:-}
+      - NTFY_TOKEN=${CLIPBOARD_NTFY_PUBLISH_TOKEN:-}
+      - LOG_LEVEL=${CLIPBOARD_LOG_LEVEL:-info}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/clipboard-sync", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
 # =============================================================================
 # 网络 & 数据卷
 # =============================================================================
@@ -871,6 +952,10 @@ networks:
     internal: true
 
 volumes:
+  clipboard-ntfy-data:
+    name: clipboard-ntfy-data
+  clipboard-ntfy-cache:
+    name: clipboard-ntfy-cache
   family-parking-data:
     name: family-parking-data
   family-parking-qr:
