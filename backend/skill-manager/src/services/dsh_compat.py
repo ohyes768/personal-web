@@ -18,12 +18,16 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from src.services.registry import parse_skill_md_frontmatter
+from src.services.registry import parse_skill_md_frontmatter, _FRONTMATTER_READ_BYTES
 
 # DSH 的 skill name 规则（dsh-skill src/index.ts SKILL_NAME）
 _DSH_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # YAML 块标量指示符（含 |、> 与 chomping/缩进指示变体）
 _BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?[0-9]*$")
+# DSH invocation 布尔文法（parseInvocationPolicy：true/false/yes/no/on/off/1/0，大小写不敏感）
+_DSH_BOOLEAN_RE = re.compile(r"^(true|false|yes|no|on|off|1|0)$", re.IGNORECASE)
+# DSH 会按严格布尔文法解析的可选键；非法值整条 Skill 被静默丢弃
+_INVOCATION_KEYS = ("disable-model-invocation", "user-invocable")
 
 
 def _scalar_value(value: str) -> str:
@@ -34,6 +38,34 @@ def _scalar_value(value: str) -> str:
             return body.replace("''", "'")
         return body
     return value
+
+
+def _invocation_issue(source: Path) -> str | None:
+    """DSH 对 disable-model-invocation / user-invocable 走严格布尔文法，
+    非法拼写或非布尔值会让整条 Skill 被静默丢弃（dsh-skill-filesystem
+    parseInvocationPolicy）；publish 与 name/description 同样前置拦截。"""
+    try:
+        head = source.joinpath("SKILL.md").read_bytes()[:_FRONTMATTER_READ_BYTES].decode(
+            "utf-8", errors="replace"
+        )
+    except OSError:
+        return None  # 文件缺失由源校验负责，这里不重复报
+    if not head.startswith("---"):
+        return None  # 围栏缺失已由 name/description 预检拦截
+    for line in head.splitlines()[1:]:
+        stripped = line.strip()
+        if stripped == "---":
+            break
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        key, _, raw = stripped.partition(":")
+        key = key.strip().lower()
+        if key not in _INVOCATION_KEYS:
+            continue
+        value = raw.strip()
+        if not value or _BLOCK_SCALAR_RE.match(value) or not _DSH_BOOLEAN_RE.match(_scalar_value(value)):
+            return f"{key} 的值 {raw.strip()!r} 不是 DSH 认可的布尔（true/false/yes/no/on/off/1/0），DSH 会整条丢弃该 Skill"
+    return None
 
 
 def dsh_compat_issue(source: Path) -> str | None:
@@ -52,4 +84,4 @@ def dsh_compat_issue(source: Path) -> str | None:
         return "frontmatter 缺少 description 或 description 是多行块标量（DSH 要求非空单行标量）"
     if not _scalar_value(description.strip()).strip():
         return "frontmatter 的 description 为空（DSH 要求非空）"
-    return None
+    return _invocation_issue(source)

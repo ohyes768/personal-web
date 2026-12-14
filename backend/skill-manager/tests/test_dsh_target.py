@@ -292,3 +292,16 @@ def test_dsh_allows_unpublish_after_source_becomes_incompatible(client, roots):
     (roots.source_root / "alpha" / "SKILL.md").write_text("---\nname: 新技能\ndescription: x\n---\n", encoding="utf-8")
     assert client.request("DELETE", "/api/skills/alpha/targets/dsh", json={"password": PASSWORD}).status_code == 200
     assert not link.exists()
+
+
+def test_dsh_compat_rejects_invalid_invocation_booleans(roots):
+    from src.services.dsh_compat import dsh_compat_issue
+
+    bad = _write_skill(roots.source_root, "bad-invocation", "---\nname: bad-invocation\ndescription: 合规\ndisable-model-invocation: 是\n---\n")
+    issue = dsh_compat_issue(bad)
+    assert issue and "disable-model-invocation" in issue and "布尔" in issue
+    block = _write_skill(roots.source_root, "block-invocation", "---\nname: block-invocation\ndescription: 合规\nuser-invocable: |\n  多行\n---\n")
+    assert dsh_compat_issue(block) and "user-invocable" in dsh_compat_issue(block)
+    for good_value in ("true", "FALSE", "Yes", "off", "1", "0", '"true"', "'no'"):
+        path = _write_skill(roots.source_root, f"good-invocation-{good_value.strip(chr(34)+chr(39)).lower()}", f"---\nname: good-invocation\ndescription: 合规\ndisable-model-invocation: {good_value}\n---\n")
+        assert dsh_compat_issue(path) is None, good_value
