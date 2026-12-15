@@ -16,6 +16,9 @@ enum class TagCheck {
 }
 
 object TagVerifier {
+    fun isSimulation(debug: Boolean, verified: Boolean, hasTagData: Boolean): Boolean =
+        debug && !verified && !hasTagData
+
     /**
      * Pure decision over the MIME records found in the launch intent.
      * [records] is `(mimeType lower-cased, payload)` for every MIME record in every message.

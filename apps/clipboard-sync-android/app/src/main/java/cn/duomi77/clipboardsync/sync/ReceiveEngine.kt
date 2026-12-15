@@ -25,22 +25,24 @@ class ReceiveEngine(
 ) {
     sealed interface Outcome {
         data object Empty : Outcome
+        /** Valid message present but writing is not allowed right now (screen locked): nothing written, nothing ACKed. */
+        data class Deferred(val id: String) : Outcome
         data class Written(val id: String, val acked: Boolean, val bytes: Int) : Outcome
         data class AlreadyWritten(val id: String, val acked: Boolean) : Outcome
         data class Rejected(val reason: String) : Outcome
         data class Failed(val label: String) : Outcome
     }
 
-    fun receiveOnce(): Outcome {
+    fun receiveOnce(allowWrite: () -> Boolean = { true }): Outcome {
         val message = when (val r = api.latest()) {
             is ApiResult.Success -> r.data ?: return Outcome.Empty
             is ApiResult.Failure -> return Outcome.Failed(r.error.label)
             is ApiResult.NetworkFailure -> return Outcome.Failed("网络错误")
         }
-        return handle(message)
+        return handle(message, allowWrite)
     }
 
-    private fun handle(m: MessageResponse): Outcome {
+    private fun handle(m: MessageResponse, allowWrite: () -> Boolean): Outcome {
         if (m.from != "windows") return Outcome.Rejected("来源异常: ${m.from}")
         if (!PayloadValidator.isValidMessageId(m.id)) return Outcome.Rejected("消息 id 格式非法")
         val text = m.text ?: return Outcome.Rejected("内容为空")
@@ -53,6 +55,7 @@ class ReceiveEngine(
         if (payload is PayloadValidator.Result.Invalid) return Outcome.Rejected(payload.reason)
         if (!expiresAt.isAfter(now())) return Outcome.Rejected("消息已过期")
         val alreadyWritten = m.id == lastWrittenId()
+        if (!alreadyWritten && !allowWrite()) return Outcome.Deferred(m.id)
         if (!alreadyWritten) {
             clipboard.writeText(text)
             rememberWrittenId(m.id)

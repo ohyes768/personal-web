@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.duomi77.clipboardsync.Graph
+import cn.duomi77.clipboardsync.background.ReceiveService
 import cn.duomi77.clipboardsync.clipboard.PayloadValidator
 import cn.duomi77.clipboardsync.diag.DiagLog
 import cn.duomi77.clipboardsync.sync.SendJob
@@ -78,7 +79,7 @@ class NfcSendViewModel(private val saved: SavedStateHandle) : ViewModel() {
             _phase.value = SendPhase.WaitingFocus
             if (!awaitFocus()) return@launch abort("未获得窗口焦点或屏幕已锁定，请解锁后再碰一次贴纸", testMode)
             _phase.value = SendPhase.Sending(0)
-            val outcome = withContext(Dispatchers.IO) { performSend() }
+            val outcome = withContext(Dispatchers.IO) { performSend(testMode) }
             finish(outcome, testMode)
         }
     }
@@ -94,9 +95,11 @@ class NfcSendViewModel(private val saved: SavedStateHandle) : ViewModel() {
         return false
     }
 
-    private suspend fun performSend(): SendOutcome {
+    private suspend fun performSend(testMode: Boolean): SendOutcome {
         val api = Graph.api() ?: return SendOutcome.Failed("请先在设置中填写服务器地址与手机令牌", 0)
         val text = Graph.gate.withRead { Graph.clipboard.readText() }
+        // Snapshot first so the reconnect catch-up cannot change what this tap sends.
+        if (!testMode) ReceiveService.resumeIfNeeded(Graph.appContext)
         DiagLog.log("nfc_send", "read ${if (text == null) "empty" else "${text.toByteArray().size} bytes"}")
         if (text == null) return SendOutcome.Failed("剪贴板为空或不是文本", 0)
         when (val v = PayloadValidator.validate(text)) {
@@ -126,7 +129,7 @@ class NfcSendViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     private suspend fun finish(outcome: SendOutcome, testMode: Boolean) {
         val (text, ok) = when (outcome) {
-            is SendOutcome.Sent -> "已发送到 NAS（HTTP ${outcome.httpStatus}）" to true
+            is SendOutcome.Sent -> "已发送" to true
             is SendOutcome.Failed -> outcome.label to false
             SendOutcome.Cancelled -> return
         }

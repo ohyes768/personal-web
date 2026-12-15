@@ -71,7 +71,19 @@ class SendViewModel : ViewModel() {
 class ReceiveViewModel : ViewModel() {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
-    private var lastWrittenId: String? = null
+    private val store = cn.duomi77.clipboardsync.background.ReceiveStateStore(cn.duomi77.clipboardsync.Graph.appContext)
+    private val _autoReceive = MutableStateFlow(store.autoReceive)
+    val autoReceive: StateFlow<Boolean> = _autoReceive.asStateFlow()
+    val serviceStatus: StateFlow<cn.duomi77.clipboardsync.sync.ReceiveStatus> = cn.duomi77.clipboardsync.background.ReceiveState.status
+
+    fun setAutoReceive(enabled: Boolean) {
+        store.autoReceive = enabled
+        _autoReceive.value = enabled
+        DiagLog.log("auto-receive", if (enabled) "enabled" else "disabled")
+        val context = cn.duomi77.clipboardsync.Graph.appContext
+        if (enabled) cn.duomi77.clipboardsync.background.ReceiveService.start(context)
+        else cn.duomi77.clipboardsync.background.ReceiveService.stop(context)
+    }
 
     fun receive() {
         val api = Graph.api() ?: run {
@@ -79,7 +91,7 @@ class ReceiveViewModel : ViewModel() {
             return
         }
         _status.value = Status(running = true)
-        val engine = ReceiveEngine(api, Graph.clipboard, { lastWrittenId }, { lastWrittenId = it })
+        val engine = ReceiveEngine(api, Graph.clipboard, { store.lastWrittenId }, { store.lastWrittenId = it })
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { engine.receiveOnce() }
             DiagLog.log("receive", outcome.label)
@@ -90,6 +102,7 @@ class ReceiveViewModel : ViewModel() {
     private val ReceiveEngine.Outcome.label: String
         get() = when (this) {
             ReceiveEngine.Outcome.Empty -> "收件箱为空（204）"
+            is ReceiveEngine.Outcome.Deferred -> "屏幕已锁定，未写入；解锁后补查"
             is ReceiveEngine.Outcome.Written -> "已写入剪贴板 ${bytes} 字节，id $id\nACK ${if (acked) "成功" else "失败，下次拉取时补发"}"
             is ReceiveEngine.Outcome.AlreadyWritten -> "该消息上次已写入，未重复写入\nACK ${if (acked) "成功" else "失败"}"
             is ReceiveEngine.Outcome.Rejected -> "已忽略：$reason"
@@ -100,10 +113,12 @@ class ReceiveViewModel : ViewModel() {
 class SettingsViewModel : ViewModel() {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
-    val initial: Settings = Graph.settings()
+    var initial: Settings = Graph.settings()
+        private set
 
     fun save(settings: Settings) {
         Graph.store.save(settings)
+        initial = settings
         DiagLog.log("settings", "saved")
         _status.value = Status(text = "已保存", ok = true)
     }

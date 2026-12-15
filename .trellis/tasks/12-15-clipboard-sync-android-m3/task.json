@@ -1,0 +1,28 @@
+{
+  "id": "clipboard-sync-android-m3",
+  "name": "clipboard-sync-android-m3",
+  "title": "Android clipboard sync M3: ntfy auto-receive",
+  "description": "Foreground dataSync service holding one ntfy JSON subscription; clipboard_available triggers latest->validate->write->ACK with backoff reconnect, catch-up query, lock-screen deferral, status notification, diagnostics",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend/douyin-processor",
+  "priority": "P2",
+  "creator": "jackson.tang",
+  "assignee": "jackson.tang",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-15-clipboard-sync-android",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "package": "apps/clipboard-sync-android"
+  }
+}

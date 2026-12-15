@@ -3,6 +3,7 @@ package cn.duomi77.clipboardsync.nfc
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.nfc.NfcAdapter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -86,8 +87,11 @@ class NfcSendActivity : ComponentActivity() {
     private fun handle(intent: Intent) {
         val records = NfcIntents.mimeRecords(intent)
         // adb-simulated launches carry no NdefMessage: debug builds treat that as a test trigger.
-        val testMode = BuildConfig.DEBUG && records.isEmpty()
         val verified = intent.getBooleanExtra(EXTRA_VERIFIED, false)
+        val testMode = TagVerifier.isSimulation(
+            BuildConfig.DEBUG, verified,
+            intent.hasExtra(NfcAdapter.EXTRA_TAG) || intent.hasExtra(NfcAdapter.EXTRA_NDEF_MESSAGES),
+        )
         val check = when {
             verified -> TagCheck.MATCH
             testMode -> TagCheck.MATCH
@@ -108,7 +112,7 @@ private fun SendPage(phase: SendPhase) {
     val line = when (phase) {
         SendPhase.Idle, is SendPhase.Preparing -> "正在准备…"
         SendPhase.WaitingFocus -> "等待屏幕就绪…"
-        is SendPhase.Sending -> "正在发送（第 ${phase.attempt + 1} 次）…"
+        is SendPhase.Sending -> if (phase.attempt == 0) "正在发送…" else "正在重试…"
         is SendPhase.Finished -> phase.text
         SendPhase.Dismissed -> ""
     }
@@ -131,7 +135,7 @@ private fun SendPage(phase: SendPhase) {
         if (testMode) {
             Spacer(Modifier.height(24.dp))
             Text(
-                "测试模式（无标签，仅 debug 构建）",
+                "模拟触发",
                 color = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(8.dp),
                 textAlign = TextAlign.Center,

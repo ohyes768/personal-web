@@ -22,6 +22,8 @@ class ClipboardSyncApp : Application() {
 }
 
 object Graph {
+    lateinit var appContext: Context
+        private set
     lateinit var store: CredentialStore
         private set
     lateinit var clipboard: ClipboardReaderWriter
@@ -33,6 +35,7 @@ object Graph {
 
     fun init(context: Context) {
         val appContext = context.applicationContext
+        this.appContext = appContext
         store = KeystoreCredentialStore(appContext)
         clipboard = AndroidClipboard(appContext)
         tagBindings = TagBindingStore(appContext)

@@ -1,36 +1,29 @@
 package cn.duomi77.clipboardsync
 
-import android.os.Bundle
 import android.content.Intent
 import android.nfc.NfcAdapter
+import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Nfc
-import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import cn.duomi77.clipboardsync.background.ReceiveService
+import cn.duomi77.clipboardsync.diag.DiagLog
 import cn.duomi77.clipboardsync.nfc.NfcSendActivity
 import cn.duomi77.clipboardsync.nfc.NfcTagIo
 import cn.duomi77.clipboardsync.sync.TriggerMerger
 import cn.duomi77.clipboardsync.ui.DiagnosticsScreen
-import cn.duomi77.clipboardsync.diag.DiagLog
-import cn.duomi77.clipboardsync.ui.ReceiveScreen
-import cn.duomi77.clipboardsync.ui.SendScreen
+import cn.duomi77.clipboardsync.ui.HomeScreen
 import cn.duomi77.clipboardsync.ui.SettingsScreen
 import cn.duomi77.clipboardsync.ui.TagManagerScreen
 
@@ -40,6 +33,14 @@ class MainActivity : ComponentActivity() {
         handleLaunch(intent, restored = savedInstanceState != null)
         setContent {
             ClipboardSyncTheme { AppScaffold() }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A sticker launch must capture the outbound clipboard before catch-up can overwrite it.
+        if (!intent.hasExtra(NfcAdapter.EXTRA_TAG) && !intent.hasExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)) {
+            ReceiveService.resumeIfNeeded(this)
         }
     }
 
@@ -95,38 +96,26 @@ class MainActivity : ComponentActivity() {
 
 @Volatile private var lastNfcLaunchAt = 0L
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    SEND("发送", Icons.Outlined.Send),
-    RECEIVE("接收", Icons.Outlined.ContentPaste),
-    TAG("贴纸", Icons.Outlined.Nfc),
-    SETTINGS("设置", Icons.Outlined.Settings),
-    DIAG("诊断", Icons.Outlined.Info),
-}
+private enum class Page { HOME, TAG, SETTINGS, DIAG }
 
 @Composable
 private fun AppScaffold() {
-    var tab by rememberSaveable { mutableStateOf(Tab.SEND) }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label) },
-                    )
-                }
+    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    BackHandler(enabled = page != Page.HOME) { page = Page.HOME }
+    Scaffold { inner ->
+        Column(Modifier.padding(inner)) {
+            if (page != Page.HOME) {
+                TextButton(onClick = { page = Page.HOME }) { Text("返回首页") }
             }
-        },
-    ) { inner ->
-        androidx.compose.foundation.layout.Box(Modifier.padding(inner)) {
-            when (tab) {
-                Tab.SEND -> SendScreen()
-                Tab.RECEIVE -> ReceiveScreen()
-                Tab.TAG -> TagManagerScreen()
-                Tab.SETTINGS -> SettingsScreen()
-                Tab.DIAG -> DiagnosticsScreen()
+            when (page) {
+                Page.HOME -> HomeScreen(
+                    onSettings = { page = Page.SETTINGS },
+                    onTags = { page = Page.TAG },
+                    onDiagnostics = { page = Page.DIAG },
+                )
+                Page.TAG -> TagManagerScreen()
+                Page.SETTINGS -> SettingsScreen()
+                Page.DIAG -> DiagnosticsScreen()
             }
         }
     }
