@@ -35,7 +35,8 @@ export interface SignedHistory {
   };
 }
 
-export const SOURCE_LABELS = { auction: '法拍成交', signed: '普通签约' } as const;
+// 按钮顺序即渲染顺序: 普约在前, 法拍在后 (用户习惯签约价优先)。
+export const SOURCE_LABELS = { signed: '普通签约', auction: '法拍成交' } as const;
 export type PriceSource = keyof typeof SOURCE_LABELS;
 
 // 来源参数: 未知/缺失一律回退法拍（页面默认视图），不做静默猜测。
