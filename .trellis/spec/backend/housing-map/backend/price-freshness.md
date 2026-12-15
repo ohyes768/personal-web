@@ -86,7 +86,7 @@ sources: {<sid>: {outcome, reason, partial, errors[]}}
 
 ## 10. 小区价格详情页（10-12，2026-12-14）
 
-- 路由 `/map/prices?community=<id>&source=auction|signed`（`src/app/prices/page.tsx`）。`source` 缺省/非法一律回退 `auction`；可选 `month`/`record` 用于突出卡片引用的那一条。
+- 路由 `/map/prices?community=<id>&source=auction|signed`（`src/app/prices/page.tsx`）。`source` 缺省/非法一律回退 `signed`（签约优先，只有显式 `source=auction` 才看法拍）；可选 `month`/`record` 用于突出卡片引用的那一条。详情页也可作为应用内「价格详情」页签打开（AppTabs `prices` 项），卡片/总览走势图左键均为应用内切换。
 - **月度签约序列只有一个解析实现**：`src/services/price_series.py` 的 `record_points` / `community_signed_series`。全览页（`second_hand_overview`）与详情页（`signed_history`）都走它——两处各写一份必然算出不同走势。改动任一处解析逻辑都要同步跑两个测试文件。
 - `GET /api/communities/{id}/signed-history` 契约：`available=false` + 200 = 小区在台账里但没有有效月度签约点（**不是错误**）；小区未知 404；存储损坏 503。`reference.kind` 区分 `signed`/`listing`，挂牌兜底**不产出任何月度点**、`month` 恒 null。`reference.month` 缺失保持 null。
 - 合并来源小区按主小区 id 查询时，月度序列**与**价格依据都要借用 fallback 成员（`community_filters.COMMUNITY_MERGE_GROUPS`）。只借序列不借依据，会出现"卡片有价、详情页暂无当前价"。

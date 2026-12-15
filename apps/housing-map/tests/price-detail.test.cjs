@@ -50,12 +50,12 @@ test('total price is 万元 with two decimals and never zero', () => {
 // 来源参数与链接
 // ---------------------------------------------------------------------------
 
-test('unknown source falls back to auction and labels are both present', () => {
+test('unknown source falls back to signed and labels are both present', () => {
   assert.equal(parseSource('signed'), 'signed');
   assert.equal(parseSource('auction'), 'auction');
-  // 未知/缺失不得静默挑一个不相关的视图
-  assert.equal(parseSource(null), 'auction');
-  assert.equal(parseSource('bogus'), 'auction');
+  // 未知/缺失回退普通签约（签约优先）; 只有显式 auction 才看法拍
+  assert.equal(parseSource(null), 'signed');
+  assert.equal(parseSource('bogus'), 'signed');
   // 按钮顺序: 普约在前, 法拍在后
   assert.deepEqual(Object.keys(SOURCE_LABELS), ['signed', 'auction']);
 });

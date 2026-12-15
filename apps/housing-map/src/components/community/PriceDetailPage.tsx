@@ -276,7 +276,8 @@ export default function PriceDetailPage({ basePath = '/map/prices', onBack }: {
   }, []);
 
   const community = params?.community ?? '';
-  const source = params?.source ?? 'auction';
+  // 首帧(未读 URL 前)与缺参时同为签约优先, 与 parseSource 的兜底一致。
+  const source = params?.source ?? 'signed';
   // 缺少小区参数是使用错误，不是加载中：直接派生，不用 effect 去写状态。
   const missingCommunity = params !== null && community === '';
   const key = `${community}/${source}/${attempt}`;
