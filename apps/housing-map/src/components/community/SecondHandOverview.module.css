@@ -80,6 +80,11 @@
 .monthly .card { cursor: default; }
 .monthly .card:hover { background: #fff; border-color: var(--line); }
 .monthly .note { margin-bottom: 0; }
+/* 均价走势可点击 (10-12): 迷你图 + 「详情 ›」提示, 悬停/键盘焦点给反馈。 */
+.trendLink { display: inline-grid; gap: .15rem; justify-items: start; color: inherit; text-decoration: none; cursor: pointer; }
+.trendLink:hover, .trendLink:focus-visible { outline: 2px solid var(--accent, #17664e); outline-offset: 2px; border-radius: .25rem; }
+.trendHint { font-size: .68rem; color: var(--accent, #17664e); opacity: .75; }
+.trendLink:hover .trendHint, .trendLink:focus-visible .trendHint { opacity: 1; }
 .sparkline { color: #17664e; display: block; }
 .sparklineCell { display: inline-grid; gap: .15rem; justify-items: start; }
 .sparkExtreme { stroke: #859d91; stroke-width: 1; }

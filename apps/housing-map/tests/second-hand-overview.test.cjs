@@ -185,3 +185,24 @@ test('latest signings section renders the newest snapshot only, or empty state',
   assert.doesNotMatch(empty, /signingsChip/);
   assert.equal((empty.match(/class="card"/g) ?? []).length, 3);
 });
+
+test('trend sparkline links to the price detail with month highlight', () => {
+  const { SecondHandOverviewView } = require('../src/components/community/SecondHandOverview.tsx');
+  const rows = [
+    { community_id: 'a', community_name: '风雅花园', street: '西兴', deal_avg_price: 30000, deal_month: '2026-10',
+      mom_percent: null, deal_count: null, counts_captured_at: null, rent_to_sale_ratio: null,
+      rent_sample_count: null, rent_captured_at: null,
+      price_trend: [{ month: '2026-09', avg_price: 29000 }, { month: '2026-10', avg_price: 30000 }] },
+    { community_id: 'b', community_name: '滨江花园', street: null, deal_avg_price: null, deal_month: null,
+      mom_percent: null, deal_count: null, counts_captured_at: null, rent_to_sale_ratio: null,
+      rent_sample_count: null, rent_captured_at: null },
+  ];
+  const html = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: { month: '2026-10', streets: [], rows } }));
+  // 有走势: 渲染为指向价格详情的链接, 带当前月份用于高亮
+  assert.match(html, /href="\/map\/prices\?community=a&amp;source=signed&amp;month=2026-10"/);
+  assert.match(html, /详情 ›/);
+  assert.match(html, /aria-label="风雅花园 月度均价走势，查看价格详情"/);
+  // 无走势(不足 2 个月): 保持 '—', 不可点
+  assert.match(html, /<td>—<\/td>/);
+  assert.doesNotMatch(html, /community=b&source=signed/);
+});

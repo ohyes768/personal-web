@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -51,7 +52,12 @@ from src.core.windows import OBSERVATION_MONTHS, WINDOW_MONTHS, generate_fixed_w
 from src.core.weekly import WeeklyModelBuilder, project_week
 from src.core.weeks import FIXED_WINDOW_OBSERVATION_YEARS, shift_years
 from src.data import provider as pv
-from src.data.trading_calendar import CalendarUnavailableError, TradingCalendar, XshgTradingCalendar
+from src.data.trading_calendar import (
+    CalendarUnavailableError,
+    TradingCalendar,
+    XshgTradingCalendar,
+    diff_calendar_vs_market,
+)
 from src.data.validate import (
     MonthlySeries,
     WeeklySeries,
@@ -66,6 +72,7 @@ from src.data.validate import (
 from src.services.store import Store, now_iso
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+logger = logging.getLogger(__name__)
 # 月线归档（TrendService）仍是单指数历史档案，固定沪深300；周线管线走指数注册表。
 INDEX_CODE = DEFAULT_INDEX_CODE
 SYMBOL = "sh000300"
@@ -546,6 +553,10 @@ class WeeklyTrendService:
         if expected is not None and expected.isoformat() not in daily_closes:
             raise ValueError(f"日线未覆盖最近应已收盘的会话日: {expected}")
 
+        # 日历与行情事实对账：腾讯有 K 线的日子才是真交易日。只告警不阻断——
+        # 节假日表与交易所休市偶有一天之差（如 2024 除夕），或供应商偶发缺日线。
+        self._warn_calendar_drift(index_code, calendar, daily_bars)
+
         # 周K收盘与当周最后交易日日线交叉校验（0.01 显示精度容差）
         for sample in series.samples[-60:]:
             bar = series.week_of(sample.week_start)
@@ -557,6 +568,21 @@ class WeeklyTrendService:
                     f"日线 {daily_closes.get(sample.trade_date)}"
                 )
         return series, daily_bars
+
+    def _warn_calendar_drift(
+        self, index_code: str, calendar: TradingCalendar, daily_bars: list[Any]
+    ) -> None:
+        """日历与腾讯日线对账，不一致只记一条 WARNING，不影响刷新结果。"""
+        bar_dates = [date.fromisoformat(b.date) for b in daily_bars]
+        closed_with_bars, missing = diff_calendar_vs_market(calendar, bar_dates)
+        if not closed_with_bars and not missing:
+            return
+        logger.warning(
+            "交易日历与行情事实不一致: %s 日历休市但有日线=%s 日历开市但缺日线=%s",
+            index_code,
+            [d.isoformat() for d in closed_with_bars[:10]],
+            [d.isoformat() for d in missing[:10]],
+        )
 
     # ---- 2. 纯计算 ----
     def compute_models(self, index_code: str, series: WeeklySeries) -> list[Any]:

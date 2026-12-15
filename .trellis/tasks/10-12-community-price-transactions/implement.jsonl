@@ -1,1 +1,6 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/housing-map/backend/price-freshness.md", "reason": "价格读取投影、双价槽位与 6 个月/30 天时效规则；新增签约历史接口必须沿用同一口径"}
+{"file": ".trellis/spec/backend/housing-map/backend/index.md", "reason": "housing-map 后端改动前的检查清单与质量门禁"}
+{"file": ".trellis/spec/guides/housing-map-auctions.md", "reason": "法拍记录关联与成交属性口径，法拍详情视图复用"}
+{"file": ".trellis/spec/guides/housing-map-merge.md", "reason": "合并小区借价规则，详情页月度序列与价格依据必须一致借用"}
+{"file": ".trellis/tasks/10-12-community-price-transactions/design.md", "reason": "本任务的接口契约与技术设计"}
+{"file": ".trellis/tasks/10-12-community-price-transactions/verification.md", "reason": "实施偏差记录（查询参数路由）与验证证据"}

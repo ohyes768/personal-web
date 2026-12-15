@@ -3,7 +3,7 @@
   "name": "community-price-transactions",
   "title": "小区价格卡片跳转与交易详情价格展示",
   "description": "小区法拍及签约价格卡片跳转、交易记录与详情价格展示",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "fullstack",
   "scope": "housing-map",
   "package": "housing-map",

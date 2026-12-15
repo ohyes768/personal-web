@@ -23,6 +23,8 @@ export interface AuctionRecord extends AuctionRound {
   rounds: AuctionRound[];
 }
 export interface AuctionHistory {
+  community_id?: string;
+  community_name?: string | null; // 后端按台账补出；标题用它而不是裸 id
   available: boolean;
   last_run: { complete: boolean; finished_at: string } | null;
   source: string;

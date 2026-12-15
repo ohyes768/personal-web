@@ -1,0 +1,408 @@
+/* 小区价格详情页（静态导出下的查询参数页 /map/prices）。配色与全览页一致。 */
+.page {
+  --ink: #17322b;
+  --muted: #4e655e;
+  --line: #d4e1db;
+  --accent: #17664e;
+  --accent-warm: #de8f0e;
+  max-width: 62rem;
+  width: 100%;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.25rem);
+  color: var(--ink);
+  background: #fff;
+  min-height: 100vh;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 1rem;
+}
+
+.header h1 {
+  font-size: clamp(1.4rem, 3.5vw, 2rem);
+  margin: 0;
+}
+
+.headerMeta {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.3rem 0.85rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.backLink:hover,
+.backLink:focus-visible {
+  background: #e9f4ee;
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 来源切换: 键盘可达, 选中态靠 aria-pressed 表达, 不靠颜色单独承载语义。 */
+.sourceSwitch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  overflow: hidden;
+  background: #fff;
+  margin-bottom: 1rem;
+}
+
+.sourceSwitch button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+}
+
+.sourceSwitch button + button {
+  border-left: 1px solid var(--line);
+}
+
+.sourceSwitch button[aria-pressed='true'] {
+  background: #e9f4ee;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sourceSwitch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  background: #fbfdfc;
+  min-width: 0;
+}
+
+.cardLabel {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.cardValue {
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: 0.15rem;
+}
+
+.cardValue small {
+  font-size: 0.62em;
+  font-weight: 500;
+  margin-left: 0.15rem;
+}
+
+.cardMeta {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+  line-height: 1.5;
+}
+
+.highlight {
+  border-top-color: var(--accent-warm);
+  background: #fdf8ef;
+}
+
+.chart {
+  margin-bottom: 1rem;
+}
+
+.chartToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.chartUnit {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.rangeSwitch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  overflow: hidden;
+  background: #fff;
+}
+
+.rangeSwitch button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+}
+
+.rangeSwitch button + button {
+  border-left: 1px solid var(--line);
+}
+
+.rangeSwitch button[aria-pressed='true'],
+.rangeActive {
+  background: #e9f4ee;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rangeSwitch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.chartFrame {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'y plot' '. x';
+  column-gap: 0.5rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.6rem 0.8rem 0.35rem;
+}
+
+.chartYAxis {
+  grid-area: y;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0.15rem 0;
+}
+
+.chartPlot {
+  grid-area: plot;
+  position: relative;
+}
+
+.chartPlot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chartXAxis {
+  grid-area: x;
+  position: relative;
+  height: 1.1rem;
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chartXAxis span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.chartXAxis span[data-side='center'] {
+  transform: translateX(-50%);
+}
+
+.chartXAxis span[data-side='right'] {
+  transform: translateX(-100%);
+}
+
+.chartGrid {
+  stroke: #e4ede9;
+  stroke-width: 1;
+}
+
+.chartCrosshair {
+  stroke: #859d91;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chartTooltip {
+  position: absolute;
+  top: 0.35rem;
+  z-index: 2;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 8px rgba(23, 50, 43, 0.12);
+  font-size: 0.74rem;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chartTooltip[data-side='center'] {
+  transform: translateX(-50%);
+}
+
+.chartTooltip[data-side='right'] {
+  transform: translateX(-100%);
+}
+
+.tooltipRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 月度明细表: 曲线之外提供可精确读取的数字, 窄屏可横向滚动。 */
+.tableWrap {
+  overflow: auto;
+  max-height: 22rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.tableWrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f1f6f3;
+  text-align: right;
+  padding: 0.4rem 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tableWrap thead th:first-child {
+  text-align: left;
+}
+
+.tableWrap tbody td {
+  text-align: right;
+  padding: 0.3rem 0.7rem;
+  border-top: 1px solid #eef3f1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap tbody td:first-child {
+  text-align: left;
+}
+
+.tableWrap tbody tr[data-highlight='true'] {
+  background: #fdf8ef;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.65;
+  margin: 0.6rem 0 1rem;
+}
+
+.notes {
+  margin: 0.65rem 0 1rem;
+}
+
+.notes summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.warning {
+  border-left: 3px solid var(--accent-warm);
+  background: #fdf8ef;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  margin-bottom: 0.85rem;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 1.5rem 0;
+}
+
+.errorBox {
+  border-left: 3px solid #c0392b;
+  background: #fdf3f2;
+  padding: 0.75rem 1rem;
+  border-radius: 0.35rem;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  margin-bottom: 1rem;
+}
+
+.errorBox button {
+  margin-left: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+}
+
+.statusLine {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 560px) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cardValue {
+    font-size: 1rem;
+  }
+}

@@ -7,7 +7,7 @@
 from collections import Counter
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from src.api.models import MOCK_COMMUNITIES, RefreshLimit, ScoreWeights
@@ -31,6 +31,7 @@ from src.services.data_loader import (
 )
 from src.services.scoring import DEFAULT_WEIGHTS, calculate_score, find_nearest_station, js_round
 from src.services.second_hand_overview import load_second_hand_overview
+from src.services.signed_history import load_signed_history
 from src.services.transit import boundary_points, build_subway_data
 
 router = APIRouter()
@@ -188,6 +189,21 @@ async def get_market_reference():
 @router.get('/second-hand-overview')
 def get_second_hand_overview():
     return {'success': True, 'data': load_second_hand_overview(get_data_paths()['price_snapshots'])}
+
+
+@router.get('/communities/{community_id}/signed-history')
+def get_signed_history(community_id: str):
+    """小区签约价月度序列与当前价格依据（只读，供价格详情页）。
+
+    小区不存在 404；快照存储损坏 503；无有效月度数据时 200 + available=false。
+    """
+    try:
+        data = load_signed_history(community_id, price_path=get_data_paths()['price_snapshots'])
+        return {'success': True, 'data': data}
+    except KeyError as exc:
+        raise HTTPException(404, 'community not found') from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(503, 'signed price history unavailable') from exc
 
 
 @router.get("/communities")

@@ -82,9 +82,23 @@ sources: {<sid>: {outcome, reason, partial, errors[]}}
 - **POST 响应不是 job 快照**：§4 的 200 `data` 只有 `{total, mode, backupFile}`，前端 `startRefresh` 成功后必须经 `refreshJobFromStartPayload` 合成乐观 `running/phase` 视图——直接喂 `normalizeRefreshJob` 会得到 `running=false/phase=idle`，loading 不出现且轮询守卫（`if (!refreshJob?.running) return`）不通过，页面毫无反应（2026-11-05 实测回归）。
 - `PriceDetails`：签/挂各一格（价格+所属月份+采集日+stale 角标），过期签约进「历史参考」行，无有效价显示「暂无近期价格」。
 - `PriceRefreshControls`：双入口「刷新已收录」「补齐价格（N）」；N=0 禁用补齐；页面加载 GET 一次数量、running 时 3s 轮询 job、done 后重拉小区数据；终态展示 updated/noData/failed/skipped/retained。
+- **静态导出约束**：前端 `output:'export'`（2026-11-30 起），**不得新增运行时才知道的动态路由段**（如 `/communities/[id]/prices`）——构建时枚举不出全部 id，线上刷新必 404。新页面用查询参数页，见 §10。
 
-## 9. 测试与验证
+## 10. 小区价格详情页（10-12，2026-12-14）
 
-- 后端 `tests/test_price_freshness.py`（时效边界/双价/换绑合并）、`tests/test_refresh.py`（资格/互斥/取消/原子发布/CSV 失败/进度单位）。固定日期注入（如 TODAY=2026-11-15）。
-- 前端 `tests/price-freshness.test.cjs`（lib 归一化 + 两组件 SSR），不请求真实上游。
-- 验证命令（Windows）：backend/housing-map 下 `.venv/Scripts/python.exe -m pytest tests/ --basetemp=.pytest-tmp-price`；apps/housing-map 下 `node --test tests/*.test.cjs`、`npm run lint`、`npx tsc --noEmit`、`npm run build`。
+- 路由 `/map/prices?community=<id>&source=auction|signed`（`src/app/prices/page.tsx`）。`source` 缺省/非法一律回退 `auction`；可选 `month`/`record` 用于突出卡片引用的那一条。
+- **月度签约序列只有一个解析实现**：`src/services/price_series.py` 的 `record_points` / `community_signed_series`。全览页（`second_hand_overview`）与详情页（`signed_history`）都走它——两处各写一份必然算出不同走势。改动任一处解析逻辑都要同步跑两个测试文件。
+- `GET /api/communities/{id}/signed-history` 契约：`available=false` + 200 = 小区在台账里但没有有效月度签约点（**不是错误**）；小区未知 404；存储损坏 503。`reference.kind` 区分 `signed`/`listing`，挂牌兜底**不产出任何月度点**、`month` 恒 null。`reference.month` 缺失保持 null。
+- 合并来源小区按主小区 id 查询时，月度序列**与**价格依据都要借用 fallback 成员（`community_filters.COMMUNITY_MERGE_GROUPS`）。只借序列不借依据，会出现"卡片有价、详情页暂无当前价"。
+- `GET /communities/{id}/auction-history` 与 `signed-history` 都返回 `community_name`，页面标题用它而不是裸 id。
+- 前端格式化统一走 `src/lib/price-format.ts`：卡片万元/㎡ 两位小数、详情整数元/㎡ 带千分位、总价两位万元、未知一律 `null`（渲染"—"，**不显示 0**）。
+- 折线几何与时间窗口在 `src/lib/trend-chart.ts`，全览页与详情页共用；`SecondHandOverview.tsx` 保留同名再导出以兼容既有测试。
+- 卡片链接构造在 `src/lib/price-detail-links.ts`（纯函数）。**不要让卡片组件 import 详情页组件**——会把图表与 CSS module 拖进卡片，node 测试解析失败。
+- 详情页取数：结果自带 `key`，loading 由"key 是否匹配"派生，effect 内不 setState（`react-hooks/set-state-in-effect` 会报错，且级联渲染）。切小区/切来源时旧响应由 key 不匹配挡掉。
+
+## 11. 测试与验证
+
+- 后端 `tests/test_price_freshness.py`（时效边界/双价/换绑合并）、`tests/test_refresh.py`（资格/互斥/取消/原子发布/CSV 失败/进度单位）、`tests/test_signed_history.py`（月度序列排序去重/脏数据/过期签约/挂牌兜底/合并借价/404）。固定日期注入（如 TODAY=2026-11-15）。
+- 前端 `tests/price-freshness.test.cjs`（lib 归一化 + 两组件 SSR）、`tests/price-detail.test.cjs`（格式化/链接/签约与法拍两视图/空态与错误态）、`tests/auction-card.test.cjs`（卡片有记录才可点）、`tests/second-hand-overview.test.cjs`。均不请求真实上游。
+- 验证命令（Linux）：backend/housing-map 下 `.venv/bin/python -m pytest --basetemp=.pytest-tmp`；apps/housing-map 下 `node --test tests/*.test.cjs`、`npx eslint`、`npx tsc --noEmit`、`BUILD_EXPORT=1 npx next build`（静态导出必须确认新页面出现在 Route 列表且产出 `out/<page>.html`）。
+

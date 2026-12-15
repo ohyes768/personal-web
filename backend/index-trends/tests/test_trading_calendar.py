@@ -12,6 +12,7 @@ from src.data.trading_calendar import (
     CalendarUnavailableError,
     StaticTradingCalendar,
     XshgTradingCalendar,
+    diff_calendar_vs_market,
 )
 
 
@@ -70,3 +71,63 @@ def test_xshg_calendar_has_upper_bound():
     assert cal.coverage_end <= date(2027, 12, 31)
     with pytest.raises(CalendarUnavailableError):
         cal.sessions(cal.coverage_end + timedelta(days=1), cal.coverage_end + timedelta(days=40))
+
+
+def test_xshg_calendar_starts_at_holiday_table_floor():
+    """覆盖起点由节假日表数据推出：2005 年起（库在更早年份无数据）。"""
+    cal = XshgTradingCalendar()
+    assert cal.coverage_start == date(2005, 1, 1)
+    # 2005 春节 2-07 ~ 2-15 休市（2-07/08 来自 EXTRA_CLOSED_DAYS，其余来自节假日表）
+    assert cal.sessions(date(2005, 2, 7), date(2005, 2, 15)) == []
+    assert cal.sessions(date(2005, 2, 16), date(2005, 2, 16)) == [date(2005, 2, 16)]
+
+
+def test_xshg_calendar_ignores_makeup_workdays():
+    """调休补班的周末交易所照常休市：日历只看节假日一侧。"""
+    cal = XshgTradingCalendar()
+    # 2026 春节 2-16 ~ 2-20、2-23 休市
+    assert cal.sessions(date(2026, 2, 16), date(2026, 2, 20)) == []
+    assert cal.sessions(date(2026, 2, 23), date(2026, 2, 23)) == []
+    # 2026-02-14（周六）、02-28（周六）是国务院的补班日，但交易所照常休市
+    assert cal.sessions(date(2026, 2, 14), date(2026, 2, 14)) == []
+    assert cal.sessions(date(2026, 2, 28), date(2026, 2, 28)) == []
+
+
+def test_xshg_calendar_coverage_is_contiguous_years():
+    """覆盖范围必须是整年且首尾相接，中间不能有空档。"""
+    cal = XshgTradingCalendar()
+    assert cal.coverage_start.month == 1 and cal.coverage_start.day == 1
+    assert cal.coverage_end.month == 12 and cal.coverage_end.day == 31
+    assert cal.coverage_start < cal.coverage_end
+
+
+def test_diff_flags_bar_on_calendar_closed_day():
+    """腾讯有 K 线但日历说休市 → 归入 closed_with_bars（如 2024 除夕口径差）。"""
+    cal = XshgTradingCalendar()
+    closed_with_bars, missing = diff_calendar_vs_market(
+        cal, [date(2024, 2, 8), date(2024, 2, 9), date(2024, 2, 19)]
+    )
+    assert date(2024, 2, 9) in closed_with_bars
+    assert missing == []
+
+
+def test_diff_flags_missing_bar_on_session():
+    """日历说是交易日却没有 K 线 → 归入 missing；最晚一天不参与判定。"""
+    cal = XshgTradingCalendar()
+    closed_with_bars, missing = diff_calendar_vs_market(
+        cal, [date(2026, 10, 9), date(2026, 10, 13)]
+    )
+    assert closed_with_bars == []
+    assert missing == [date(2026, 10, 12)]
+
+
+def test_diff_ignores_in_progress_last_day():
+    cal = XshgTradingCalendar()
+    _, missing = diff_calendar_vs_market(cal, [date(2026, 10, 9), date(2026, 10, 13)])
+    # 10-13 是最后一天（可能是进行中的交易日），只应报 10-12 缺失
+    assert missing == [date(2026, 10, 12)]
+
+
+def test_diff_empty_input():
+    cal = XshgTradingCalendar()
+    assert diff_calendar_vs_market(cal, []) == ([], [])
