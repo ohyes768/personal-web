@@ -124,7 +124,20 @@ function SignedView({ data, highlightMonth }: { data: SignedHistory; highlightMo
   </>;
 }
 
+// 折价率文案：ratio>0 表示成交低于签约（折价），<0 表示高于签约（溢价）。
+function discountText(ratio: number) {
+  const pct = Math.round(Math.abs(ratio) * 100);
+  return ratio >= 0 ? `−${pct}%` : `+${pct}%`;
+}
+
 function AuctionRecordCard({ record, highlighted }: { record: AuctionRecord; highlighted: boolean }) {
+  const discount = record.discount;
+  const discountTitle = discount
+    ? `按 ${discount.signed_month} 签约均价 ${yuanPerSquareMetre(discount.signed_unit_price_yuan)} 元/㎡`
+      + `${discount.signed_captured_at ? `（${date(discount.signed_captured_at)}采集）` : ''}折算；`
+      + '法拍房与签约均价并非同户型，折价率仅供参考'
+    : '成交时点无可比的同月签约均价（分母缺失），不作折价比较';
+  const appraisal = record.appraisal_discount;
   return <article className={`${styles.card} ${highlighted ? styles.highlight : ''}`}>
     <div className={styles.cardLabel}>
       {record.round ? `${record.round}拍` : '轮次未知'}
@@ -138,6 +151,13 @@ function AuctionRecordCard({ record, highlighted }: { record: AuctionRecord; hig
     </div>
     <div className={styles.cardMeta}>
       <div>成交总价 {record.deal_price_yuan == null ? '—' : `${wanTotal(record.deal_price_yuan)}万元`}</div>
+      {/* 签约折价（12-14）：分母缺失显示「—」并在悬浮说明原因，不编造 */}
+      <div title={discountTitle}>
+        签约折价 {discount ? <strong>{discountText(discount.ratio)}</strong> : <Dash />}
+        {appraisal && ` · 评估价 ${yuanPerSquareMetre(appraisal.appraisal_unit_price_yuan)} 元/㎡`}
+        {appraisal && `（相对评估价 ${appraisal.ratio >= 0 ? '折价' : '溢价'} `
+          + `${Math.round(Math.abs(appraisal.ratio) * 100)}%）`}
+      </div>
       <div>{record.area_m2 == null ? '面积未知' : `${record.area_m2}㎡`} · 拍卖结束 {date(record.end_at)}</div>
       {record.source_url && <div>来源：来拍辅助数据 · 抓取 {date(record.captured_at)}</div>}
     </div>
@@ -182,6 +202,20 @@ function AuctionView({ data, highlightRecordId }: {
       {data.stats.latest_end_at && ` · 最新成交 ${date(data.stats.latest_end_at)}`}
       {data.stats.sample_warning && ` · ${data.stats.sample_warning}`}
     </div>
+    {/* 折价概况（12-14）：小区样本 ≥2 才给小区平均，整体口径跨小区、不含流拍 */}
+    {(() => {
+      const summary = data.discount_summary;
+      if (!summary || summary.market_sample_count === 0 || summary.market_avg_ratio == null) return null;
+      const market = `滨江整体平均${summary.market_avg_ratio >= 0 ? '折价' : '溢价'} `
+        + `${Math.round(Math.abs(summary.market_avg_ratio) * 100)}%`
+        + `（${summary.market_sample_count} 套成交单价可比样本，不含流拍）`;
+      const community = summary.sample_count >= 2 && summary.avg_ratio != null
+        ? `；本小区近 ${summary.sample_count} 套平均折价率 `
+          + `${Math.round(Math.abs(summary.avg_ratio) * 100)}%`
+          + `${summary.avg_ratio < 0 ? '（溢价）' : ''}`
+        : summary.sample_count < 2 ? '；本小区折价样本不足 2 套，不给小区结论' : '';
+      return <div className={styles.statusLine} title="口径：成交单价可比样本、不含流拍；法拍房与签约均价并非同户型。">{market}{community}</div>;
+    })()}
     {data.records.map(record => <AuctionRecordCard key={`${record.source}-${record.auction_id}`}
       record={record}
       highlighted={highlightRecordId != null && record.auction_id === highlightRecordId} />)}

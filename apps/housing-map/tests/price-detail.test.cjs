@@ -236,3 +236,62 @@ test('auction card click is intercepted when an in-app opener is given', () => {
   assert.match(html, /<a[^>]*latest-auction-link/);
   assert.equal(opened, 0);
 });
+
+// ---------------------------------------------------------------------------
+// 法拍折价率（12-14）
+// ---------------------------------------------------------------------------
+
+const discountRecord = {
+  ...auctionRecord,
+  discount: { ratio: 0.17, signed_month: '2026-09', signed_captured_at: '2026-09-30',
+    signed_unit_price_yuan: 38412 },
+  appraisal_discount: { ratio: 0.2, appraisal_unit_price_yuan: 39852 },
+};
+const discountData = {
+  ...auctionData,
+  discount_summary: { sample_count: 3, avg_ratio: 0.17, market_sample_count: 12, market_avg_ratio: 0.15 },
+  records: [discountRecord],
+};
+
+test('auction discount: badge, appraisal line and market summary render', () => {
+  const html = render({ communityId: 'c1', source: 'auction', auction: discountData, loading: false });
+  assert.match(html, /签约折价 <strong>−17%<\/strong>/);
+  assert.match(html, /评估价 39,852 元\/㎡/);
+  assert.match(html, /相对评估价 折价 20%/);
+  // 市场层汇总 + 小区样本 ≥2 的小区平均
+  assert.match(html, /滨江整体平均折价 15%（12 套成交单价可比样本，不含流拍）/);
+  assert.match(html, /本小区近 3 套平均折价率 17%/);
+});
+
+test('auction discount: missing denominator renders — with reason title', () => {
+  const html = render({ communityId: 'c1', source: 'auction', auction: {
+    ...auctionData,
+    discount_summary: { sample_count: 0, avg_ratio: null, market_sample_count: 0, market_avg_ratio: null },
+    records: [{ ...auctionRecord, discount: null, appraisal_discount: null }],
+  }, loading: false });
+  assert.match(html, /签约折价 <span aria-hidden="true">—<\/span>/);
+  assert.match(html, /成交时点无可比的同月签约均价/);
+  // 无市场样本时不给整体折价结论
+  assert.doesNotMatch(html, /滨江整体平均/);
+});
+
+test('auction discount: community summary suppressed below 2 samples', () => {
+  const html = render({ communityId: 'c1', source: 'auction', auction: {
+    ...auctionData,
+    discount_summary: { sample_count: 1, avg_ratio: 0.17, market_sample_count: 5, market_avg_ratio: 0.15 },
+    records: [discountRecord],
+  }, loading: false });
+  assert.match(html, /滨江整体平均折价 15%/);
+  assert.match(html, /本小区折价样本不足 2 套，不给小区结论/);
+  assert.doesNotMatch(html, /本小区近/);
+});
+
+test('auction discount: premium (negative ratio) is labelled 溢价', () => {
+  const html = render({ communityId: 'c1', source: 'auction', auction: {
+    ...auctionData,
+    discount_summary: { sample_count: 2, avg_ratio: -0.05, market_sample_count: 2, market_avg_ratio: -0.05 },
+    records: [{ ...discountRecord, discount: { ...discountRecord.discount, ratio: -0.05 } }],
+  }, loading: false });
+  assert.match(html, /签约折价 <strong>\+5%<\/strong>/);
+  assert.match(html, /滨江整体平均溢价 5%/);
+});

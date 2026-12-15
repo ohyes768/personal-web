@@ -3,7 +3,7 @@
   "name": "auction-discount-yield-history",
   "title": "法拍折价率与租售比历史趋势",
   "description": "在小区价格详情页新增：法拍成交价相对签约均价的折价率展示；基于租金采集历史 run 与当时点签约价重建的租售比历史曲线",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "fullstack",
   "scope": "housing-map",
   "package": "housing-map",
@@ -26,6 +26,6 @@
     "backend/housing-map/src/services/rental_reference/storage.py",
     "backend/housing-map/data/price_snapshots.jsonl"
   ],
-  "notes": "依赖 10-12-community-price-transactions 的独立价格详情页先行落地；本任务仅规划，未实施",
+  "notes": "2026-12-15 实施与测试完成（后端 1416 passed、前端 236 passed、build 通过），详见 verification.md；待 NAS 部署后做真实数据抽样核对与浏览器验收，再关闭。",
   "meta": {}
 }

@@ -2,6 +2,7 @@
 
 import { useRentalData } from '../../lib/use-rental-data';
 import type { RentalDetailData } from '../../lib/rental-types';
+import YieldTrendChart from './YieldTrendChart';
 
 export function CommunityRentalMetricsContent({ data, loading, error }: {
   data?: RentalDetailData; loading?: boolean; error?: string;
@@ -39,5 +40,9 @@ export default function CommunityRentalMetrics({ communityId }: { communityId: s
   const { data, loading, error } = useRentalData(communityId, {
     areaBand: '90to144', bedrooms: 'all', page: 1, view: 'valid',
   });
-  return <CommunityRentalMetricsContent data={data} loading={loading} error={error} />;
+  return <>
+    <CommunityRentalMetricsContent data={data} loading={loading} error={error} />
+    {/* 租售比走势（12-14）：历史 run 回放重建，口径与上面两个数字一致 */}
+    <YieldTrendChart communityId={communityId} />
+  </>;
 }
