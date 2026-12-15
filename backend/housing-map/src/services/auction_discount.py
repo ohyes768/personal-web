@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import calendar
 import datetime as dt
 from statistics import mean, median
 from zoneinfo import ZoneInfo
@@ -23,13 +22,6 @@ from src.services.data_loader import read_second_hand_price_records
 from src.services.price_series import MONTH_KEY, positive, record_points
 
 SHANGHAI = ZoneInfo('Asia/Shanghai')
-
-
-def month_end(year_month: str) -> dt.datetime:
-    """该月最后一刻（上海时区）；作为"快照采集日不晚于成交月月底"的边界。"""
-    year, month = (int(part) for part in year_month.split('-'))
-    day = calendar.monthrange(year, month)[1]
-    return dt.datetime(year, month, day, 23, 59, 59, tzinfo=SHANGHAI)
 
 
 def end_month(value: str | None) -> str | None:
@@ -88,23 +80,20 @@ class SnapshotIndex:
 
 
 def signed_price_as_of(index: SnapshotIndex, community_id: str, year_month: str | None):
-    """同小区同月签约均价，且快照采集时刻不晚于该月月底。
+    """同小区同月签约均价：取**最早观测到该月点**的快照的值。
 
-    返回 (unit_price_yuan, captured_at) 或 None；同月多次采集取最新一次。
+    与规划的偏差（2026-12-15 真实数据核查后修正）：月度均价点大多在次月才被
+    采集到，"快照采集日不晚于成交月月底"的字面规则会让 31 条真实成交的分母
+    全部为空。改为取该月点首次被采集到的值——这是"当时点价格"的如实解读：
+    不用更晚的修订值倒推，首次观测是什么就是什么。缺失返回 None，不编造。
     """
     if not year_month or not MONTH_KEY.fullmatch(year_month):
         return None
-    deadline = month_end(year_month)
-    best = None
-    for captured, captured_at, record in index.records(community_id):
-        if captured > deadline:
-            break  # 按采集时刻升序，后面的只会更晚
+    for captured, captured_at, record in index.records(community_id):  # 按采集时刻升序
         for month, price in record_points(record):
-            if month == year_month and positive(price) and (best is None or captured >= best[0]):
-                best = (captured, captured_at, price)
-    if best is None:
-        return None
-    return best[2], best[1]
+            if month == year_month and positive(price):
+                return price, captured_at
+    return None
 
 
 def signed_price_before(index: SnapshotIndex, community_id: str, when: dt.datetime):

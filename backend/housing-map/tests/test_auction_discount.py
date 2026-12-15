@@ -10,7 +10,7 @@ import json
 import pytest
 
 from src.services import auction_history, data_loader
-from src.services.auction_discount import SnapshotIndex, end_month, month_end, record_discounts, signed_price_as_of
+from src.services.auction_discount import SnapshotIndex, end_month, record_discounts, signed_price_as_of
 from src.services.community_registry import CommunityRegistry
 from src.services.refresh import write_jsonl
 
@@ -49,43 +49,32 @@ def deal(community_id, end_at, unit, appraisal=None):
             'appraisal_price_yuan': appraisal}
 
 
-def test_month_end_boundary():
-    assert month_end('2026-02').year == 2026 and month_end('2026-02').day == 28
+def test_end_month_parsing():
     assert end_month('2026-10-15T10:00:00+00:00') == '2026-10'
     assert end_month(None) is None and end_month('垃圾') is None
 
 
-def test_signed_price_as_of_uses_only_snapshots_captured_within_month(index):
-    # 10 月分母: 11-20 那次采集（31000），11-01 与 11-20 都 ≤ 10 月月底？否——
-    # 规则是"快照采集日不晚于成交月月底"，11 月采集的都晚于 10 月月底，
-    # 因此 10 月没有合法分母。
-    assert signed_price_as_of(index, 'a', '2026-10') is None
-    # 11 月分母: 12-05 采集的 11 月点可用（12-05 ≤ 11 月月底？否！）
-    assert signed_price_as_of(index, 'a', '2026-11') is None
+def test_signed_price_as_of_takes_earliest_observation_of_the_month(index):
+    # 修正后的口径（与真实数据核查一致）：月度均价点大多次月才被采集到，
+    # 分母取该月点**首次被采集到**的值——不是更晚的修订值倒推。
+    assert signed_price_as_of(index, 'a', '2026-10') == (30000, '2026-11-01')
+    assert signed_price_as_of(index, 'a', '2026-11') == (33000, '2026-12-05')
 
 
-def test_signed_price_as_of_accepts_capture_on_month_end(index, tmp_path):
-    # 采集日恰好是当月月底：可用。12 月点在 12-31 采集。
-    records = [snap('c', '2026-12', 30000, captured='2026-12-31T15:59:59+08:00')]
-    write_jsonl(tmp_path / 'other.jsonl', records)
-    other = SnapshotIndex(tmp_path / 'other.jsonl')
-    result = signed_price_as_of(other, 'c', '2026-12')
-    assert result is not None and result[0] == 30000
-
-
-def test_signed_price_as_of_same_month_latest_capture_wins(tmp_path):
+def test_signed_price_as_of_same_month_earliest_capture_wins(tmp_path):
     records = [
         snap('d', '2026-01', 30000, captured='2026-01-05T00:00:00+00:00'),
         snap('d', '2026-01', 31000, captured='2026-01-20T00:00:00+00:00'),
     ]
     write_jsonl(tmp_path / 'p.jsonl', records)
     result = signed_price_as_of(SnapshotIndex(tmp_path / 'p.jsonl'), 'd', '2026-01')
-    assert result == (31000, '2026-01-20')
+    assert result == (30000, '2026-01-05')
 
 
 def test_record_discounts_missing_denominator_is_none_not_fabricated(index):
-    signed, appraisal = record_discounts(deal('a', '2026-10-15T00:00:00+00:00', 24000), index)
-    assert signed is None and appraisal is None  # 10 月无合法分母，不编造
+    # a 没有 2026-04 的月度点 → 分母缺失，不编造
+    signed, appraisal = record_discounts(deal('a', '2026-04-15T00:00:00+00:00', 24000), index)
+    assert signed is None and appraisal is None
 
 
 def test_record_discounts_signed_and_appraisal_independent(index, tmp_path):
