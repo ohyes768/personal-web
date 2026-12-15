@@ -7,6 +7,8 @@
 import json
 import os
 import re
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from src.services.price_policy import (
@@ -230,6 +232,60 @@ def merge_prefix_names(result: dict, poi_type: str) -> None:
 # 加载器
 # ---------------------------------------------------------------------------
 
+
+class _FileVersionCache:
+    """按文件版本缓存解析结果, 避免每个请求都把大 JSON 重新读盘解析。
+
+    版本 = (inode, size, mtime_ns, ctime_ns), 文件不存在记 None; 采集任务落盘后版本
+    变化, 下一次读取自动重建, 不需要显式失效。缓存对象交由调用方只读使用、不做拷贝
+    (POI 解析结果约 40 MB, 深拷贝比重新解析省不了多少); 需要原地改写结果的加载器
+    (如 load_coordinates) 不要走这里。
+    """
+
+    def __init__(self, capacity: int = 16):
+        self._entries: OrderedDict[tuple, tuple[tuple, object]] = OrderedDict()
+        self._capacity = capacity
+        # RLock: build() 内部可能再经过本缓存 (load_subway_data -> load_transit_routes)
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _version(paths):
+        versions = []
+        for path in paths:
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                versions.append(None)
+            else:
+                versions.append((stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+        return tuple(versions)
+
+    def get(self, paths, build):
+        """paths 任一文件版本变化 (或首次) 时执行 build(), 否则返回上次结果。"""
+        paths = tuple(Path(p) for p in paths)
+        key = tuple(str(p) for p in paths)
+        with self._lock:
+            version = self._version(paths)
+            hit = self._entries.get(key)
+            if hit is not None and hit[0] == version:
+                self._entries.move_to_end(key)
+                return hit[1]
+            value = build()
+            self._entries[key] = (version, value)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._capacity:
+                self._entries.popitem(last=False)
+            return value
+
+
+_file_cache = _FileVersionCache()
+
+
+def _cached(name: str, build):
+    """按 get_data_paths()[name] 文件版本缓存 build() 结果。"""
+    return _file_cache.get((get_data_paths()[name],), build)
+
+
 def load_json(path: Path, fallback):
     """文件不存在/解析失败返回 fallback（不抛错）"""
     try:
@@ -297,10 +353,11 @@ def load_coordinates() -> dict[str, dict]:
 
 
 def load_property_types() -> dict[str, dict]:
-    return load_json(get_data_paths()["property_types"], {})
+    return _cached("property_types", lambda: load_json(get_data_paths()["property_types"], {}))
 
 
 def load_transit_routes() -> dict:
+    # 不缓存: 原始 GeoJSON 解析后约 15 MB 对象, 只有 load_subway_data 用, 缓存裁剪结果即可
     return load_json(get_data_paths()["transit_routes"], {"features": []})
 
 
@@ -308,16 +365,31 @@ def load_transit_stops() -> dict:
     return load_json(get_data_paths()["transit_stops"], {"features": []})
 
 
+def load_subway_data() -> tuple[list[dict], list[dict]]:
+    """裁剪后的地铁线路 + 站点 (build_subway_data), 按两个 transit 文件版本缓存。
+
+    裁剪对每个坐标点做围栏判断, 整段计算近 1 秒; /communities /score /transit 都要
+    用它, 没必要每次重算。
+    """
+    from src.services.transit import build_subway_data
+
+    paths = get_data_paths()
+    return _file_cache.get(
+        (paths["transit_routes"], paths["transit_stops"]),
+        lambda: build_subway_data(load_transit_routes(), load_transit_stops()),
+    )
+
+
 def load_subway_stations() -> list[dict]:
-    return load_json(get_data_paths()["subway_stations"], [])
+    return _cached("subway_stations", lambda: load_json(get_data_paths()["subway_stations"], []))
 
 
 def load_community_ages() -> dict[str, dict]:
-    return load_json(get_data_paths()["community_ages"], {})
+    return _cached("community_ages", lambda: load_json(get_data_paths()["community_ages"], {}))
 
 
 def load_community_attrs() -> dict[str, dict]:
-    return load_json(get_data_paths()["community_attrs"], {})
+    return _cached("community_attrs", lambda: load_json(get_data_paths()["community_attrs"], {}))
 
 
 def load_polygons() -> dict[str, dict]:
@@ -328,6 +400,10 @@ def load_polygons() -> dict[str, dict]:
 
 
 def load_pois() -> dict[str, dict]:
+    return _cached("pois", _build_pois)
+
+
+def _build_pois() -> dict[str, dict]:
     raw = load_json(get_data_paths()["pois"], {})
 
     # 对每个小区的每类 POI 进行去重

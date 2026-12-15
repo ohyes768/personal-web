@@ -22,17 +22,15 @@ from src.services.data_loader import (
     load_community_attrs,
     load_community_ages,
     load_coordinates,
-    load_json,
     load_pois,
     load_price_snapshots,
     load_property_types,
-    load_transit_routes,
-    load_transit_stops,
+    load_subway_data,
 )
 from src.services.scoring import DEFAULT_WEIGHTS, calculate_score, find_nearest_station, js_round
 from src.services.second_hand_overview import load_second_hand_overview
 from src.services.signed_history import load_signed_history
-from src.services.transit import boundary_points, build_subway_data
+from src.services.transit import boundary_points
 
 router = APIRouter()
 
@@ -71,9 +69,9 @@ def _nearest_subway_of(coordinates: dict, cid, subway_stations: list) -> dict | 
     return None
 
 
-def _station_list_for_scoring(transit_routes: dict, transit_stops: dict) -> list[dict]:
+def _station_list_for_scoring() -> list[dict]:
     """build_subway_data 站点 (lng/lat) 转成 find_nearest_station 的字段口径 (longitude/latitude)"""
-    _, stops = build_subway_data(transit_routes, transit_stops)
+    _, stops = load_subway_data()
     return [
         {"name": s["name"], "longitude": s["lng"], "latitude": s["lat"]}
         for s in stops
@@ -249,11 +247,9 @@ async def get_communities():
     pois_data = load_pois()
     community_ages = load_community_ages()
     community_attrs = load_community_attrs()
-    transit_routes = load_transit_routes()
-    transit_stops = load_transit_stops()
     # nearest_subway 用 /api/transit 同源的动态站点 (scope 裁剪版, 自动含萧山板块),
     # 替代旧静态 binjiang_subway_stations.json (滨江口径 28 站, 无萧山站)
-    subway_stations = _station_list_for_scoring(transit_routes, transit_stops)
+    subway_stations = _station_list_for_scoring()
 
     # 合并组: 主条目缺价格时借用 fallback 成员的数据(不可变复制, 不污染加载结果)
     price_snapshots = dict(load_price_snapshots())
@@ -297,14 +293,12 @@ async def get_communities():
     ]
     data_with_scores = [{**rec, "score": calculate_score(rec)} for rec in data]
 
-    # transit 为原始 GeoJSON FeatureCollection (未裁剪; 前端实际用 /api/transit 的裁剪版)
     return {
         "success": True,
         "data": data_with_scores,
         "total": len(data_with_scores),
         "source": "real",
         "stats": stats,
-        "transit": {"routes": transit_routes, "stops": transit_stops},
     }
 
 
@@ -329,7 +323,7 @@ async def get_score(
     coordinates = load_coordinates()
     pois_data = load_pois()
     price_snapshots = load_price_snapshots()
-    subway_stations = _station_list_for_scoring(load_transit_routes(), load_transit_stops())
+    subway_stations = _station_list_for_scoring()
     community_ages = load_community_ages()
     community_attrs = load_community_attrs()
 
@@ -366,12 +360,7 @@ async def get_score(
 
 @router.get("/transit")
 async def get_transit():
-    paths = get_data_paths()
-    # TS loadGeoJson: 文件缺失/解析失败返回 null
-    routes_geo = load_json(paths["transit_routes"], None)
-    stops_geo = load_json(paths["transit_stops"], None)
-
-    subway_routes, subway_stops = build_subway_data(routes_geo, stops_geo)
+    subway_routes, subway_stops = load_subway_data()
 
     return {
         "success": True,

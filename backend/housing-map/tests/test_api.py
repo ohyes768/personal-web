@@ -92,7 +92,7 @@ def test_communities_structure(seeded_data_dir):
     assert resp.status_code == 200
     body = resp.json()
     # 响应键与源 Next.js 完全一致 (stats 为收录口径统计, 无 registry 时为 None)
-    assert set(body.keys()) == {"success", "data", "total", "source", "transit", "stats"}
+    assert set(body.keys()) == {"success", "data", "total", "source", "stats"}
     assert body["success"] is True
     assert body["stats"] is None
     assert body["total"] > 0
@@ -116,9 +116,8 @@ def test_communities_structure(seeded_data_dir):
         "total_score", "location_score", "product_score", "amenity_score", "market_score",
     }
     assert 0 <= first["score"]["total_score"] <= 100
-    # transit 为原始 FeatureCollection
-    assert "features" in body["transit"]["routes"]
-    assert "features" in body["transit"]["stops"]
+    # 原始 GeoJSON 不再随 /communities 下发 (前端只读 /api/map/transit 的裁剪版)
+    assert "transit" not in body
 
 
 def test_communities_excludes_dirty_data(seeded_data_dir):
