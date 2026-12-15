@@ -1,6 +1,7 @@
 'use client';
 
 import type { Community } from '../../lib/types';
+import { buildDetailUrl } from '../../lib/price-detail-links';
 import {
   monthLabel,
   normalizePriceBlock,
@@ -31,7 +32,7 @@ function countsTitle(counts: NormalizedPriceBlock['counts']): string {
 // 小区弹窗的价格块 (R1/R2): 签约/挂牌各自展示价格、所属月份、采集日、陈旧提示;
 // 过期签约放历史参考区, 不与当前价混排; 无有效当前价显示"暂无近期价格",
 // 历史与套数照常展示。套数带自己的采集时间, 不冒充价格更新 (R3)。
-export default function PriceDetails({ price }: { price: Community['price'] }) {
+export default function PriceDetails({ price, communityId }: { price: Community['price']; communityId?: string }) {
   const block = normalizePriceBlock(price);
   const lines = dualPriceLines(block);
 
@@ -58,8 +59,11 @@ export default function PriceDetails({ price }: { price: Community['price'] }) {
     ? `套数采集 ${shortDate(counts.capturedAt) ?? counts.capturedAt}`
     : null;
 
-  const priceCell = (tag: '签' | '挂', entry: NormalizedPriceEntry | null) => (
-    <div key={tag} className="stat-cell" title={lines.find(line => line.tag === tag)?.title}>
+  // 签约均价可进独立价格详情页（10-12 R3）；无有效签约价不跳转，
+  // 挂牌价本轮不做详情（无月度趋势可看，跨来源历史留待后续任务）。
+  const priceCell = (tag: '签' | '挂', entry: NormalizedPriceEntry | null) => {
+    const cellTitle = lines.find(line => line.tag === tag)?.title;
+    const content = <>
       <div className="stat-label">{tag === '签' ? '签约均价' : '挂牌均价'}</div>
       <div className="stat-value">
         {entry == null ? '—' : entry.price.toLocaleString()}
@@ -68,8 +72,19 @@ export default function PriceDetails({ price }: { price: Community['price'] }) {
       <div className="stat-meta">
         {priceMeta(entry, tag).map(text => <div key={text}>{text}</div>)}
       </div>
-    </div>
-  );
+    </>;
+    const linkable = tag === '签' && entry != null && Boolean(communityId);
+    if (!linkable) {
+      return <div key={tag} className="stat-cell" title={cellTitle}>{content}</div>;
+    }
+    const month = entry.month;
+    return <a key={tag} className="stat-cell price-cell-link" title={`${cellTitle ?? ''}；点击查看月度签约均价走势`}
+      href={buildDetailUrl(communityId!, 'signed', { month })}
+      aria-label={`签约均价 ${entry.price.toLocaleString()} 元/㎡，查看月度签约均价走势`}>
+      {content}
+      <span className="price-cell-hint" aria-hidden="true">走势 ›</span>
+    </a>;
+  };
 
   return (
     <>

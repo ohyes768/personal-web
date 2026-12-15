@@ -198,7 +198,7 @@ function CommunityPopup({
         {/* 双价与时效 (R1/R2/R3): 签/挂各自展示价格、所属月份、采集日、陈旧提示,
             过期签约进历史参考, 无有效价显示"暂无近期价格"; 套数带独立采集时间 */}
         <div className="popup-price-row">
-          <PriceDetails price={community.price} />
+          <PriceDetails price={community.price} communityId={community.community_id} />
           <LatestAuctionCard communityId={community.community_id} refreshVersion={auctionRefreshVersion} />
           <CommunityRentalMetrics communityId={community.community_id} />
         </div>

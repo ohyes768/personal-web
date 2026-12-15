@@ -1,1 +1,5 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/housing-map/backend/price-freshness.md", "reason": "核对双价槽位、时效边界与 unit_price 口径是否被破坏"}
+{"file": ".trellis/spec/backend/housing-map/backend/index.md", "reason": "后端口令：pytest 用 .venv/bin/python 且 --basetemp 在项目内"}
+{"file": ".trellis/spec/guides/housing-map-merge.md", "reason": "检查合并小区借价是否在签约历史与法拍详情两处都成立"}
+{"file": ".trellis/tasks/10-12-community-price-transactions/prd.md", "reason": "R1-R6 验收标准"}
+{"file": ".trellis/tasks/10-12-community-price-transactions/verification.md", "reason": "已完成的验证项与遗留说明"}

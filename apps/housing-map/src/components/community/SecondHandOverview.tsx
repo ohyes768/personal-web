@@ -40,18 +40,10 @@ function captureDate(value: string) {
   return Number.isFinite(timestamp) ? shanghaiDate.format(timestamp) : '—';
 }
 
-// 折线共用几何: 点均分宽度、价格归一化高度, 缺口(无价格月份)由调用方预先剔除。
-export function trendPath(values: number[], width: number, height: number): string {
-  if (values.length < 2) return '';
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  return values.map((value, index) => {
-    const x = (index / (values.length - 1)) * width;
-    const y = height - ((value - min) / span) * height;
-    return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-}
+// 折线几何与时间轴工具已抽到 lib/trend-chart，价格详情页共用同一套实现；
+// 这里保留同名再导出，既有消费方与测试无需改动。
+import { trendPath, nearestIndex, axisTicks, sliceRecentMonths, TREND_RANGES, type TrendRangeKey } from '../../lib/trend-chart';
+export { trendPath, nearestIndex, axisTicks, sliceRecentMonths };
 
 function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] }) {
   const width = 120;
@@ -105,34 +97,7 @@ const STREET_COLORS: Record<string, string> = {
 type TrendPoint = { month: string; avg_price: number; community_count: number };
 type StreetTrend = { name: string; points: TrendPoint[] };
 
-// 鼠标在图上的水平比例(0~1) → 最近的数据点下标; 供悬停十字线与提示框定位。
-export function nearestIndex(ratio: number, length: number): number {
-  if (length <= 1) return 0;
-  const clamped = Math.min(1, Math.max(0, ratio));
-  return Math.round(clamped * (length - 1));
-}
-
-// X 轴刻度: 最多 maxTicks 个均匀下标(含首末), 点少时每个点都标。
-export function axisTicks(length: number, maxTicks: number): number[] {
-  if (length <= maxTicks) return Array.from({ length }, (_, i) => i);
-  const step = (length - 1) / (maxTicks - 1);
-  return Array.from({ length: maxTicks }, (_, i) => Math.round(i * step));
-}
-
-// 时间范围切换: 默认近 12 个月, 早期月份样本极少(2~3 个小区)会把 y 轴撑爆。
-const RANGES = [
-  { key: '12m', label: '近 1 年', months: 12 },
-  { key: '36m', label: '近 3 年', months: 36 },
-  { key: 'all', label: '全部', months: 0 },
-] as const;
-type RangeKey = typeof RANGES[number]['key'];
-
-// 取最近 N 个月(按月份字符串排序后截尾); months=0 表示全部。
-export function sliceRecentMonths<T extends { month: string }>(points: T[], months: number): T[] {
-  if (months <= 0 || points.length <= months) return points;
-  const sorted = [...points].sort((a, b) => a.month.localeCompare(b.month));
-  return sorted.slice(sorted.length - months);
-}
+type RangeKey = TrendRangeKey;
 
 function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const width = 720;
@@ -140,7 +105,7 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
   const [hovered, setHovered] = useState<string | null>(null);       // 图例悬停高亮的街道
   const [hoverIndex, setHoverIndex] = useState<number | null>(null); // 十字线所在月份下标
   const [range, setRange] = useState<RangeKey>('12m');
-  const monthsWindow = RANGES.find(r => r.key === range)?.months ?? 12;
+  const monthsWindow = TREND_RANGES.find(r => r.key === range)?.months ?? 12;
   const windowed = trends.map(t => ({ ...t, points: sliceRecentMonths(t.points, monthsWindow) }));
   const active = windowed.filter(t => t.points.length >= 2);
   if (!active.length) return <p className={styles.empty}>暂无区域月度均价数据</p>;
@@ -180,7 +145,7 @@ function MultiStreetTrendChart({ trends }: { trends: StreetTrend[] }) {
     <div className={styles.chartToolbar}>
       <span className={styles.chartUnit}>元/㎡</span>
       <span className={styles.rangeSwitch} role="group" aria-label="时间范围">
-        {RANGES.map(option => <button key={option.key} type="button"
+        {TREND_RANGES.map(option => <button key={option.key} type="button"
           aria-pressed={range === option.key}
           className={range === option.key ? styles.rangeActive : undefined}
           onClick={() => { setRange(option.key); setHoverIndex(null); }}>{option.label}</button>)}

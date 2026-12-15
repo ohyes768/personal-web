@@ -12,13 +12,15 @@ from src.services.community_admission import community_views
 from src.services.community_filters import is_real_community
 from src.services.community_registry import existing_registry
 from src.services.data_loader import read_second_hand_price_records
+from src.services.price_series import MONTH_KEY as _MONTH_KEY
+from src.services.price_series import positive as _positive
+from src.services.price_series import record_points as _record_points
 from src.services.rental_reference.providers import active_sources, same_source
 from src.services.rental_reference.statistics import group_stats, is_stale, select_valid
 from src.services.rental_reference.storage import load_current
 
 STREETS = ('西兴', '长河', '浦沿', '滨盛')
 _STREET_IN_ADDRESS = re.compile(r'(西兴|长河|浦沿)街道')
-_MONTH_KEY = re.compile(r'[0-9]{4}-[0-9]{2}')
 
 
 def _street(community, records):
@@ -35,27 +37,6 @@ def _street(community, records):
     # TMSF's 滨盛 area label is a portal grouping, not an administrative street;
     # treat it as a first-class group so riverside communities stop showing 待确认.
     return next(iter(evidence)) if len(evidence) == 1 else None
-
-
-def _positive(value):
-    return (not isinstance(value, bool) and isinstance(value, (int, float))
-            and value > 0 and math.isfinite(value))
-
-
-def _record_points(record):
-    raw = record.get('raw_payload')
-    if not isinstance(raw, dict):
-        return
-    trend = raw.get('monthly_trend')
-    if isinstance(trend, dict):
-        ticks, prices = trend.get('ticks'), trend.get('line')
-        if isinstance(ticks, list) and isinstance(prices, list) and len(ticks) == len(prices):
-            yield from zip(ticks, prices)
-        return
-    # Older snapshots may retain just the final explicitly identified trend point.
-    tendency = raw.get('tendency')
-    if isinstance(tendency, dict):
-        yield tendency.get('latest_month'), record.get('avg_price')
 
 
 def _price_metrics(path, source_owners, today):

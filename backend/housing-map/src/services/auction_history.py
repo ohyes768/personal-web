@@ -121,7 +121,8 @@ def rounded(value):
 
 def build_history(rows, communities, mappings, community_id, *, now=None, period='12m', area_band='all', page=1, page_size=20):
     now = (now or datetime.now(SHANGHAI)).astimezone(SHANGHAI)
-    if community_id not in {str(c['community_id']) for c in communities}:
+    names = {str(c['community_id']): c.get('community_name') for c in communities}
+    if community_id not in names:
         raise KeyError(community_id)
     if period not in {'12m', '24m', 'all'} or area_band not in {'all', 'lt90', '90to144', 'gte144'}:
         raise ValueError('invalid history filters')
@@ -144,7 +145,8 @@ def build_history(rows, communities, mappings, community_id, *, now=None, period
              'latest_end_at': filtered[0]['end_at'] if filtered else None,
              'sample_warning': '参考样本较少' if len(prices) < 3 else None}
     start = (page - 1) * page_size
-    return {'community_id': community_id, 'as_of': now.isoformat(), 'period': period, 'area_band': area_band,
+    return {'community_id': community_id, 'community_name': names.get(community_id),
+            'as_of': now.isoformat(), 'period': period, 'area_band': area_band,
             'stats': stats, 'records': filtered[start:start + page_size], 'total': len(filtered),
             'page': page, 'page_size': page_size}
 
