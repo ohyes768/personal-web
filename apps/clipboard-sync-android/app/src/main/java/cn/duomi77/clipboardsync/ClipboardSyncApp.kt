@@ -3,10 +3,13 @@ package cn.duomi77.clipboardsync
 import android.app.Application
 import android.content.Context
 import cn.duomi77.clipboardsync.clipboard.AndroidClipboard
+import cn.duomi77.clipboardsync.clipboard.ClipboardGate
 import cn.duomi77.clipboardsync.clipboard.ClipboardReaderWriter
 import cn.duomi77.clipboardsync.diag.DiagLog
+import cn.duomi77.clipboardsync.nfc.TagBindingStore
 import cn.duomi77.clipboardsync.network.ClipboardApi
 import cn.duomi77.clipboardsync.network.HttpClients
+import cn.duomi77.clipboardsync.sync.TriggerMerger
 import cn.duomi77.clipboardsync.storage.KeystoreCredentialStore
 import cn.duomi77.clipboardsync.storage.Settings
 import cn.duomi77.clipboardsync.storage.CredentialStore
@@ -23,11 +26,16 @@ object Graph {
         private set
     lateinit var clipboard: ClipboardReaderWriter
         private set
+    lateinit var tagBindings: TagBindingStore
+        private set
+    val gate = ClipboardGate()
+    val merger = TriggerMerger()
 
     fun init(context: Context) {
         val appContext = context.applicationContext
         store = KeystoreCredentialStore(appContext)
         clipboard = AndroidClipboard(appContext)
+        tagBindings = TagBindingStore(appContext)
     }
 
     fun settings(): Settings = store.load()

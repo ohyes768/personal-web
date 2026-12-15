@@ -47,7 +47,7 @@ class LiveServerSmokeTest {
         val phone = ClipboardApi(HttpClients.create(), url, phoneToken, allowCleartext = true)
         val windows = ClipboardApi(HttpClients.create(), url, windowsToken, allowCleartext = true)
         val marker = "pc-" + UUID.randomUUID()
-        assertEquals(201, (windows.send(marker) as ApiResult.Success).httpStatus)
+        assertEquals(201, (windows.send(marker, "live-pc-" + marker.takeLast(8)) as ApiResult.Success).httpStatus)
 
         var lastId: String? = null
         val engine = ReceiveEngine(phone, clipboard, { lastId }, { lastId = it })

@@ -15,12 +15,16 @@ import java.util.UUID
  * Thin synchronous client for the NAS clipboard-sync service. Callers run it on Dispatchers.IO.
  * Results are sealed values rather than exceptions so Compose never sees a thrown IOException.
  */
+interface ClipboardSender {
+    fun send(text: String, requestId: String): ApiResult<MessageResponse>
+}
+
 class ClipboardApi(
     private val http: OkHttpClient,
     baseUrl: String,
     private val token: String,
     private val allowCleartext: Boolean = false,
-) {
+) : ClipboardSender {
     private val base = baseUrl.trim().trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -33,7 +37,7 @@ class ClipboardApi(
     }
 
     /** POST /api/v1/clipboard — 201 on first delivery, 200 on an idempotent replay. */
-    fun send(text: String, requestId: String = UUID.randomUUID().toString()): ApiResult<MessageResponse> {
+    override fun send(text: String, requestId: String): ApiResult<MessageResponse> {
         val body = json.encodeToString(SendRequest.serializer(), SendRequest(requestId, text)).toRequestBody(JSON)
         val request = authorized(PATH_CLIPBOARD).post(body).build()
         return call(request) { it in 200..299 }.decode(MessageResponse.serializer())

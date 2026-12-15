@@ -47,7 +47,7 @@ class ClipboardApiTest {
 
     @Test fun sendTreatsDedupeHit200AsSuccess() {
         server.enqueue(MockResponse().setResponseCode(200).setBody(SEND_RESPONSE))
-        assertEquals(200, (api().send("hello") as ApiResult.Success).httpStatus)
+        assertEquals(200, (api().send("hello", "req-hello") as ApiResult.Success).httpStatus)
     }
 
     @Test fun latestParsesMessageAndSendsAuthorization() {
@@ -82,7 +82,7 @@ class ClipboardApiTest {
 
     @Test fun validationErrorCarriesErrorCode() {
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_request"}"""))
-        val error = (api().send("") as ApiResult.Failure).error
+        val error = (api().send("", "req-") as ApiResult.Failure).error
         assertEquals(ErrorKind.VALIDATION, error.kind)
         assertEquals("invalid_request", error.errorCode)
         assertEquals(400, error.httpStatus)
@@ -97,7 +97,7 @@ class ClipboardApiTest {
 
     @Test fun rateLimitExposesRetryAfter() {
         server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7").setBody("""{"error":"rate_limited"}"""))
-        val error = (api().send("x") as ApiResult.Failure).error
+        val error = (api().send("x", "req-x") as ApiResult.Failure).error
         assertEquals(ErrorKind.RATE_LIMITED, error.kind)
         assertEquals(7L, error.retryAfterSec)
     }
@@ -117,7 +117,7 @@ class ClipboardApiTest {
 
     @Test fun serverErrorWithoutJsonStillClassifies() {
         server.enqueue(MockResponse().setResponseCode(503).setBody("<html>bad gateway</html>"))
-        val error = (api().send("x") as ApiResult.Failure).error
+        val error = (api().send("x", "req-x") as ApiResult.Failure).error
         assertEquals(ErrorKind.SERVER, error.kind)
         assertNull(error.errorCode)
     }

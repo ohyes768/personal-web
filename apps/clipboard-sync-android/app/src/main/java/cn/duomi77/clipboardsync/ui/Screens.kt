@@ -161,12 +161,12 @@ fun DiagnosticsScreen(vm: SettingsViewModel = viewModel()) {
 }
 
 @Composable
-private fun Footnote(text: String) {
+internal fun Footnote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun Screen(scroll: Boolean = false, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Screen(scroll: Boolean = false, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val modifier = if (scroll) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
     Column(
         modifier = modifier.then(if (padding) Modifier.padding(20.dp) else Modifier),

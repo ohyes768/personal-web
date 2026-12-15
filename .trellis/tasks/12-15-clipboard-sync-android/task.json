@@ -20,7 +20,8 @@
   "subtasks": [],
   "children": [
     "12-15-clipboard-sync-android-m1",
-    "12-14-clipboard-probe"
+    "12-14-clipboard-probe",
+    "12-15-clipboard-sync-android-m2"
   ],
   "parent": null,
   "relatedFiles": [],

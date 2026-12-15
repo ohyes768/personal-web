@@ -4,5 +4,11 @@
     <!-- Debug builds only: allow http://127.0.0.1 via `adb reverse` for local Go-service testing. -->
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <!-- Debug builds only: let `adb shell am start` simulate the NDEF dispatch (the shell
+             uid is not allowed to start an activity guarded by DISPATCH_NFC_MESSAGE). -->
+        <activity
+            android:name=".nfc.NfcSendActivity"
+            tools:remove="android:permission" />
+    </application>
 </manifest>

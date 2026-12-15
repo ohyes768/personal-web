@@ -48,7 +48,7 @@ class SendViewModel : ViewModel() {
         }
         _status.value = Status(running = true)
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { api.send(text) }
+            val result = withContext(Dispatchers.IO) { api.send(text, java.util.UUID.randomUUID().toString()) }
             val status = when (result) {
                 is ApiResult.Success -> {
                     DiagLog.log("send", "HTTP ${result.httpStatus} id=${result.data.id}")

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">剪贴板同步</string>
+    <string name="nfc_send_title">剪贴板同步</string>
 </resources>
