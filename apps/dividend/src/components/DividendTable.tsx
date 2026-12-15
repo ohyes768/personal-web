@@ -181,6 +181,27 @@ export function DividendTable({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
+  // 横滑边缘渐隐：左右遮罩只在「该方向还有未显示的内容」时出现（滚动/视口/数据量变化时重算）
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [edgeFade, setEdgeFade] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      setEdgeFade({
+        left: el.scrollLeft > 2,
+        right: el.scrollLeft < el.scrollWidth - el.clientWidth - 2,
+      });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      el.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [data.length]);
+
   const closePopover = useCallback(() => setPopover(null), []);
 
   // ESC 关闭 + 点击外部关闭
@@ -275,13 +296,14 @@ export function DividendTable({
 
   return (
     <>
-      <div className="border border-rule rounded-lg overflow-x-auto bg-paper-card">
+      <div className="relative">
+      <div ref={scrollRef} className="border border-rule rounded-lg overflow-x-auto bg-paper-card">
       {/* min-w 下限=各列内容最小宽之和：1440px 视口（容器 ~1150px）不横滑，
           sticky 操作列自然失效、不盖住「昨日/M120」；更窄视口才横滑并启用 sticky+左缘阴影 */}
       <table className="w-full min-w-[1120px]">
         <thead className="bg-paper-deep border-b-2 border-ink-strong">
           <tr>
-            <th className="w-16 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="收藏 / 挡位监控">
+            <th className="w-16 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="收藏 / 挡位监控：为股票设置重仓、加仓、减仓、全卖四个价格，现价触及时提示">
               <StarIconOutline className="w-4 h-4 inline-block text-ink-muted" />
               <span className="ml-1">收藏</span>
             </th>
@@ -295,7 +317,7 @@ export function DividendTable({
               行业
             </th>
             {/* 可排序列：th 内放真 button——键盘 Tab/Enter 可达（裸 th+onClick 对键盘用户是死列） */}
-            <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong whitespace-nowrap" aria-sort={ariaSortFor('avg_yield_3y')}>
+            <th className="w-20 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong whitespace-nowrap" title="近三个完整年度分红 ÷ 同期均价" aria-sort={ariaSortFor('avg_yield_3y')}>
               <button type="button" onClick={() => handleSort('avg_yield_3y')} className="w-full inline-flex items-center justify-end gap-1 cursor-pointer hover:text-accent select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded" aria-label={`按3年股息率${sortField === 'avg_yield_3y' ? (sortOrder === 'desc' ? '升序' : '降序') : '排序'}`}>
                 3年股息率 <SortIcon field="avg_yield_3y" />
               </button>
@@ -331,13 +353,12 @@ export function DividendTable({
             <th className="w-16 px-2 py-3 text-right text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="近一年分红 ÷ 净利润：60%–80% 标绿，>80% 偏红">
               分红比例
             </th>
-            <th className="w-40 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong whitespace-nowrap">
+            <th className="w-40 px-2 py-3 text-left text-[11px] font-semibold text-ink-strong whitespace-nowrap" title="现价相对 120 日均线的高低：正数在均线上方，负数在下方">
               偏离M120
             </th>
-            {/* 桌面（≥md）sticky：左缘软阴影提示「左还有被钉住列盖住的内容」（冻结列标准暗示）。
-                移动端（<md）不 sticky：w-64 操作列钉死在 390px 屏上会占 ~69% 宽、遮住主数据列；
-                改随表横滑，操作列在横滑末端按需查看，主数据列默认可见。 */}
-            <th className="w-64 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider border-l border-rule md:sticky md:right-0 md:z-20 md:bg-paper-deep md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)]">
+            {/* 全断点 sticky：移动端主操作（对比/年度/分红/板块/波动）此前要横滑 ~800px 才够得着；
+                钉在右缘 + 左缘软阴影（冻结列标准暗示：左侧还有被盖住的内容） */}
+            <th className="w-64 max-md:w-[150px] px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider border-l border-rule sticky right-0 z-20 bg-paper-deep shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)]">
               操作
             </th>
           </tr>
@@ -377,7 +398,7 @@ export function DividendTable({
                       }}
                       title={watchlist.has(stock.code) ? '取消收藏' : '加入收藏'}
                       aria-label={watchlist.has(stock.code) ? `取消收藏 ${stock.name}` : `收藏 ${stock.name}`}
-                      className="inline-flex items-center justify-center w-7 h-7 rounded transition-colors hover:bg-paper-deep"
+                      className="inline-flex items-center justify-center w-7 h-7 max-md:min-w-11 max-md:min-h-11 rounded transition-colors hover:bg-paper-deep"
                     >
                       {watchlist.has(stock.code) ? (
                         <StarIconSolid className="w-5 h-5 text-yellow-400" />
@@ -408,7 +429,7 @@ export function DividendTable({
                       .map((v) => v?.trim())
                       .filter((v): v is string => !!v);
                     const industry = levels[0];
-                    if (!industry) return <span className="text-gray-400">-</span>;
+                    if (!industry) return <span className="text-gray-400" title="行业数据未采集">未采集</span>;
                     const display = truncateIndustry(industry);
                     return (
                       <span className="truncate block" title={display !== industry ? industry : undefined}>
@@ -425,7 +446,7 @@ export function DividendTable({
                       ? 'text-good font-medium'
                       : 'text-ink-soft font-medium'
                   }`}>
-                    {stock.avg_yield_3y ? `${formatValue(stock.avg_yield_3y)}%` : '-'}
+                    {stock.avg_yield_3y ? `${formatValue(stock.avg_yield_3y)}%` : <span title="近 3 年分红数据未采集">未采集</span>}
                   </span>
                 </td>
                 <td
@@ -509,7 +530,7 @@ export function DividendTable({
                         {stock.roe < 0 ? '▼ ' : stock.roe >= 10 ? '▲ ' : ''}{stock.roe.toFixed(2)}%
                       </span>
                     )
-                    : <span className="text-gray-400 font-mono">-</span>}
+                    : <span className="text-gray-400 font-mono" title="财务数据未采集">未采集</span>}
                 </td>
                 <td
                   data-popover-trigger={`koufei:${stock.code}`}
@@ -601,8 +622,8 @@ export function DividendTable({
                     </div>
                   </div>
                 </td>
-                <td className={`w-64 px-2 py-3 text-center border-l border-rule md:sticky md:right-0 md:z-10 md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)] ${isSelected ? 'bg-info-tint' : 'md:bg-paper-card md:group-even:bg-paper-tint md:group-hover:bg-paper-deep'}`}>
-                  <div className="flex items-center justify-center gap-1">
+                <td className={`w-64 max-md:w-[164px] px-2 py-3 text-center border-l border-rule sticky right-0 z-10 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.28)] ${isSelected ? 'bg-info-tint' : 'bg-paper-card group-even:bg-paper-tint group-hover:bg-paper-deep'}`}>
+                  <div className="flex flex-wrap items-center justify-center gap-1">
                     <Button
                       variant={isSelected ? 'primary' : 'ghost'}
                       size="sm"
@@ -612,7 +633,7 @@ export function DividendTable({
                       }}
                       disabled={isMaxReached}
                       className={`
-                        h-7 px-1.5 flex items-center gap-0 whitespace-nowrap border transition-all duration-200
+                        h-7 max-md:h-11 px-1.5 flex items-center gap-0 whitespace-nowrap border transition-all duration-200
                         ${isSelected
                           ? 'border-accent bg-accent text-white'
                           : 'border-rule bg-paper-card text-ink hover:bg-paper-tint hover:border-info hover:text-info'
@@ -639,7 +660,7 @@ export function DividendTable({
                         e.stopPropagation();
                         onOpenModal('yearly', stock);
                       }}
-                      className="h-7 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
+                      className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="年度详情"
                     >
                       年度
@@ -651,7 +672,7 @@ export function DividendTable({
                         e.stopPropagation();
                         onOpenModal('quarterly', stock);
                       }}
-                      className="h-7 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
+                      className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="季度分红记录"
                     >
                       分红
@@ -666,7 +687,7 @@ export function DividendTable({
                         e.stopPropagation();
                         onOpenModal('sector', stock);
                       }}
-                      className="h-7 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
+                      className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="板块归属"
                     >
                       板块
@@ -678,7 +699,7 @@ export function DividendTable({
                         e.stopPropagation();
                         onOpenModal('volatility', stock);
                       }}
-                      className="h-7 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
+                      className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="价格波动"
                     >
                       波动
@@ -690,7 +711,18 @@ export function DividendTable({
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+      {edgeFade.left && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 rounded-l-lg bg-gradient-to-r from-paper-card to-transparent" />
+      )}
+      {edgeFade.right && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-lg bg-gradient-to-l from-paper-card to-transparent" />
+      )}
+      </div>
+    {/* 移动端横滚提示：放在滚动容器外、卡片内，桌面不占空间 */}
+    <p className="hidden max-md:block border-x border-b border-rule rounded-b-lg bg-paper-card px-3 py-2 text-[11px] text-ink-soft select-none" aria-hidden="true">
+      ← 左右滑动查看更多列，操作按钮钉在右缘 →
+    </p>
     {mounted && popover && createPortal(
       <FinancialPopover
         ref={popoverRef}
@@ -947,8 +979,8 @@ function AlertBellButton({
   // 默认色用 text-ink-soft（暖白主题下 gray-600 / ink-muted 都偏暗，铃铛隐形）
   const bellClass = hasLevels ? 'text-blue-400 hover:text-blue-300' : 'text-ink-soft hover:text-ink-strong';
   const title = hasLevels
-    ? `已配置 ${item.level_count} 档 · ${nearestHint}`
-    : '点击设置挡位';
+    ? `已配置 ${item.level_count} 档（重仓/加仓/减仓/全卖价格）· ${nearestHint}`
+    : '点击设置挡位：重仓/加仓/减仓/全卖四个价格，现价触及时提示';
 
   return (
     <button
@@ -957,8 +989,8 @@ function AlertBellButton({
         onClick();
       }}
       title={title}
-      aria-label={`设置 ${code} 挡位`}
-      className="relative inline-flex items-center justify-center w-7 h-7 rounded transition-colors hover:bg-paper-deep"
+      aria-label={`设置 ${code} 挡位监控（现价触及重仓/加仓/减仓/全卖价格时提示）`}
+      className="relative inline-flex items-center justify-center w-7 h-7 max-md:min-w-11 max-md:min-h-11 rounded transition-colors hover:bg-paper-deep"
     >
       <BellIcon className={`w-4 h-4 ${bellClass}`} />
     </button>

@@ -27,6 +27,14 @@ const formatTimestamp = (value?: string | null) => {
 };
 const isDeclining = (value?: number | null) => value != null && Number.isFinite(value) && value < 0;
 const isScreeningValid = (c: ScreeningConditions) => [c.min_yield, c.min_roe, c.min_roe_avg_3y].every(value => Number.isFinite(value) && value >= 0 && value <= 100) && Number.isFinite(c.max_quarter_profit_decline_pct) && c.max_quarter_profit_decline_pct > 0 && c.max_quarter_profit_decline_pct <= 100 && Number.isFinite(c.min_cagr_3y) && c.min_cagr_3y >= -100 && c.min_cagr_3y <= 100;
+// 逐字段校验（与 isScreeningValid 同一套边界）：输入中途不合法时字段下显示内联错误，
+// 而不是静默不查询让用户以为条件没生效
+const fieldError = (key: 'min_yield' | 'min_roe' | 'min_roe_avg_3y' | 'max_quarter_profit_decline_pct' | 'min_cagr_3y', value: number): string | null => {
+  if (Number.isNaN(value)) return '请输入数字';
+  if (key === 'max_quarter_profit_decline_pct') return value > 0 && value <= 100 ? null : '需为 0–100 之间的正数';
+  if (key === 'min_cagr_3y') return value >= -100 && value <= 100 ? null : '需在 -100–100 之间';
+  return value >= 0 && value <= 100 ? null : '需在 0–100 之间';
+};
 const statusNames: Record<ScreeningStatus, string> = { eligible: '符合条件', excluded: '未符合', insufficient_data: '待补数据' };
 const buttonClass = 'rounded border border-rule-strong px-3 py-2 text-sm text-ink hover:border-accent disabled:opacity-40';
 
@@ -180,10 +188,14 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
     <form onSubmit={event => { event.preventDefault(); }} className="rounded-xl border border-rule bg-paper-card p-5">
       <h2 className="text-lg font-semibold text-ink">选出值得持续关注的公司</h2>
       <div className="mt-4 flex flex-wrap items-end gap-4">
-        {([['min_yield', '近三年平均股息率 ≥', '0'], ['min_roe_avg_3y', '近三年平均 ROE ≥', '0'], ['min_roe', '最近年度 ROE ≥', '0'], ['max_quarter_profit_decline_pct', '单季扣非利润最大降幅', '0.1'], ['min_cagr_3y', '扣非净利润3年复合增长率 ≥', '-100']] as const).map(([key, label, min]) => <label key={key} className="text-sm text-ink">
+        {([['min_yield', '近三年平均股息率 ≥', '0'], ['min_roe_avg_3y', '近三年平均 ROE ≥', '0'], ['min_roe', '最近年度 ROE ≥', '0'], ['max_quarter_profit_decline_pct', '单季扣非利润最大降幅', '0.1'], ['min_cagr_3y', '扣非净利润3年复合增长率 ≥', '-100']] as const).map(([key, label, min]) => {
+          const err = fieldError(key, conditions[key]);
+          return <label key={key} className="text-sm text-ink">
           <span className="block mb-1">{label}</span>
-          <input aria-label={label} type="number" min={min} max="100" step="0.1" required value={Number.isNaN(conditions[key]) ? '' : conditions[key]} onChange={event => changeConditions({ ...conditions, [key]: event.target.value === '' ? NaN : Number(event.target.value) })} className="w-24 rounded border border-rule-strong bg-paper px-3 py-2" /> %
-        </label>)}
+          <input aria-label={label} type="number" min={min} max="100" step="0.1" required value={Number.isNaN(conditions[key]) ? '' : conditions[key]} onChange={event => changeConditions({ ...conditions, [key]: event.target.value === '' ? NaN : Number(event.target.value) })} className={`w-24 rounded border bg-paper px-3 py-2 ${err ? 'border-red-400' : 'border-rule-strong'}`} aria-invalid={err ? true : undefined} /> %
+          {err && <span role="alert" className="block mt-1 text-xs text-red-600">{err}</span>}
+        </label>;
+        })}
         <label className="text-sm text-ink"><span className="block mb-1">交易所</span><select aria-label="选股交易所" value={conditions.exchange || ''} onChange={event => changeConditions({ ...conditions, exchange: event.target.value || undefined })} className="rounded border border-rule-strong bg-paper px-3 py-2"><option value="">全部</option><option>沪市主板</option><option>深市主板</option></select></label>
         <button type="button" className={buttonClass} disabled={loading || saving} onClick={() => changeConditions({ ...DEFAULT_SCREENING })}>恢复默认</button>
         {loading && <span className="text-xs text-ink-muted self-end pb-2.5">筛选中…</span>}

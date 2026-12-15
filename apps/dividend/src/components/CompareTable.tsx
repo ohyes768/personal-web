@@ -9,14 +9,15 @@ import { CompareTableProps, DividendStockWithTechnical } from '@/lib/types';
 import { useHighlights } from '@/lib/hooks';
 
 /**
- * 「最优值」徽标：高者为优 / 低者为优，悬停可见方向，规则与 useHighlights 一致。
+ * 「最优值」徽标：中性强调色（暖橙棕 accent），悬停可见方向，规则与 useHighlights 一致。
+ * 刻意不用绿色——A 股绿=跌的联想与「好」冲突；质量绿 good-tint 留给主表的「区间内」语义。
  */
 const HighlightBadge = ({ direction, children }: { direction: 'higher' | 'lower'; children: ReactNode }) => (
   <div
-    className="inline-flex items-center gap-1 px-2 py-1 bg-good-tint text-good-deep rounded"
+    className="inline-flex items-center gap-1 px-2 py-1 bg-paper-deep text-accent-deep rounded"
     title={direction === 'higher' ? '最优值：高者为优' : '最优值：低者为优'}
   >
-    <StarIcon className="w-4 h-4 text-yellow-400" aria-hidden="true" />
+    <StarIcon className="w-4 h-4 text-star" aria-hidden="true" />
     {children}
   </div>
 );
@@ -138,11 +139,63 @@ export function CompareTable({ stocks, onRemove }: CompareTableProps) {
             </td>
             {stocks.map((stock) => (
               <td key={stock.code} className="px-4 py-2 text-center text-ink border-b border-rule">
-                {stock.sw_level1 || '-'}
+                {stock.sw_level1 || <span className="text-ink-soft" title="行业分类未采集">未采集</span>}
               </td>
             ))}
           </tr>
 
+          {/* 实时股息率（TTM）+ 实时价相对 M120 的偏离——「现在是不是买点」的两个决策维度，
+              与主表同口径：TTM 高者为优；偏离贴近 0（≈M120）为优 */}
+          <tr className="hover:bg-paper-tint">
+            <td className="px-4 py-2 text-ink border-b border-rule">
+              <div className="flex items-center gap-2">
+                <ChartBarIcon className="w-4 h-4 text-green-400" />
+                <span title="近 12 个月分红 ÷ 现价">实时股息率</span>
+              </div>
+            </td>
+            {stocks.map((stock, idx) => {
+              const ttm = stock.technical?.yield_ttm ?? null;
+              const isHighlighted = highlights.ttmYieldIndex === idx && ttm !== null;
+              return (
+                <td key={stock.code} className="px-4 py-2 text-center border-b border-rule">
+                  {ttm !== null ? (
+                    isHighlighted ? (
+                      <HighlightBadge direction="higher"><span className="font-mono">{formatPercent(ttm)}</span></HighlightBadge>
+                    ) : (
+                      <span className="font-mono text-ink">{formatPercent(ttm)}</span>
+                    )
+                  ) : (
+                    <span className="text-ink-soft" title="实时价格未采集，TTM 未刷新">未采集</span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+          <tr className="hover:bg-paper-tint">
+            <td className="px-4 py-2 text-ink border-b border-rule">
+              <div className="flex items-center gap-2">
+                <ChartBarIcon className="w-4 h-4 text-green-400" />
+                <span title="实时价 ÷ M120 − 1：贴近 0% 表示贴着 120 日均线">实时偏离M120</span>
+              </div>
+            </td>
+            {stocks.map((stock) => {
+              const technical = stock.technical;
+              const deviation = technical?.realtime && technical?.m120
+                ? (technical.realtime / technical.m120 - 1) * 100
+                : null;
+              return (
+                <td key={stock.code} className="px-4 py-2 text-center border-b border-rule">
+                  {deviation !== null ? (
+                    <span className={`font-mono ${deviation < 0 ? 'text-down-deep' : 'text-up-deep'}`}>
+                      {deviation > 0 ? '+' : ''}{deviation.toFixed(1)}%
+                    </span>
+                  ) : (
+                    <span className="text-ink-soft" title="实时价格或 M120 未采集">未采集</span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
           {/* 基础指标 */}
           <tr className="hover:bg-paper-tint">
             <td className="px-4 py-2 text-ink border-b border-rule">
@@ -272,20 +325,33 @@ export function CompareTable({ stocks, onRemove }: CompareTableProps) {
             <td className="px-4 py-2 text-ink border-b border-rule">
               <div className="flex items-center gap-2">
                 <PresentationChartLineIcon className="w-4 h-4 text-cyan-400" />
-                <span>分红比例</span>
+                <span title="近一年分红 ÷ 净利润：60%–80% 标绿（与主表一致）">分红比例</span>
               </div>
             </td>
             {stocks.map((stock, idx) => {
               const value = stock.payout_ratio;
+              // 区间内标绿（与主表同语义）；>80% 标警示——高比例常是可持续性风险，不是「越高分红越优」
+              const inRange = value !== null && value !== undefined && value >= 60 && value <= 80;
+              const overRange = value !== null && value !== undefined && value > 80;
               const isHighlighted = highlights.payoutRatioIndex === idx;
               return (
                 <td key={stock.code} className="px-4 py-2 text-center text-ink border-b border-rule">
                   {value !== null && value !== undefined ? (
-                    isHighlighted ? (
-                      <HighlightBadge direction="higher"><span className="font-mono">{formatPercent(value)}</span></HighlightBadge>
-                    ) : (
-                      <span className="font-mono">{formatPercent(value)}</span>
-                    )
+                    <>
+                      {isHighlighted && (
+                        <HighlightBadge direction="higher"><span className="font-mono">{formatPercent(value)}</span></HighlightBadge>
+                      )}
+                      {isHighlighted
+                        ? null
+                        : (
+                          <span
+                            className={`font-mono ${inRange ? 'text-good-deep font-semibold' : overRange ? 'text-warn-deep font-semibold' : ''}`}
+                            title={overRange ? '分红比例 > 80%：接近全额派现，可持续性需留意' : inRange ? '60%–80%：可持续区间' : undefined}
+                          >
+                            {formatPercent(value)}
+                          </span>
+                        )}
+                    </>
                   ) : (
                     <span>-</span>
                   )}
@@ -368,7 +434,7 @@ export function CompareTable({ stocks, onRemove }: CompareTableProps) {
                       )}
                     </>
                   ) : (
-                    <span>-</span>
+                    <span className="text-ink-soft" title="2025 年最高涨幅未采集">未采集</span>
                   )}
                 </td>
               );
@@ -395,7 +461,7 @@ export function CompareTable({ stocks, onRemove }: CompareTableProps) {
                       )}
                     </>
                   ) : (
-                    <span>-</span>
+                    <span className="text-ink-soft" title="2025 年最高跌幅未采集">未采集</span>
                   )}
                 </td>
               );

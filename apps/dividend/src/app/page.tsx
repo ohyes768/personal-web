@@ -312,6 +312,13 @@ function UpdateTaskRow({
 /**
  * 把后端返回的 AlertStatusItem 转成 AlertSettingsModal 的 currentConfig 入参
  */
+/** 数据新鲜度短格式：ISO 时间（含时区）→「12-09 16:07」，解析失败原样返回 */
+function formatDataUpdatedAt(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 function buildCurrentConfig(item: AlertStatusItem | undefined): AlertConfigRequest | null {
   if (!item) return null;
   return {
@@ -420,10 +427,15 @@ function DividendPageContent() {
   // mount 时拉一次、与 activeTab 无关：头部副标题与「全部」徽标在任意 tab 都显示稳定值，
   // 避免切走 tab 时因 useDividendData 停止拉取而把计数清零。
   const [totalCollected, setTotalCollected] = useState<number | null>(null);
+  // 数据新鲜度（主视图可见：长期跟踪者的第一反应是「这是不是旧数据」）
+  const [dataUpdatedAt, setDataUpdatedAt] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     dividendApi.getStats().then((s) => {
-      if (!cancelled) setTotalCollected(s.total_stocks);
+      if (!cancelled) {
+        setTotalCollected(s.total_stocks);
+        setDataUpdatedAt(s.csv_last_modified);
+      }
     }).catch((err) => {
       // 接口失败时静默降级——头部文案显示「共 X 只」即可
       console.error('获取全量股票数失败:', err);
@@ -633,6 +645,10 @@ function DividendPageContent() {
 
   // 挡位监控状态
   const alertsStatus = useAlertsStatus();
+  // 挡位副标题只宣称事实：已配置挡位监控的数量（加载完成前为 null，不展示半句）
+  const alertsConfiguredCount = alertsStatus.loading
+    ? null
+    : [...alertsStatus.alertMap.values()].filter(a => a.has_levels).length;
   const [alertStock, setAlertStock] = useState<DividendStock | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
   // 点「挡位」但股票不在当前列表（列表已变更）：行内提示+重试，不用原生 alert()
@@ -759,7 +775,7 @@ function DividendPageContent() {
               ← 返回首页
             </Link>
             <h1 className="text-4xl font-bold mt-4 text-ink">股息率</h1>
-            <p className="text-ink-muted mt-1">
+            <p className="text-ink-muted mt-1 flex flex-wrap items-baseline gap-x-2">
               {/* 只看收藏态副标题读收藏事实（与表格同源 watchlist），不再宣读被绕过的股息率阈值 */}
               {activeTab === 'all' && favOnly
                 ? `只看收藏：${watchlist.total} 只`
@@ -768,8 +784,13 @@ function DividendPageContent() {
                   : activeTab === 'all'
                     ? `共 ${total} 只股票 | 3年股息率 ≥ ${appliedFilter.min_yield}%`
                     : activeTab === 'alerts'
-                      ? `已收藏 ${watchlist.total} 只，按估值挡位跟踪监控`
+                      ? `已收藏 ${watchlist.total} 只${alertsConfiguredCount !== null ? `，其中 ${alertsConfiguredCount} 只配置了估值挡位监控` : '，可配置估值挡位跟踪监控'}`
                       : '按分红与经营质量筛选，收藏后持续关注'}
+              {dataUpdatedAt && (
+                <span className="text-xs text-ink-soft" title="基础数据（股息率 CSV）最近一次更新时间">
+                  · 数据更新于 {formatDataUpdatedAt(dataUpdatedAt)}
+                </span>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1094,6 +1115,7 @@ function DividendPageContent() {
           data-tab="all"
           aria-selected={activeTab === 'all'}
           onClick={() => handleTabChange('all')}
+          title="按 1 快速切换"
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'all'
               ? 'border-accent text-accent-deep'
@@ -1108,6 +1130,7 @@ function DividendPageContent() {
           data-tab="alerts"
           aria-selected={activeTab === 'alerts'}
           onClick={() => handleTabChange('alerts')}
+          title="按 2 快速切换"
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
             activeTab === 'alerts'
               ? 'border-accent text-accent-deep'
@@ -1120,7 +1143,9 @@ function DividendPageContent() {
           收藏跟踪
           <span className="ml-1 text-xs bg-paper-deep text-ink px-1.5 py-0.5 rounded tabular-nums">{watchlist.total}</span>
         </button>
-        <button role="tab" data-tab="screening" aria-selected={activeTab === 'screening'} onClick={() => handleTabChange('screening')} className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'screening' ? 'border-accent text-accent-deep' : 'border-transparent text-ink-muted hover:text-ink'}`}>选股关注</button>
+        <button role="tab" data-tab="screening" aria-selected={activeTab === 'screening'} onClick={() => handleTabChange('screening')} title="按 3 快速切换" className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'screening' ? 'border-accent text-accent-deep' : 'border-transparent text-ink-muted hover:text-ink'}`}>选股关注</button>
+        {/* 快捷键集中提示：放 tab 栏右缘，比每个 tab 挂 kbd 徽章更不易与计数徽章撞车 */}
+        <span aria-hidden="true" className="ml-auto hidden sm:inline text-[11px] text-ink-soft select-none">1 / 2 / 3 切换视图</span>
       </div>
 
       {/* 三个 tab 的面板区：flex-1 撑满首屏剩余高度，短内容 tab 页面高度一致 */}

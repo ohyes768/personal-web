@@ -92,7 +92,7 @@ export function CompareDrawer({
             </button>
           </div>
           <p id="compare-drawer-description" className="sr-only">
-            对比所选股票的股息率、PE、PB、价格等关键指标
+            对比所选股票的股息率、实时股息率、M120 偏离、ROE、分红比例、季度扣非等关键指标
           </p>
         </div>
 

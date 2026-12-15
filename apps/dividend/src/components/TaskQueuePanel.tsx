@@ -160,7 +160,7 @@ export function TaskQueuePanel({ sections }: TaskQueuePanelProps) {
                           <span className="font-medium text-ink">{row.name || row.code}</span>
                           <span className="text-xs text-ink-muted">{row.code}</span>
                           {row.executor === 'queue' && !row.claimedAt
-                            ? <span className="text-xs text-ink-muted">等待 52 领取…</span>
+                            ? <span className="text-xs text-ink-muted">等待服务器领取…</span>
                             : <span className="text-xs text-ink-muted">已分析 {formatElapsedSince(row.executor === 'queue' ? row.claimedAt ?? null : row.startedAt, nowMs)}</span>}
                           <button
                             type="button"
@@ -205,8 +205,8 @@ function TypeBadge({ label, state, executor, claimed }: { label: string; state: 
   const running = state === 'running' || state === 'cancelling';
   const onQueue = executor === 'queue';
   const stateText = running
-    ? (onQueue ? (claimed ? `${label}·52 执行中` : `${label}·52 排队中`) : `${label}·正在分析`)
-    : (onQueue ? `${label}·52 队列排队` : `${label}·排队`);
+    ? (onQueue ? (claimed ? `${label}·服务器分析中` : `${label}·排队中`) : `${label}·正在分析`)
+    : (onQueue ? `${label}·排队中` : `${label}·排队`);
   return (
     <span
       className={`rounded px-1.5 py-0.5 text-xs ${onQueue ? 'bg-info-tint text-ink-strong' : running ? 'bg-paper-deep text-accent-deep font-medium' : 'bg-paper-tint text-ink-muted'}`}
@@ -227,7 +227,7 @@ function ExecutorSwitch({ state, busy, onSwitch }: {
     const current = state.executor === value;
     const disabled = busy || current || (value === 'queue' && !state.queue_available);
     const title = value === 'queue' && !state.queue_available
-      ? `52 队列不可用：${state.queue_unavailable_reason}`
+      ? `队列通道不可用：${state.queue_unavailable_reason}`
       : undefined;
     return (
       <button
@@ -245,8 +245,8 @@ function ExecutorSwitch({ state, busy, onSwitch }: {
   return (
     <div className="flex items-center gap-1" role="group" aria-label="分析执行通道">
       <span className="text-xs text-ink-muted">执行通道</span>
-      {option('hermes', '本机 Hermes')}
-      {option('queue', '52 队列')}
+      {option('hermes', '本机分析')}
+      {option('queue', '服务器队列')}
     </div>
   );
 }
