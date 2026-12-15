@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/12-15-clipboard-sync-android/research/clipboard-sync-android-plan.md", "reason": "Android 端权威规范：载荷校验、发送/接收流程、安全原则、Gradle 门槛"}
+{"file": ".trellis/tasks/12-15-clipboard-sync-android/research/clipboard-sync-nas-plan.md", "reason": "NAS Go 服务接口契约：路由、状态码、错误体、TTL"}
+{"file": "backend/clipboard-sync/README.md", "reason": "已实现服务的接口与本地运行方式，联调时直接参照"}
+{"file": ".trellis/tasks/12-15-clipboard-sync-android-m1/design.md", "reason": "模块划分、依赖版本与关键决策"}

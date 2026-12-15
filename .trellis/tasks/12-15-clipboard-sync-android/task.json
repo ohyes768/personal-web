@@ -1,0 +1,29 @@
+{
+  "id": "clipboard-sync-android",
+  "name": "clipboard-sync-android",
+  "title": "Clipboard Sync Android App",
+  "description": "Self-built Android app (Kotlin/Compose) for NFC-triggered clipboard sync with the Windows PC via the NAS Go service and ntfy; parent of milestone tasks M1-M4",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend/douyin-processor",
+  "priority": "P2",
+  "creator": "jackson.tang",
+  "assignee": "jackson.tang",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-15-clipboard-sync-android-m1",
+    "12-14-clipboard-probe"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
