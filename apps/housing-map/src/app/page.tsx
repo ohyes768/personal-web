@@ -715,7 +715,7 @@ export default function BinjiangMapPage() {
             />
           </div>
         ) : activeTab === 'market' ? (
-          <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview /></div>
+          <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview onOpenPriceDetail={(communityId, month) => openPriceDetail(communityId, 'signed', month)} /></div>
         ) : activeTab === 'dashboard' ? (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             <DashboardPage

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type MouseEvent, type TouchEvent } from 'react';
 import { compareNumericMissingLast } from '../../lib/rental-dashboard';
+import { buildDetailUrl } from '../../lib/price-detail-links';
 import styles from './SecondHandOverview.module.css';
 
 type Row = {
@@ -259,7 +260,11 @@ function MomTag({ value, prefix = '环比', lowSample = false }: { value: number
   return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {magnitude.format(Math.abs(value))}%</span>;
 }
 
-export function SecondHandOverviewView({ data }: { data: Overview }) {
+export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
+  data: Overview;
+  // 应用内打开价格详情(签 getSource=signed); 未传时退化为普通锚点跳独立页。
+  onOpenPriceDetail?: (communityId: string, month: string | null) => void;
+}) {
   const [street, setStreet] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; direction: Direction }>({ key: 'deal_avg_price', direction: 'desc' });
@@ -338,7 +343,16 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
             return <tr key={row.community_id} className={allMissing ? styles.rowAllMissing : undefined}>
             <th scope="row">{row.community_name}</th>
             <td>{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
-            <td>{row.price_trend && row.price_trend.length >= 2 ? <Sparkline trend={row.price_trend} /> : '—'}</td>
+            <td>{row.price_trend && row.price_trend.length >= 2
+              ? <a className={styles.trendLink}
+                href={buildDetailUrl(row.community_id, 'signed', { month: row.deal_month })}
+                onClick={onOpenPriceDetail ? event => { event.preventDefault(); onOpenPriceDetail(row.community_id, row.deal_month); } : undefined}
+                aria-label={`${row.community_name} 月度均价走势，查看价格详情`}
+                title={`${row.community_name} 均价走势；点击查看月度签约均价详情`}>
+                <Sparkline trend={row.price_trend} />
+                <span className={styles.trendHint} aria-hidden="true">详情 ›</span>
+              </a>
+              : '—'}</td>
             <td className={styles.numCell}>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
             <td className={styles.numCell}>{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
             <td className={styles.numCell} title={row.counts_captured_at ? `采集于 ${captureDate(row.counts_captured_at)}` : undefined}>{row.deal_count ?? '—'}</td>
@@ -357,7 +371,9 @@ export function SecondHandOverviewView({ data }: { data: Overview }) {
   </main>;
 }
 
-export default function SecondHandOverview() {
+export default function SecondHandOverview({ onOpenPriceDetail }: {
+  onOpenPriceDetail?: (communityId: string, month: string | null) => void;
+} = {}) {
   const [result, setResult] = useState<{ data: Overview | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -378,5 +394,5 @@ export default function SecondHandOverview() {
   }, [attempt]);
   if (!result) return <p className={styles.empty} role="status">正在加载二手房全览…</p>;
   if (!result.data) return <div className={styles.empty} role="status">二手房全览暂时无法加载。 <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</button></div>;
-  return <SecondHandOverviewView data={result.data} />;
+  return <SecondHandOverviewView data={result.data} onOpenPriceDetail={onOpenPriceDetail} />;
 }
