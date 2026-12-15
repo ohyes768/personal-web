@@ -160,7 +160,7 @@ export function ContributionGrid({
   if (!data || !totals) {
     return error ? (
       <div className="flex items-center justify-center gap-2 mb-4 text-xs text-gray-500">
-        <span>活跃热力图加载失败</span>
+        <span>活跃热力图加载失败（后端可能未启动）</span>
         <button onClick={retry} className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer">
           重试
         </button>
@@ -239,7 +239,14 @@ export function ContributionGrid({
                       onKeyDown={(e) => {
                         const step =
                           e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" ? -7 : e.key === "ArrowDown" ? 7 : 0;
-                        if (step) {
+                        // Home/End：注释宣称过的快捷键，补实现（最旧一天 / 今天，move 内会 clamp）
+                        if (e.key === "Home") {
+                          e.preventDefault();
+                          move(c.date, -DAYS);
+                        } else if (e.key === "End") {
+                          e.preventDefault();
+                          move(c.date, DAYS);
+                        } else if (step) {
                           e.preventDefault();
                           move(c.date, step);
                         }

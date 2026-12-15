@@ -14,6 +14,7 @@
 }
 .md-body h3 { font-size: 1em; margin: 1.2em 0 .4em; }
 .md-body p { margin: .45em 0; }
+.md-body p, .md-body li, .md-body a { overflow-wrap: anywhere; }
 .md-body ul, .md-body ol { padding-left: 1.3em; margin: .4em 0; }
 .md-body ul { list-style: disc; }
 .md-body ol { list-style: decimal; }

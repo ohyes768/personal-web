@@ -54,6 +54,8 @@ function DailyHomeInner() {
   const { data, loading, error, reload } = useReport(reportId ?? "__none__");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState("");
+  // 生成成功的即时信号（报告卡加载出来前的「✓ 刚刚生成」，4 秒后消失）
+  const [justGenerated, setJustGenerated] = useState(false);
 
   async function doGenerate() {
     setGenerating(true);
@@ -63,6 +65,8 @@ function DailyHomeInner() {
       await reloadIndex();
       router.refresh();
       setGenerating(false);
+      setJustGenerated(true);
+      window.setTimeout(() => setJustGenerated(false), 4000);
       if (id) reload();
     } catch (e) {
       setGenerating(false);
@@ -77,6 +81,9 @@ function DailyHomeInner() {
   const atMax = date >= today;
   const latest = dates.length ? dates[dates.length - 1] : "";
   const atLatest = !latest || date >= latest;
+  // 空态加速器：跳到上/下一篇有日报的日期（dates 升序）
+  const prevReport = dates.filter((d) => d < date).pop();
+  const nextReport = dates.find((d) => d > date);
 
   // ←/→ 键盘翻日（不干扰输入框与按钮内的方向键）
   useEffect(() => {
@@ -84,7 +91,6 @@ function DailyHomeInner() {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "BUTTON" || t.isContentEditable)) return;
-      e.preventDefault();
       pick(e.key === "ArrowLeft" ? prev : next);
     };
     window.addEventListener("keydown", onKey);
@@ -125,7 +131,7 @@ function DailyHomeInner() {
         {!atLatest && (
           <button
             onClick={() => latest && pick(latest)}
-            className="px-3 py-2 text-sm rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-400 outline-none"
+            className="px-3 py-2 text-sm rounded-md border border-gray-300 bg-white text-gray-500 hover:bg-gray-50 cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-400 outline-none"
           >
             回到最新
           </button>
@@ -146,6 +152,20 @@ function DailyHomeInner() {
         <div>
           {genError && <p className="text-sm text-red-600 mb-3">{genError}</p>}
           <Empty hint={`${date} 还没有日报`} />
+          {!idxLoading && !idxError && (prevReport || nextReport) && (
+            <div className="flex items-center justify-center gap-5 text-sm text-gray-500 mt-3">
+              {prevReport && (
+                <button onClick={() => pick(prevReport)} className="hover:text-gray-900 hover:underline underline-offset-2 cursor-pointer">
+                  ← 上一篇 {prevReport}
+                </button>
+              )}
+              {nextReport && (
+                <button onClick={() => pick(nextReport)} className="hover:text-gray-900 hover:underline underline-offset-2 cursor-pointer">
+                  下一篇 {nextReport} →
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex justify-center mt-4">
             <button
               onClick={doGenerate}
@@ -162,8 +182,9 @@ function DailyHomeInner() {
         <ErrorState error={error} onRetry={reload} />
       ) : !data || !data.report ? (
         <Empty hint="报告不存在" />
-      ) : (
+        ) : (
         <>
+          {justGenerated && <div className="text-center text-xs text-emerald-600 mb-3">✓ 刚刚生成</div>}
           <div className="bg-white border border-gray-200 rounded-lg p-5 max-w-[900px] mx-auto">
             {data.report.summary_md ? <Markdown md={data.report.summary_md} /> : <Empty hint="总结尚未生成" />}
           </div>

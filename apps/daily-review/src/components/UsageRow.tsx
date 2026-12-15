@@ -62,7 +62,12 @@ function CategoryUsage({ label, machine, cat }: { label: string; machine: string
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
       <span className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
       {label}
-      <span className="text-gray-700 tabular-nums" title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token">
+      <span
+        tabIndex={0}
+        className="text-gray-700 tabular-nums rounded outline-none focus-visible:ring-1 focus-visible:ring-blue-300"
+        aria-label={`${label} ${fmtTokens(total)}，缓存率 ${rate}（缓存读取 ÷ 输入+缓存读取）`}
+        title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token"
+      >
         {fmtTokens(total)} · 缓存率 {rate}
       </span>
     </span>
@@ -75,14 +80,15 @@ export function UsageRow({ date }: { date: string }) {
   if (error) {
     return (
       <div className="flex items-center justify-center gap-2 mb-4 text-xs text-gray-500">
-        <span>当日用量加载失败</span>
+        <span>当日用量加载失败（后端可能未启动）</span>
         <button onClick={retry} className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer">
           重试
         </button>
       </div>
     );
   }
-  if (!data) return null;
+  // 加载中：占位保持行高，避免热力图与用量行错峰出现时的布局抖动
+  if (!data) return <div className="h-4 mb-4" aria-hidden />;
   const cats = usageByCategory(data);
   const all = cats.reduce(
     (acc, c) => {
@@ -100,7 +106,12 @@ export function UsageRow({ date }: { date: string }) {
       ))}
       <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 border-l border-gray-200 pl-5">
         合计{" "}
-        <span className="text-gray-700 tabular-nums" title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token">
+        <span
+          tabIndex={0}
+          className="text-gray-700 tabular-nums rounded outline-none focus-visible:ring-1 focus-visible:ring-blue-300"
+          aria-label={`合计 ${fmtTokens(all.input + all.output)}，缓存率 ${all.input + all.cacheRead > 0 ? `${((all.cacheRead / (all.input + all.cacheRead)) * 100).toFixed(1)}%` : "-"}（缓存读取 ÷ 输入+缓存读取）`}
+          title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token"
+        >
           {fmtTokens(all.input + all.output)} · 缓存率{" "}
           {all.input + all.cacheRead > 0 ? `${((all.cacheRead / (all.input + all.cacheRead)) * 100).toFixed(1)}%` : "-"}
         </span>
