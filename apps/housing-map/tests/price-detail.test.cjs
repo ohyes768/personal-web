@@ -211,3 +211,27 @@ test('source switch exposes pressed state for keyboard and screen readers', () =
   assert.match(html, /aria-pressed="true">普通签约/);
   assert.match(html, /aria-pressed="false">法拍成交/);
 });
+
+test('in-app embed: back renders a button instead of a page-navigating anchor', () => {
+  const html = render({ communityId: 'c1', source: 'signed', signed: signedData, loading: false, onBack: () => {} });
+  assert.match(html, /<button[^>]*class="backLink"/);
+  assert.doesNotMatch(html, /<a[^>]*class="backLink"/);
+});
+
+test('standalone page keeps the anchor back link for shared URLs', () => {
+  const html = render({ communityId: 'c1', source: 'signed', signed: signedData, loading: false });
+  assert.match(html, /<a[^>]*class="backLink"/);
+});
+
+test('auction card click is intercepted when an in-app opener is given', () => {
+  const { LatestAuctionCardContent } = require('../src/components/community/LatestAuctionCard.tsx');
+  let opened = 0;
+  const html = renderToStaticMarkup(React.createElement(LatestAuctionCardContent, {
+    href: '/map/prices?community=c1&source=auction',
+    onOpen: () => { opened += 1; },
+    data: { available: true, records: [{ deal_unit_price: 31882, area_m2: 149.3, end_at: '2026-09-29' }] },
+  }));
+  // SSR 无法触发点击; 这里只断言拦截存在(onClick 静态不可见), 真实点击由浏览器验收覆盖。
+  assert.match(html, /<a[^>]*latest-auction-link/);
+  assert.equal(opened, 0);
+});

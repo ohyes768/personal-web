@@ -6,7 +6,7 @@ import { buildDetailUrl } from '../../lib/price-detail-links';
 import { wanPerSquareMetre } from '../../lib/price-format';
 import { date } from './CommunityAuctionHistory';
 
-export function LatestAuctionCardContent({ data, loading, error, href }: { data?: AuctionHistory; loading?: boolean; error?: boolean; href?: string }) {
+export function LatestAuctionCardContent({ data, loading, error, href, onOpen }: { data?: AuctionHistory; loading?: boolean; error?: boolean; href?: string; onOpen?: () => void }) {
   const latest = data?.available ? data.records[0] : undefined;
   const price = latest?.deal_unit_price;
   // R4: 卡片单价统一万元/㎡ 两位小数，与详情页共用同一格式化实现。
@@ -23,14 +23,16 @@ export function LatestAuctionCardContent({ data, loading, error, href }: { data?
   if (!linkable) {
     return <div className="stat-cell latest-auction-card" aria-label="最近法拍成交" title={title}>{body}</div>;
   }
+  // href 保留: 键盘/中键/新标签仍走真实 URL; 普通左键被 onOpen 拦截为应用内切页签。
   return <a className="stat-cell latest-auction-card latest-auction-link" href={href}
+    onClick={onOpen ? event => { event.preventDefault(); onOpen(); } : undefined}
     aria-label={`最近法拍成交 ${value}${price != null ? '/㎡' : ''}，查看全部法拍成交记录`} title={`${title}；点击查看全部历史成交记录`}>
     {body}
     <span className="latest-auction-hint" aria-hidden="true">查看全部 ›</span>
   </a>;
 }
 
-export default function LatestAuctionCard({ communityId, refreshVersion }: { communityId: string; refreshVersion: number }) {
+export default function LatestAuctionCard({ communityId, refreshVersion, onOpen }: { communityId: string; refreshVersion: number; onOpen?: () => void }) {
   const [state, setState] = useState<{ key: string; data?: AuctionHistory; error?: boolean } | null>(null);
   const key = `${communityId}/${refreshVersion}`;
   useEffect(() => {
@@ -42,5 +44,5 @@ export default function LatestAuctionCard({ communityId, refreshVersion }: { com
   }, [communityId, refreshVersion, key]);
   const current = state?.key === key ? state : null;
   return <LatestAuctionCardContent data={current?.data} loading={!current} error={current?.error}
-    href={buildDetailUrl(communityId, 'auction')} />
+    href={buildDetailUrl(communityId, 'auction')} onOpen={onOpen} />
 }

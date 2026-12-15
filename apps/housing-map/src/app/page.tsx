@@ -38,6 +38,8 @@ import {
   type RefreshJobView,
 } from '@/lib/price-freshness';
 import { fetchAuctionData, type AuctionSummary } from '@/lib/auction-types';
+import PriceDetailPage from '@/components/community/PriceDetailPage';
+import { parseSource, type PriceSource } from '@/lib/price-detail-types';
 import { compareNumericMissingLast } from '@/lib/rental-dashboard';
 import {
   DASH_MARKET_FILTER_OPTIONS,
@@ -158,12 +160,14 @@ function CommunityPopup({
   auctionCount,
   auctionRefreshVersion,
   boundaryContent,
+  onOpenPriceDetail,
 }: {
   community: Community;
   onClose: () => void;
   auctionCount?: number;
   auctionRefreshVersion: number;
   boundaryContent?: ReactNode;
+  onOpenPriceDetail: (communityId: string, source: 'auction' | 'signed', month?: string | null) => void;
 }) {
   // 每张评分卡独立翻转 (互不影响), Set 记录当前翻开的维度
   // 切换小区时收起展开的分类与翻开的评分卡: 由父组件以 community_id 作为 key 重挂载本组件实现
@@ -198,8 +202,10 @@ function CommunityPopup({
         {/* 双价与时效 (R1/R2/R3): 签/挂各自展示价格、所属月份、采集日、陈旧提示,
             过期签约进历史参考, 无有效价显示"暂无近期价格"; 套数带独立采集时间 */}
         <div className="popup-price-row">
-          <PriceDetails price={community.price} communityId={community.community_id} />
-          <LatestAuctionCard communityId={community.community_id} refreshVersion={auctionRefreshVersion} />
+          <PriceDetails price={community.price} communityId={community.community_id}
+            onOpenSigned={() => onOpenPriceDetail(community.community_id, 'signed', community.price?.deal?.month ?? null)} />
+          <LatestAuctionCard communityId={community.community_id} refreshVersion={auctionRefreshVersion}
+            onOpen={() => onOpenPriceDetail(community.community_id, 'auction')} />
           <CommunityRentalMetrics communityId={community.community_id} />
         </div>
 
@@ -260,10 +266,40 @@ export default function BinjiangMapPage() {
   const [activeTab, setActiveTab] = useState<AppTab>('map');
   // 收录审核与小区数据维护是顶层两个页签，各自进入名单工作区的不同入口。
   const [managementMode, setManagementMode] = useState('admitted');
+  // 价格详情页签: 由小区卡片点入; URL 带 community 参数时刷新/直接访问也能落在该页签。
+  // 组件本身从 URL 读参, state 只用于生成重挂载 key（连开两个小区时换内容）。
+  const [priceDetail, setPriceDetail] = useState<{
+    communityId: string; source: PriceSource; month: string | null;
+  } | null>(null);
   const switchTab = useCallback((tab: AppTab) => {
     if (tab === 'review') setManagementMode('admitted');
     if (tab === 'maintenance') setManagementMode('rental');
     setActiveTab(tab);
+  }, []);
+  // 打开价格详情: 同步 URL(分享/刷新/浏览器返回), 再切页签——不整页跳走。
+  const openPriceDetail = useCallback((communityId: string, source: PriceSource, month?: string | null) => {
+    const params = new URLSearchParams({ community: communityId, source });
+    if (month) params.set('month', month);
+    window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
+    setPriceDetail({ communityId, source, month: month ?? null });
+    setActiveTab('prices');
+  }, []);
+  // 首帧读取 URL: /map/?community=… 直接落在价格详情页签（分享链接/刷新场景）。
+  useEffect(() => {
+    const applyUrl = () => {
+      const search = new URLSearchParams(window.location.search);
+      const community = search.get('community');
+      if (!community) return;
+      setPriceDetail({
+        communityId: community,
+        source: parseSource(search.get('source')),
+        month: search.get('month'),
+      });
+      setActiveTab('prices');
+    };
+    applyUrl();
+    window.addEventListener('popstate', applyUrl);
+    return () => window.removeEventListener('popstate', applyUrl);
   }, []);
   useEffect(() => {
     const open = () => { setManagementMode('auctions'); setActiveTab('maintenance'); };
@@ -670,6 +706,14 @@ export default function BinjiangMapPage() {
               if (community.latitude && community.longitude) setMapFocus({ lng: community.longitude, lat: community.latitude, key: Date.now() });
             }} />
           </div>
+        ) : activeTab === 'prices' ? (
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            <PriceDetailPage
+              key={priceDetail ? `${priceDetail.communityId}/${priceDetail.source}/${priceDetail.month ?? ''}` : 'empty'}
+              basePath={typeof window !== 'undefined' ? window.location.pathname : '/map/'}
+              onBack={() => switchTab('map')}
+            />
+          </div>
         ) : activeTab === 'market' ? (
           <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview /></div>
         ) : activeTab === 'dashboard' ? (
@@ -965,6 +1009,7 @@ export default function BinjiangMapPage() {
                 community={selectedCommunity}
                 auctionCount={auctionCounts[selectedCommunity.community_id]}
                 auctionRefreshVersion={auctionRefreshVersion}
+                onOpenPriceDetail={openPriceDetail}
                 boundaryContent={boundaryPreviewOpen ? (
                   <BoundaryWorkflowPreview
                     view={boundaryView}

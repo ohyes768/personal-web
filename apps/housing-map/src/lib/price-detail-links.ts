@@ -18,12 +18,13 @@ export interface MapReturnState {
 export function buildDetailUrl(communityId: string, source: PriceSource, options: {
   month?: string | null;
   record?: string | null;
-} = {}): string {
+} = {}, basePath = '/map/prices'): string {
   const params = new URLSearchParams({ community: communityId, source });
   // month/record 只用于"突出显示卡片引用的那一条"，缺失时不出现在 URL 里。
   if (options.month) params.set('month', options.month);
   if (options.record) params.set('record', options.record);
-  return `${BASE_PATH}/prices?${params.toString()}`;
+  // basePath 可替换: 应用内页签用当前 pathname（如 /map/），独立分享页用默认值。
+  return `${basePath}?${params.toString()}`;
 }
 
 export function buildMapReturnUrl(state: MapReturnState | null): string {

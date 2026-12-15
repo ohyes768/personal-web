@@ -32,7 +32,7 @@ function countsTitle(counts: NormalizedPriceBlock['counts']): string {
 // 小区弹窗的价格块 (R1/R2): 签约/挂牌各自展示价格、所属月份、采集日、陈旧提示;
 // 过期签约放历史参考区, 不与当前价混排; 无有效当前价显示"暂无近期价格",
 // 历史与套数照常展示。套数带自己的采集时间, 不冒充价格更新 (R3)。
-export default function PriceDetails({ price, communityId }: { price: Community['price']; communityId?: string }) {
+export default function PriceDetails({ price, communityId, onOpenSigned }: { price: Community['price']; communityId?: string; onOpenSigned?: () => void }) {
   const block = normalizePriceBlock(price);
   const lines = dualPriceLines(block);
 
@@ -78,8 +78,10 @@ export default function PriceDetails({ price, communityId }: { price: Community[
       return <div key={tag} className="stat-cell" title={cellTitle}>{content}</div>;
     }
     const month = entry.month;
+    // href 保留给中键/新标签; 左键被 onOpenSigned 拦截为应用内切页签, 不整页跳走。
     return <a key={tag} className="stat-cell price-cell-link" title={`${cellTitle ?? ''}；点击查看月度签约均价走势`}
       href={buildDetailUrl(communityId!, 'signed', { month })}
+      onClick={onOpenSigned ? event => { event.preventDefault(); onOpenSigned(); } : undefined}
       aria-label={`签约均价 ${entry.price.toLocaleString()} 元/㎡，查看月度签约均价走势`}>
       {content}
       <span className="price-cell-hint" aria-hidden="true">走势 ›</span>

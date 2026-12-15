@@ -10,8 +10,8 @@ const AppTabs = require('../src/components/AppTabs.tsx').default;
 
 test('review and maintenance sit beside the map view as top-level tabs', () => {
   const html = renderToStaticMarkup(React.createElement(AppTabs, { active: 'map', onChange() {} }));
-  assert.equal((html.match(/class="tab-btn/g) || []).length, 6);
-  for (const label of ['地图查看', '数据看板', '滨江二手房全览', '法拍数据', '小区收录审核', '小区数据维护']) {
+  assert.equal((html.match(/class="tab-btn/g) || []).length, 7);
+  for (const label of ['地图查看', '数据看板', '滨江二手房全览', '法拍数据', '价格详情', '小区收录审核', '小区数据维护']) {
     assert.match(html, new RegExp(`>${label}</button>`));
   }
   // 原来的"小区数据管理"总页签已被两个独立页签取代。
@@ -24,7 +24,7 @@ test('each top-level tab reports its own key when clicked', () => {
   const clicks = [];
   const tree = AppTabs({ active: 'map', onChange: tab => clicks.push(tab) });
   for (const button of tree.props.children) button.props.onClick();
-  assert.deepEqual(clicks, ['map', 'dashboard', 'market', 'auction', 'review', 'maintenance']);
+  assert.deepEqual(clicks, ['map', 'dashboard', 'market', 'auction', 'prices', 'review', 'maintenance']);
   const active = renderToStaticMarkup(React.createElement(AppTabs, { active: 'maintenance', onChange() {} }));
   assert.match(active, /class="tab-btn active" aria-pressed="true">小区数据维护/);
   assert.match(active, /class="tab-btn " aria-pressed="false">小区收录审核/);

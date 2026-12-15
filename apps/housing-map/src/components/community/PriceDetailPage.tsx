@@ -196,13 +196,14 @@ function AuctionView({ data, highlightRecordId }: {
 
 // 页面主体（纯展示，便于测试渲染）。
 export function PriceDetailView({ communityId, communityName, source, highlightMonth,
-  highlightRecordId, onSource, signed, auction, loading, error, onRetry }: {
+  highlightRecordId, onSource, onBack, signed, auction, loading, error, onRetry }: {
   communityId: string;
   communityName?: string | null;
   source: PriceSource;
   highlightMonth?: string | null;
   highlightRecordId?: string | null;
   onSource?: (next: PriceSource) => void;
+  onBack?: () => void;
   signed?: SignedHistory;
   auction?: AuctionHistory;
   loading: boolean;
@@ -216,9 +217,9 @@ export function PriceDetailView({ communityId, communityName, source, highlightM
         <h1>{title}</h1>
         <div className={styles.headerMeta}>价格详情 · 数据来源：透明售房网 / 来拍辅助数据</div>
       </div>
-      <a className={styles.backLink} href={buildMapReturnUrl({ communityId, source })}>
-        ← 返回地图
-      </a>
+      {onBack
+        ? <button type="button" className={styles.backLink} onClick={onBack}>← 返回地图</button>
+        : <a className={styles.backLink} href={buildMapReturnUrl({ communityId, source })}>← 返回地图</a>}
     </header>
 
     <div className={styles.sourceSwitch} role="group" aria-label="价格来源">
@@ -243,7 +244,14 @@ export function PriceDetailView({ communityId, communityName, source, highlightM
 }
 
 // 带数据获取的外壳：URL 是唯一真源（刷新/复制链接/浏览器返回都走它）。
-export default function PriceDetailPage() {
+// 两种挂载形态:
+// - 独立页 /map/prices（默认）: 返回地图是锚点整页导航;
+// - 应用内「价格详情」页签: 传 basePath=当前 pathname + onBack 回调，
+//   来源切换仍写 URL（pushState），返回由宿主切页签，不整页跳走。
+export default function PriceDetailPage({ basePath = '/map/prices', onBack }: {
+  basePath?: string;
+  onBack?: () => void;
+} = {}) {
   const [params, setParams] = useState<{ community: string; source: PriceSource } | null>(null);
   // 结果自带 key：loading 由"结果 key 是否等于当前 key"派生，
   // 这样 effect 里不需要同步 setState（会触发级联渲染），
@@ -294,10 +302,16 @@ export default function PriceDetailPage() {
   }, [community, source, attempt, key]);
 
   const switchSource = useCallback((next: PriceSource) => {
-    const url = buildDetailUrl(community, next);
+    // 事件回调里读 URL 是安全的（react-hooks 允许）; 保留 month/record,
+    // 否则切来源会丢掉"概况引用月份/记录"的高亮。
+    const current = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const url = buildDetailUrl(community, next, {
+      month: current?.get('month'),
+      record: current?.get('record'),
+    }, basePath);
     window.history.pushState({}, '', url);
     setParams({ community, source: next });
-  }, [community]);
+  }, [community, basePath]);
 
   const search = params && typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const highlightMonth = search?.get('month') ?? null;
@@ -312,6 +326,7 @@ export default function PriceDetailPage() {
     highlightMonth={highlightMonth}
     highlightRecordId={highlightRecordId}
     onSource={switchSource}
+    onBack={onBack}
     signed={current?.signed}
     auction={current?.auction}
     loading={loading}
