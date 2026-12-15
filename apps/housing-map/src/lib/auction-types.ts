@@ -21,6 +21,26 @@ export interface AuctionRound {
 }
 export interface AuctionRecord extends AuctionRound {
   rounds: AuctionRound[];
+  // 签约折价（12-14）：分母缺失为 null，前端显示「—」并注明原因，不编造
+  discount?: SignedDiscount | null;
+  // 评估价折价（12-14）：与签约折价独立计算、分开展示，不混算
+  appraisal_discount?: AppraisalDiscount | null;
+}
+export interface SignedDiscount {
+  ratio: number;             // 1 − 成交单价 ÷ 同小区同月签约均价
+  signed_month: string;      // 分母所属月份
+  signed_captured_at: string | null;
+  signed_unit_price_yuan: number;
+}
+export interface AppraisalDiscount {
+  ratio: number;             // 1 − 成交单价 ÷ 评估单价
+  appraisal_unit_price_yuan: number;
+}
+export interface DiscountSummary {
+  sample_count: number;      // 小区层成交单价可比样本数
+  avg_ratio: number | null;  // 小区层平均折价率
+  market_sample_count: number; // 滨江整体跨小区样本数
+  market_avg_ratio: number | null;
 }
 export interface AuctionHistory {
   community_id?: string;
@@ -38,6 +58,7 @@ export interface AuctionHistory {
     latest_end_at: string | null;
     sample_warning: string | null;
   };
+  discount_summary?: DiscountSummary | null;
   records: AuctionRecord[];
   total: number;
   page: number;

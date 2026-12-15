@@ -39,7 +39,8 @@ export interface SignedHistory {
 export const SOURCE_LABELS = { signed: '普通签约', auction: '法拍成交' } as const;
 export type PriceSource = keyof typeof SOURCE_LABELS;
 
-// 来源参数: 未知/缺失一律回退法拍（页面默认视图），不做静默猜测。
+// 来源参数: 缺失/非法一律回退普通签约（签约价优先的用户习惯），
+// 只有显式 source=auction 才打开法拍视图。
 export function parseSource(value: string | null): PriceSource {
-  return value === 'signed' ? 'signed' : 'auction';
+  return value === 'auction' ? 'auction' : 'signed';
 }

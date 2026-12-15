@@ -119,8 +119,15 @@ def rounded(value):
     return int(Decimal(str(value)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
-def build_history(rows, communities, mappings, community_id, *, now=None, period='12m', area_band='all', page=1, page_size=20):
+def build_history(rows, communities, mappings, community_id, *, now=None, period='12m', area_band='all', page=1, page_size=20,
+                  price_path=None, index=None):
     now = (now or datetime.now(SHANGHAI)).astimezone(SHANGHAI)
+    # 折价率分母来自签约快照（只读）；测试可注入 price_path / 预建 index。
+    if index is None:
+        from src.services.auction_discount import SnapshotIndex
+        from src.services.data_loader import get_data_paths
+        price_path = price_path or get_data_paths()['price_snapshots']
+        index = SnapshotIndex(price_path)
     names = {str(c['community_id']): c.get('community_name') for c in communities}
     if community_id not in names:
         raise KeyError(community_id)
@@ -138,16 +145,28 @@ def build_history(rows, communities, mappings, community_id, *, now=None, period
             continue
         filtered.append(record)
     prices = [r['deal_price_yuan'] / r['area_m2'] for r in filtered if r['area_m2']]
+    # 折价率（12-14）：逐条附 discount / appraisal_discount；汇总分小区与市场两层，
+    # 市场层跨全部已成交房源（不受 period / area_band / 分页过滤影响）。
+    from src.services.auction_discount import discount_summary, market_summary, record_discounts
+    for record in filtered:
+        signed, appraisal = record_discounts(record, index)
+        record['discount'] = signed
+        record['appraisal_discount'] = appraisal
+    summary = discount_summary(filtered, index)
+    market = market_summary(completed_properties(associated, now), index)
     stats = {'deal_property_count': len(filtered), 'unit_price_sample_count': len(prices),
              'median_unit_price_yuan': rounded(median(prices)) if prices else None,
              'min_unit_price_yuan': rounded(min(prices)) if prices else None,
              'max_unit_price_yuan': rounded(max(prices)) if prices else None,
              'latest_end_at': filtered[0]['end_at'] if filtered else None,
              'sample_warning': '参考样本较少' if len(prices) < 3 else None}
+    discount_summary_out = {**summary, 'market_sample_count': market['sample_count'],
+                            'market_avg_ratio': market['avg_ratio']}
     start = (page - 1) * page_size
     return {'community_id': community_id, 'community_name': names.get(community_id),
             'as_of': now.isoformat(), 'period': period, 'area_band': area_band,
-            'stats': stats, 'records': filtered[start:start + page_size], 'total': len(filtered),
+            'stats': stats, 'discount_summary': discount_summary_out,
+            'records': filtered[start:start + page_size], 'total': len(filtered),
             'page': page, 'page_size': page_size}
 
 

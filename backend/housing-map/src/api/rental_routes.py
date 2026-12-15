@@ -651,3 +651,23 @@ async def cancel_rental_refresh():
         return JSONResponse({"success": False, "error": "no active rental refresh job"},
                             status_code=409)
     return {"success": True, "data": _external_job(snapshot)}
+
+
+@router.get("/communities/{community_id}/yield-history")
+def community_yield_history(community_id: str):
+    """小区租售比历史回放（12-14，只读）。
+
+    小区不存在 404；runs 目录不可读等存储错误 503；无租金采集历史时
+    200 + available=false，不是错误。
+    """
+    from src.services.data_loader import get_data_paths
+    from src.services import data_loader, yield_history
+    try:
+        data = yield_history.load_yield_history(
+            community_id, rentals_dir=data_loader.DATA_DIR / 'rentals',
+            price_path=get_data_paths()['price_snapshots'])
+        return {'success': True, 'data': data}
+    except KeyError as exc:
+        raise HTTPException(404, 'community not found') from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(503, 'yield history unavailable') from exc

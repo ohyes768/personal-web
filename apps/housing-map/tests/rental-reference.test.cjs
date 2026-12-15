@@ -12,6 +12,8 @@ for (const ext of ['.ts', '.tsx']) {
     }).outputText, filename);
   };
 }
+// CommunityRentalMetrics 现在引了 YieldTrendChart（带 CSS module），与其他测试一样把 css 打桩。
+require.extensions['.css'] = module => { module.exports = { default: new Proxy({}, { get: (t, key) => String(key) }) }; };
 
 const { isTerminalPhase, buildRentalDetailPath } = require('../src/lib/rental-types.ts');
 const { CommunityRentalMetricsContent } = require('../src/components/community/CommunityRentalMetrics.tsx');
