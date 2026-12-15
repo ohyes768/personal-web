@@ -1,3 +1,8 @@
+import subprocess
+import sys
+from pathlib import Path
+
+from src.services import name_similarity as ns
 from src.services.name_similarity import specialize, name_similarity
 
 
@@ -30,3 +35,22 @@ def test_unrelated_names_stay_low():
 def test_specialize_strips_generic_but_keeps_digits():
     assert specialize('白金海岸花园') == '白金海岸'
     assert specialize('半岛小镇一期') == '半岛小镇一期'  # 无通名可剥，数字保留
+
+
+def test_pinyin_key_uses_single_char_table():
+    assert ns.pinyin_key('御峰花园') == 'yufenghuayuan'
+    assert ns.pinyin_key('御锋花园') == 'yufenghuayuan'  # 同音不同字落到同一把 key
+    # 多音字钉死到地名读法：长河读 chang 不读 zhang，都市读 du 不读 dou
+    assert ns.pinyin_key('长河长一') == 'changhechangyi'
+    assert ns.pinyin_key('都市阳光') == 'dushiyangguang'
+    # 数字/字母/表外字符原样保留，与 lazy_pinyin 行为一致
+    assert ns.pinyin_key('abc1期') == 'abc1qi'
+    assert ns.pinyin_key('〇') == '〇'
+
+
+def test_runtime_does_not_import_pypinyin():
+    # 单字表替代 pypinyin 的全部意义就在于这 50 MB 不再进进程；有人把 import 加回来就红
+    code = 'import sys; import src.services.name_similarity; print("pypinyin" in sys.modules)'
+    result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
+                            capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == 'False'

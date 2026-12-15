@@ -6,14 +6,29 @@ pinyin fallback for homophone variants. Different phase markers (一期 vs 二�
 never match: 字面像但不是一家的典型. Scores gate the single-candidate auto-bind
 and order the manual review list; they are evidence, never a sole verdict.
 """
+import json
 import re
 import unicodedata
+from pathlib import Path
 
-from pypinyin import lazy_pinyin
 from rapidfuzz import fuzz
 from rapidfuzz.distance import JaroWinkler
 
 AUTO_THRESHOLD = 0.92
+
+# 无声调拼音单字表 (汉字 -> 默认读音, ü 记作 v), 由 scripts/build_pinyin_table.py 离线导出。
+# 不在运行时 import pypinyin: 它启动即加载整本词典, 常驻约 50 MB, 而这里只需要一张查表。
+# 表按需加载一次; 数字/字母/表外字符原样保留, 与 lazy_pinyin 的行为一致。
+_PINYIN_TABLE_PATH = Path(__file__).with_name('pinyin_table.json')
+_pinyin_table: dict[str, str] | None = None
+
+
+def _load_pinyin_table() -> dict[str, str]:
+    global _pinyin_table
+    if _pinyin_table is None:
+        with _PINYIN_TABLE_PATH.open(encoding='utf-8') as fh:
+            _pinyin_table = json.load(fh)
+    return _pinyin_table
 
 # 通名 (generic community suffixes) carry no identity; kept lowercase-insensitive
 # via normalized() first. Extend as new source naming shows up.
@@ -41,7 +56,8 @@ def phase_marker(name: str) -> str:
 
 
 def pinyin_key(name: str) -> str:
-    return ''.join(lazy_pinyin(name))
+    table = _load_pinyin_table()
+    return ''.join(table.get(ch, ch) for ch in name)
 
 
 def name_similarity(a: str, b: str) -> float:
