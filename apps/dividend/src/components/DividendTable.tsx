@@ -4,7 +4,7 @@
 'use client';
 
 import { Button } from './shared-ui/Button';
-import { ChevronUpIcon, ChevronDownIcon, ChevronUpDownIcon, StarIcon as StarIconOutline, BellIcon } from '@heroicons/react/24/outline';
+import { ChevronUpIcon, ChevronDownIcon, ChevronUpDownIcon, StarIcon as StarIconOutline, BellIcon, ScaleIcon, CalendarDaysIcon, BanknotesIcon, Square3Stack3DIcon, ArrowTrendingUpIcon } from '@heroicons/react/24/outline';
 import { StarIcon as StarIconSolid } from '@heroicons/react/24/solid';
 import { useState, useMemo, useEffect, useRef, useCallback, forwardRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -648,6 +648,7 @@ export function DividendTable({
                         : `选中 ${stock.name} 进行对比`
                       }
                     >
+                      <ScaleIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       对比
                     </Button>
                     {/* 分隔线：对比 vs 时间维度 */}
@@ -663,6 +664,7 @@ export function DividendTable({
                       className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="年度详情"
                     >
+                      <CalendarDaysIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       年度
                     </Button>
                     <Button
@@ -675,6 +677,7 @@ export function DividendTable({
                       className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="季度分红记录"
                     >
+                      <BanknotesIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       分红
                     </Button>
                     {/* 分隔线：时间维度 vs 横向维度 */}
@@ -690,6 +693,7 @@ export function DividendTable({
                       className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="板块归属"
                     >
+                      <Square3Stack3DIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       板块
                     </Button>
                     <Button
@@ -702,6 +706,7 @@ export function DividendTable({
                       className="h-7 max-md:h-11 px-2 text-xs text-ink font-medium whitespace-nowrap border border-rule bg-paper-card hover:bg-paper-tint hover:border-info hover:text-info shadow-sm shadow-ink/10 transition-all duration-200"
                       title="价格波动"
                     >
+                      <ArrowTrendingUpIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       波动
                     </Button>
                   </div>

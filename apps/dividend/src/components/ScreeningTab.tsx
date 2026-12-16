@@ -36,7 +36,7 @@ const fieldError = (key: 'min_yield' | 'min_roe' | 'min_roe_avg_3y' | 'max_quart
   return value >= 0 && value <= 100 ? null : '需在 0–100 之间';
 };
 const statusNames: Record<ScreeningStatus, string> = { eligible: '符合条件', excluded: '未符合', insufficient_data: '待补数据' };
-const buttonClass = 'rounded border border-rule-strong px-3 py-2 text-sm text-ink hover:border-accent disabled:opacity-40';
+const buttonClass = 'rounded border border-rule-strong px-3 py-2 text-sm text-ink hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40';
 
 export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'tab=screening' }: { watchlist: UseWatchlistResult; refreshRevision?: number; sourceQuery?: string }) {
   const [conditions, setConditions] = useState<ScreeningConditions>(DEFAULT_SCREENING);
