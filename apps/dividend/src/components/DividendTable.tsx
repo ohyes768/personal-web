@@ -93,13 +93,13 @@ const formatYi = (value: number | null | undefined): string => {
  * 格式化 昨日/M120 列
  */
 const formatPriceDeviation = (technical: TechnicalIndicators | null): {
-  line1: string;
-  line2: string;
-  line1Class?: string;
-  line2Class?: string;
+  closeText: string;
+  closeDev: { str: string; cls: string };
+  realtimeText: string;
+  realtimeDev: { str: string; cls: string };
 } => {
   if (!technical || !technical.m120) {
-    return { line1: '-', line2: '实时：-（-）' };
+    return { closeText: '-', closeDev: { str: '-', cls: '' }, realtimeText: '-', realtimeDev: { str: '-', cls: '' } };
   }
 
   const close = technical.close !== null && technical.close !== undefined ? formatValue(technical.close) : '-';
@@ -119,7 +119,7 @@ const formatPriceDeviation = (technical: TechnicalIndicators | null): {
   const ratioStr = dev.str;
   const ratioClass = dev.cls;
 
-  const line1 = `昨日：${close}（<span class="${ratioClass}">${ratioStr}</span>）`;
+  const closeText = `昨日：${close}`;
 
   // 实时数据（从CSV获取）
   const realtimeClose = technical.realtime !== null && technical.realtime !== undefined
@@ -130,9 +130,9 @@ const formatPriceDeviation = (technical: TechnicalIndicators | null): {
   const realtimeRatioStr = realtimeDev.str;
   const realtimeRatioClass = realtimeDev.cls;
 
-  const line2 = `实时：${realtimeClose}（<span class="${realtimeRatioClass}">${realtimeRatioStr}</span>）`;
+  const realtimeText = `实时：${realtimeClose}`;
 
-  return { line1, line2 };
+  return { closeText, closeDev: dev, realtimeText, realtimeDev: realtimeDev };
 };
 
 export interface DividendTableProps {
@@ -616,9 +616,9 @@ export function DividendTable({
                 </td>
                 <td className="w-40 px-2 py-3 text-xs text-gray-300 leading-tight">
                   <div className="text-xs leading-tight">
-                    <div dangerouslySetInnerHTML={{ __html: priceInfo.line1 }} />
+                    <div>{priceInfo.closeText}（<span className={priceInfo.closeDev.cls}>{priceInfo.closeDev.str}</span>）</div>
                     <div className="flex items-center gap-1 mt-1">
-                      <span dangerouslySetInnerHTML={{ __html: priceInfo.line2 }} />
+                      <span>{priceInfo.realtimeText}（<span className={priceInfo.realtimeDev.cls}>{priceInfo.realtimeDev.str}</span>）</span>
                     </div>
                   </div>
                 </td>

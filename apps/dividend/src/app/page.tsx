@@ -626,7 +626,7 @@ function DividendPageContent() {
   }, [data, searchResults]);
 
   // 技术指标数据：仅"全部"Tab 拉全量 M120；挡位监控的现价走 /prices 独立通道
-  const { technicalData } = useTechnicalData(activeTab === 'all', stockCodes, refreshKey, parseFloat(minYieldInput) || 0);
+  const { technicalData } = useTechnicalData(activeTab === 'all', stockCodes, refreshKey);
 
   const [favoriteStocks, setFavoriteStocks] = useState<DividendStock[]>([]);
   const [favoriteLoadError, setFavoriteLoadError] = useState('');

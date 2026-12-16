@@ -79,7 +79,6 @@ export function useTechnicalData(
   enabled: boolean,
   stockCodes: string[],
   refreshKey?: number,
-  minYield?: number,
 ) {
   const [technicalDataMap, setTechnicalDataMap] = useState<Map<string, TechnicalIndicators>>(new Map());
   const [loading, setLoading] = useState(false);
