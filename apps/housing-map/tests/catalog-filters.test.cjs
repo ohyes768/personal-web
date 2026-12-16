@@ -12,6 +12,20 @@ const { CatalogTable, CatalogTabs, catalogScope } = require('../src/components/c
 const CatalogFiltersModule = require('../src/components/community/CatalogFilters.tsx');
 const { default: CatalogFilters, catalogFilterParams, catalogFilterSummary, catalogFilterScope,
   catalogFiltersForMode, emptyCatalogFilters } = CatalogFiltersModule;
+// F3/F11: 页签升级为标准 tablist 且带 hooks，行内按钮加了两步确认，
+// 直接调用组件函数不再可靠——用 jsdom 挂载并触发真实点击。
+function mount(element) {
+  const { JSDOM } = require('jsdom');
+  const { createRoot } = require('react-dom/client');
+  const dom = new JSDOM('<div id="root"></div>');
+  global.window = dom.window; global.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = dom.window.document.getElementById('root');
+  const root = createRoot(container);
+  React.act(() => { root.render(element); });
+  const click = node => React.act(() => { node.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
+  return { container, click, cleanup: () => React.act(() => { root.unmount(); }) };
+}
 
 test('admission states contain no rental or auction work', () => {
   const html = renderToStaticMarkup(React.createElement(CatalogTabs, {
@@ -28,19 +42,20 @@ test('maintenance splits into its own two tabs and counts pending auctions', () 
   const summary = { active: true, admitted: 89, excluded: 355, auction_pending: 32 };
   const html = renderToStaticMarkup(React.createElement(MaintenanceTabs, { summary, mode: 'rental', onChange() {} }));
   assert.match(html, /aria-label="维护事项"/);
-  assert.match(html, /aria-pressed="true">租金来源/);
+  assert.match(html, /aria-selected="true"[^>]*>租金来源/);
   assert.match(html, />法拍待关联（32）</);
   assert.equal((html.match(/<button/g) || []).length, 2);
   const clicks = [];
-  const tabs = MaintenanceTabs({ summary, mode: 'rental', onChange: mode => clicks.push(mode) });
-  for (const button of tabs.props.children) button.props.onClick();
+  const { container, click, cleanup } = mount(React.createElement(MaintenanceTabs, { summary, mode: 'rental', onChange: mode => clicks.push(mode) }));
+  for (const button of [...container.querySelectorAll('button[role="tab"]')]) click(button);
+  cleanup();
   assert.deepEqual(clicks, ['rental', 'auctions']);
 });
 
 test('pipeline tabs split pending from final exclusions with distinct counts and queries', () => {
   const summary = { active: true, pipeline: true, admitted: 89, pending: 254, excluded: 355, auction_pending: 32 };
   const html = renderToStaticMarkup(React.createElement(CatalogTabs, { summary, mode: 'pending', onChange() {} }));
-  assert.match(html, /aria-pressed="true">待处理（254）/);
+  assert.match(html, /aria-selected="true"[^>]*>待处理（254）/);
   assert.match(html, />不收录（101）/);
   assert.match(html, />已收录（89）/);
   assert.doesNotMatch(html, /待处理 \/ 不收录|收录处理状态/);
@@ -48,9 +63,10 @@ test('pipeline tabs split pending from final exclusions with distinct counts and
   assert.deepEqual(catalogScope('excluded', true), { state: 'excluded', workflow: 'excluded' });
   assert.deepEqual(catalogScope('admitted', true), { state: 'admitted', workflow: '' });
   const clicks = [];
-  const tabs = CatalogTabs({ summary, mode: 'pending', onChange: mode => clicks.push(mode) });
-  tabs.props.children.find(button => button.key === 'excluded').props.onClick();
-  tabs.props.children.find(button => button.key === 'pending').props.onClick();
+  const { container, click, cleanup } = mount(React.createElement(CatalogTabs, { summary, mode: 'pending', onChange: mode => clicks.push(mode) }));
+  const byLabel = label => [...container.querySelectorAll('button[role="tab"]')].find(button => button.textContent.includes(label));
+  click(byLabel('不收录')); click(byLabel('待处理'));
+  cleanup();
   assert.deepEqual(clicks, ['excluded', 'pending']);
   const legacy = renderToStaticMarkup(React.createElement(CatalogTabs, { summary: { ...summary, pipeline: false }, mode: 'excluded', onChange() {} }));
   assert.doesNotMatch(legacy, /待处理/);
@@ -74,14 +90,16 @@ test('pending rows offer direct exclusion in a dedicated column and preserve row
   assert.match(html, /<th>收录决定<\/th>/);
   assert.match(html, /data-label="收录决定"><button[^>]*>确认不收录<\/button>/);
   assert.doesNotMatch(html, /请选择不收录原因|具体原因/);
-  function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (node.type === 'td' && node.props['data-label'] === '收录决定') node.props.children.props.onClick();
-    else visit(node.props?.children);
-  }
-  visit(CatalogTable(props));
+  // F11: 行内「确认不收录」改为两步确认——首点进入确认态，再点才提交
+  const { container, click, cleanup } = mount(React.createElement(CatalogTable, props));
+  const excludeButton = [...container.querySelectorAll('td[data-label="收录决定"] button')].find(button => button.textContent === '确认不收录');
+  assert.ok(excludeButton, '收录决定列提供确认不收录按钮');
+  click(excludeButton);
+  assert.deepEqual(calls, []);
+  assert.match(excludeButton.textContent, /再点一次确认/);
+  click(excludeButton);
   assert.deepEqual(calls, [row]);
+  cleanup();
   const busy = renderToStaticMarkup(React.createElement(CatalogTable, { ...props, busy: true }));
   assert.match(busy, /disabled=""[^>]*>确认不收录/);
   const virtual = renderToStaticMarkup(React.createElement(CatalogTable, { ...props, items: [{ ...row, source_record_id: 'source-only' }] }));
@@ -96,9 +114,10 @@ test('the classification filter offers mode-specific options and preserves selec
     onChange() {}, onRemove() {}, onClear() {}, onRefresh() {},
   }));
   assert.match(render('admitted', 'new_house'), /value="new_house" selected="">新房/);
-  assert.match(render('admitted', ''), />全部房源类型<.*>新房<.*>二手房</);
+  assert.match(render('admitted', ''), />全部<.*>新房<.*>二手房</);
   const excluded = render('excluded', '住宅');
-  assert.match(excluded, />全部来源用途</);
+  // F13: 空选项统一为「全部」, 字段由可见短标签命名, 不再靠选项文案自证
+  assert.match(excluded, />全部<\/option>/);
   for (const label of ['住宅', '其他', '写字楼', '商铺', '用途资料缺失']) assert.ok(excluded.includes(label));
   assert.equal((excluded.match(/>住宅</g) || []).length, 1);
 });
@@ -148,7 +167,7 @@ test('the pending tab filters by pending operation instead of source use or posi
   // 待处理页签按操作三桶筛选，不再暴露来源用途与定位状态。
   assert.match(html, /<span>待处理操作<\/span>/);
   assert.match(html, /value="use" selected="">用途待确认</);
-  for (const label of ['全部待处理操作', '地点待处理', '资料待补']) assert.match(html, new RegExp(`>${label}<`));
+  for (const label of ['全部', '地点待处理', '资料待补']) assert.match(html, new RegExp(`>${label}<`));
   assert.match(html, /待处理操作：用途待确认/);
   assert.doesNotMatch(html, /来源用途|定位状态|全部定位/);
 });
@@ -205,7 +224,8 @@ test('the filter bar shows use review inline without a folded row', () => {
   assert.match(html, /用途核对/);
   // 收录审核不出现法拍与租金筛选，它们是数据覆盖度不是收录判据。
   assert.doesNotMatch(html, /法拍|租金/);
-  assert.match(html, /全部房源类型/); assert.match(html, /全部定位状态/);
+  assert.doesNotMatch(html, /全部房源类型|全部定位状态|全部区域/);
+  assert.match(html, />全部<\/option>/);
   // 生效条件摘要带可移除入口与清空入口。
   assert.match(html, /区域：滨江区/);
   assert.match(html, /住宅用途核对：待人工确认/);

@@ -83,6 +83,22 @@ test('street card shows fixed-sample mom only when priced', () => {
   assert.doesNotMatch(unpriced, /<span[^>]*>环比 \+2\.5%<\/span>/);
 });
 
+test('all-dead streets collapse to one line instead of a row of empty cards', () => {
+  const html = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {
+    ...data,
+    streets: data.streets.map(s => ({
+      ...s,
+      current: { avg_price: null, community_count: 0, deal_count: null, captured_date: null },
+      previous: { avg_price: null, community_count: 0, deal_count: null, captured_date: null },
+      mom_percent: null,
+    })),
+  } }));
+  // F6: 没有街道有价时不渲染一排灰卡, 给一句说明; 明细表仍在
+  assert.match(html, /各街道本月都还没有成交价与签约套数数据/);
+  assert.doesNotMatch(html, /暂无成交价/);
+  assert.match(html, /风雅花园/);
+});
+
 test('street and search compose; missing values always sort last', () => {
   assert.deepEqual(filterOverviewRows(rows, '花园', '西兴', 'deal_count', 'asc').map(r => r.community_id), ['a']);
   for (const direction of ['asc', 'desc']) {
@@ -164,7 +180,8 @@ test('latest signings section renders the newest snapshot only, or empty state',
     latest_signings: { month: '2026-12', total: 164, mom_percent: null, captured_date: '2026-12-03' },
   } }));
   // 签约现在是页头右上角的徽章(signingsChip); 只渲染最新截面, 不列历史月份。
-  const chip = withSignings.slice(withSignings.indexOf('signingsChip'), withSignings.indexOf('三街道成交概览'));
+  // 取到下一个 section 的 aria-label 为止（'各街道成交概览'），徽章内只含最新截面日期
+  const chip = withSignings.slice(withSignings.indexOf('signingsChip'), withSignings.indexOf('各街道成交概览'));
   assert.match(chip, /164/);
   assert.match(chip, /近30日签约 · 2026-12-03/);
   assert.doesNotMatch(chip, /2026-09/);
@@ -202,7 +219,7 @@ test('trend sparkline links to the price detail with month highlight', () => {
   assert.match(html, /href="\/map\/prices\?community=a&amp;source=signed&amp;month=2026-10"/);
   assert.match(html, /详情 ›/);
   assert.match(html, /aria-label="风雅花园 月度均价走势，查看价格详情"/);
-  // 无走势(不足 2 个月): 保持 '—', 不可点
-  assert.match(html, /<td>—<\/td>/);
+  // 无走势(不足 2 个月): 保持 '—', 不可点（窄屏卡片化后 td 带 data-label）
+  assert.match(html, /<td[^>]*>—<\/td>/);
   assert.doesNotMatch(html, /community=b&source=signed/);
 });

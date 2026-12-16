@@ -6,7 +6,7 @@
 // 把二手的租售收益、成交套数、评分摆在新房旁边会制造"可比"的错觉。
 // 缺字段就明说没有, 不拿二手快照或名称猜测补位。
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { Community } from '../../lib/types';
 import { hasTrustedNewHousePrice, NEARBY_DEFAULT_RADIUS_METERS, newHousePriceText, type PriceMode } from '../../lib/market-map';
 import NearbySecondHandList from './NearbySecondHandList';
@@ -35,6 +35,15 @@ export interface NewHouseDetailProps {
   onSelectNearby: (community: Community) => void;
 }
 
+// F1: 抽屉打开时 Esc 关闭 (组件只在打开时挂载, 无需 active 参数)
+function useEscClose(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+}
+
 export default function NewHouseDetail({
   community,
   priceMode,
@@ -58,6 +67,8 @@ export default function NewHouseDetail({
   const hasBoundary = !!(community.boundary && community.boundary.length > 0 && community.boundary_source !== 'shp');
   const priceText = newHousePriceText(community, priceMode);
 
+  useEscClose(onClose);
+
   const facts: { label: string; value: string }[] = [
     { label: '销售状态', value: project?.sale_status || '暂无' },
     { label: '项目价格', value: priceText },
@@ -73,7 +84,7 @@ export default function NewHouseDetail({
   ];
 
   return (
-    <div className="community-popup open animate-fade-in">
+    <div className="community-popup open animate-fade-in" role="dialog" aria-modal="false" aria-label={`新房项目详情：${community.community_name}`}>
       <div className="popup-header">
         <div>
           <span className="popup-title">{community.community_name}</span>
@@ -83,7 +94,7 @@ export default function NewHouseDetail({
           <span className="nh-badge">新</span>
           <span className="score-label">新房项目</span>
         </div>
-        <button className="close-btn" onClick={onClose}>×</button>
+        <button className="close-btn" onClick={onClose} aria-label="关闭新房项目详情">×</button>
       </div>
 
       <p className="auction-meta">

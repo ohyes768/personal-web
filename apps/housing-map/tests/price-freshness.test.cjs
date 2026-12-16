@@ -276,17 +276,23 @@ function renderControls(props) {
   }));
 }
 
-test('idle controls expose the two entries and disable top-up when nothing is missing', () => {
+test('idle controls expose the entries and hide the ones with zero targets', () => {
   const html = renderControls({ eligible: 12, missing: 3 });
-  assert.match(html, /刷新已收录/);
+  assert.match(html, /刷新已收录（12 可采集）/);
   assert.match(html, /补齐价格（3）/);
   assert.doesNotMatch(html, /disabled/);
   assert.match(html, /不受页面搜索与筛选影响/);
+  // R9: 没有可补齐目标时按钮直接隐藏, 不再留一个永久禁用的占位
   const zero = renderControls({ eligible: 12, missing: 0 });
-  assert.match(zero, /补齐价格（0）/);
-  assert.match(zero, /disabled/);
+  assert.match(zero, /刷新已收录（12 可采集）/);
+  assert.doesNotMatch(zero, /补齐价格/);
+  assert.doesNotMatch(zero, /disabled/);
+  const zeroEligible = renderControls({ eligible: 0, missing: 3 });
+  assert.match(zeroEligible, /补齐价格（3）/);
+  assert.doesNotMatch(zeroEligible, /刷新已收录/);
   const unknown = renderControls({ eligible: null, missing: null });
-  assert.match(unknown, /补齐价格</);
+  assert.match(unknown, /刷新已收录/);
+  assert.match(unknown, /补齐价格/);
   assert.doesNotMatch(unknown, /disabled/);
 });
 

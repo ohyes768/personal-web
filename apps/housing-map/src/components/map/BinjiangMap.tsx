@@ -39,6 +39,8 @@ interface BinjiangMapProps {
   focus?: { lng: number; lat: number; key: number } | null; // 外部触发的飞行定位信号
   priceMode?: 'all' | 'deal' | 'listing'; // 价格口径: 混合 / 仅签约价 / 仅挂牌价(不匹配的小区显示灰色)
   boundaryPreview?: BoundaryPreview | null; // 候选轮廓预览图层(临时候选, 不进正式地块图层)
+  // F21: 地图不可用时的下一步出口 (切到数据看板)
+  onOpenDashboard?: () => void;
 }
 
 const GAODE_MAP_KEY = process.env.NEXT_PUBLIC_GAODE_MAP_KEY || '';
@@ -164,7 +166,7 @@ declare global {
   }
 }
 
-export default function BinjiangMap({ communities, pois, transit, onCommunityClick, selectedCommunity, focus, priceMode = 'all', auctionCounts, boundaryPreview = null }: BinjiangMapProps) {
+export default function BinjiangMap({ communities, pois, transit, onCommunityClick, selectedCommunity, focus, priceMode = 'all', auctionCounts, boundaryPreview = null, onOpenDashboard }: BinjiangMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<AMapMap | null>(null);
   const markersRef = useRef<AMapMarker[]>([]);
@@ -449,6 +451,20 @@ export default function BinjiangMap({ communities, pois, transit, onCommunityCli
         map.add(questionMark);
         markersRef.current.push(questionMark);
       }
+
+      // F15: 法拍信号常驻可见 —— 定位点角部 3px 圆点, 不再只活在 hover tooltip
+      const auctionCount = auctionCounts?.[community.community_id];
+      if (auctionCount) {
+        const dLat = 30 / 111320;
+        const dLng = 30 / (111320 * Math.cos(30.19 * Math.PI / 180));
+        const auctionDot = new window.AMap.Marker({
+          position: [community.longitude + dLng, community.latitude + dLat],
+          anchor: 'center',
+          content: `<div class="auction-map-dot" title="历史法拍成交 ${auctionCount} 套"></div>`,
+        });
+        map.add(auctionDot);
+        markersRef.current.push(auctionDot);
+      }
     });
 
     // 新房标记内容按当前缩放级别与选中态统一刷新一次
@@ -694,7 +710,21 @@ export default function BinjiangMap({ communities, pois, transit, onCommunityCli
           inset: 0,
         }}
       />
-      {mapError && <p role="status" className="rental-empty" style={{ position: 'absolute', top: '20px', left: '20px', right: '20px' }}>{mapError}</p>}
+      {mapError && (
+        <div role="status" className="rental-empty" style={{ position: 'absolute', top: '20px', left: '20px', right: '20px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span>{mapError}</span>
+          {/* F21: 错误不是终点, 给一条可走的路 */}
+          {onOpenDashboard && (
+            <button
+              className="btn btn-secondary"
+              style={{ padding: '4px 12px', fontSize: '12px' }}
+              onClick={onOpenDashboard}
+            >
+              前往数据看板查看数据 →
+            </button>
+          )}
+        </div>
+      )}
       {/* 轮廓悬停提示 (跟随鼠标, 不拦截事件) */}
       <div ref={tooltipRef} className="map-tooltip" />
     </>

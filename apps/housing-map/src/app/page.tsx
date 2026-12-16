@@ -16,7 +16,7 @@ import BinjiangMap from '@/components/map/BinjiangMap';
 import { NEW_HOUSE_COLOR } from '@/components/map/NewHouseLayer';
 import MarketModeFilter from '@/components/community/MarketModeFilter';
 import NewHouseDetail from '@/components/community/NewHouseDetail';
-import CommunityDetailTabs from '@/components/community/CommunityDetailTabs';
+import CommunityDetailTabs, { type DetailTab } from '@/components/community/CommunityDetailTabs';
 import { BoundaryWorkflowPreview, BoundaryWorkflowSection, type BoundaryPanelView, type BoundaryWorkflowActions } from '@/components/community/BoundaryWorkflowPanel';
 import { useBoundaryWorkflow } from '@/lib/use-boundary-workflow';
 import type { BoundaryPreview } from '@/components/map/BinjiangMap';
@@ -49,6 +49,9 @@ import {
   type DashPriceRange,
   type DashScoreRange,
 } from '@/lib/dashboard-filter';
+
+// N4: 会话内工作现场（当前页签 + 搜索词）的 sessionStorage 键
+const HMAP_SESSION_KEY = 'housing-map-session';
 
 // 从 API 获取小区数据 (连带收录口径统计, 避免二次拉取完整列表)
 // ok=false 表示这次刷新失败: 调用方要区分"保存失败"与"保存成功但刷新失败", 不能把列表清空
@@ -153,6 +156,19 @@ function CommunityPoiTiles({ community }: { community: Community }) {
   );
 }
 
+// F1: 抽屉打开时 Esc 关闭. 组件只在打开时挂载, 所以 active 恒为 true
+function useEscClose(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+}
+
+// F16: 小区弹窗内「翻开的评分卡 / 详情 tab」按 communityId 缓存, 换回同一小区时现场还在
+// (原先父组件以 community_id 作 key 重挂载本组件, 换小区即丢状态)
+const popupUiCache = new Map<string, { tab: DetailTab; flipped: ScoreCardKey[] }>();
+
 // 小区弹窗组件: 只用于二手房, 新房走 NewHouseDetail (项目证据一套 UI)
 function CommunityPopup({
   community,
@@ -171,7 +187,11 @@ function CommunityPopup({
 }) {
   // 每张评分卡独立翻转 (互不影响), Set 记录当前翻开的维度
   // 切换小区时收起展开的分类与翻开的评分卡: 由父组件以 community_id 作为 key 重挂载本组件实现
-  const [flippedScores, setFlippedScores] = useState<Set<ScoreCardKey>>(new Set());
+  // F16: 翻开的维度与详情 tab 按小区缓存, 换回同一小区时现场还在
+  const [flippedScores, setFlippedScores] = useState<Set<ScoreCardKey>>(
+    () => new Set(popupUiCache.get(community.community_id)?.flipped ?? [])
+  );
+  const initialTab: DetailTab = popupUiCache.get(community.community_id)?.tab ?? 'overview';
   const poiSorted = sortPoisByType(community);
 
   const toggleScoreCard = useCallback((key: ScoreCardKey) => {
@@ -183,8 +203,22 @@ function CommunityPopup({
     });
   }, []);
 
+  // F16: 翻转与 tab 变化落缓存, 重挂载时恢复
+  useEffect(() => {
+    const entry = popupUiCache.get(community.community_id) ?? { tab: 'overview' as DetailTab, flipped: [] as ScoreCardKey[] };
+    entry.flipped = [...flippedScores];
+    popupUiCache.set(community.community_id, entry);
+  }, [flippedScores, community.community_id]);
+  const handleTabChange = useCallback((tab: DetailTab) => {
+    const entry = popupUiCache.get(community.community_id) ?? { tab: 'overview' as DetailTab, flipped: [] as ScoreCardKey[] };
+    entry.tab = tab;
+    popupUiCache.set(community.community_id, entry);
+  }, [community.community_id]);
+
+  useEscClose(onClose);
+
   return (
-    <div className="community-popup community-popup-resale open animate-fade-in">
+    <div className="community-popup community-popup-resale open animate-fade-in" role="dialog" aria-modal="false" aria-label={`小区详情：${community.community_name}`}>
       <div className="popup-header">
         <div>
           <span className="popup-title">{community.community_name}</span>
@@ -194,10 +228,11 @@ function CommunityPopup({
           <span className="score-badge">{community.score.total_score}</span>
           <span className="score-label">综合评分</span>
         </div>
-        <button className="close-btn" onClick={onClose}>×</button>
+        <button className="close-btn" onClick={onClose} aria-label="关闭小区详情">×</button>
       </div>
 
-      <CommunityDetailTabs communityId={community.community_id} auctionCount={auctionCount} boundary={boundaryContent}>
+      <CommunityDetailTabs communityId={community.community_id} auctionCount={auctionCount} boundary={boundaryContent}
+        initialTab={initialTab} onTabChange={handleTabChange}>
       <p className="auction-meta">普通房价快照：{community.price.snapshot_date || '未知'} · 均价单位：元/㎡</p>
         {/* 双价与时效 (R1/R2/R3): 签/挂各自展示价格、所属月份、采集日、陈旧提示,
             过期签约进历史参考, 无有效价显示"暂无近期价格"; 套数带独立采集时间 */}
@@ -241,6 +276,16 @@ function CommunityPopup({
           />
         </div>
 
+        {/* F7: 综合评分是黑箱, 给一行可见的构成说明, 点开看权重与规则 */}
+        <details className="score-composition">
+          <summary aria-label="综合评分构成说明">评分怎么算？</summary>
+          <p className="score-composition-text">
+            综合评分 = 四个维度按权重加权：区位 30%（看最近地铁距离）、配套 30%（1.5km 内学校/医院/商场/公园/公交的数量与最近距离）、
+            产品 25%（楼龄/容积率/车位比/物业费/绿化率，缺项自动剔除重归一）、市场 15%（近 30 日签约套数，超 30 天未核验剔除）；
+            价格不参与评分，缺失维度不计入并从分母中扣除。
+          </p>
+        </details>
+
       <CommunityPoiTiles community={community} />
       </CommunityDetailTabs>
     </div>
@@ -263,6 +308,9 @@ export default function BinjiangMapPage() {
       .catch(() => {});
     return () => controller.abort();
   }, []);
+  // N4: 刷新/直接访问不丢现场——页签与搜索词记在 sessionStorage（同会话有效，
+  // 不污染 URL；带 community 参数的分享链接仍由 URL effect 优先接管）。
+  // 恢复放在挂载 effect 里做: 首帧必须与 SSR 一致('map'/''), 否则 hydration 不一致。
   const [activeTab, setActiveTab] = useState<AppTab>('map');
   // 收录审核与小区数据维护是顶层两个页签，各自进入名单工作区的不同入口。
   const [managementMode, setManagementMode] = useState('admitted');
@@ -284,12 +332,29 @@ export default function BinjiangMapPage() {
     setPriceDetail({ communityId, source, month: month ?? null });
     setActiveTab('prices');
   }, []);
+  // R9: 「返回地图」要真正离开价格详情——同时清 state 与 URL 上的 community 参数，
+  // 否则「价格详情」页签与「5」快捷键还指着刚关掉的详情，URL 分享出去的也还是旧小区
+  const closePriceDetail = useCallback(() => {
+    setPriceDetail(null);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('community')) {
+      params.delete('community');
+      params.delete('source');
+      params.delete('month');
+      const qs = params.toString();
+      window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    }
+    switchTab('map');
+  }, [switchTab]);
   // 首帧读取 URL: /map/?community=… 直接落在价格详情页签（分享链接/刷新场景）。
+  // URL 带 community 时本会话以分享链接为准, 会话现场恢复不得覆盖它
+  let urlCommunityPresent = false;
   useEffect(() => {
     const applyUrl = () => {
       const search = new URLSearchParams(window.location.search);
       const community = search.get('community');
       if (!community) return;
+      urlCommunityPresent = true;
       setPriceDetail({
         communityId: community,
         source: parseSource(search.get('source')),
@@ -306,6 +371,22 @@ export default function BinjiangMapPage() {
     window.addEventListener('housing-open-community-review', open);
     return () => window.removeEventListener('housing-open-community-review', open);
   }, []);
+  // 键盘效率: 数字键 1–7 按页签顺序快速切换（输入控件聚焦时不触发，避免误触）
+  useEffect(() => {
+    const TAB_ORDER: AppTab[] = ['map', 'dashboard', 'market', 'auction', 'prices', 'review', 'maintenance'];
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      const n = Number(event.key);
+      if (!Number.isInteger(n) || n < 1 || n > TAB_ORDER.length) return;
+      const tab = TAB_ORDER[n - 1];
+      if (tab === 'prices' && priceDetail === null) return;
+      switchTab(tab);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [priceDetail, switchTab]);
   const [auctionRefreshVersion, setAuctionRefreshVersion] = useState(0);
   const [auctionMapError, setAuctionMapError] = useState<string | null>(null);
   const [selectedCommunity, setSelectedCommunity] = useState<Community | null>(null);
@@ -317,7 +398,32 @@ export default function BinjiangMapPage() {
   const [schoolLevels, setSchoolLevels] = useState<Set<SchoolLevel>>(
     new Set(['primary', 'middle'] as SchoolLevel[])   // 默认只开小学+中学(学区房主场景)
   );
+  // F5: 折叠的 POI 图层标题上显示已开图层数, 折叠状态下也能感知图层是开着的
+  const poiLayerCount = (Object.keys(POI_CONFIG) as POIType[])
+    .filter(t => t !== 'bus' && t !== 'school' && visiblePOITypes.has(t)).length
+    + (schoolLevels.size > 0 ? 1 : 0);
   const [searchQuery, setSearchQuery] = useState('');
+  // N4: 挂载后恢复会话现场——必须先读后写, 所以恢复 effect 声明在持久化 effect 之前,
+  // 且持久化等恢复完成再写入, 避免首帧把刚保存的现场覆盖成默认值
+  const [sessionRestored, setSessionRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(HMAP_SESSION_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as { tab?: unknown; search?: unknown };
+        if (typeof saved.search === 'string' && saved.search) setSearchQuery(saved.search);
+        const tab = saved.tab;
+        if (!urlCommunityPresent && (tab === 'map' || tab === 'dashboard' || tab === 'market' || tab === 'auction' || tab === 'review' || tab === 'maintenance')) {
+          setActiveTab(tab);
+        }
+      }
+    } catch { /* 损坏的会话数据忽略 */ }
+    setSessionRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!sessionRestored) return;
+    try { window.sessionStorage.setItem(HMAP_SESSION_KEY, JSON.stringify({ tab: activeTab, search: searchQuery })); } catch { /* 隐私模式下不可用, 忽略 */ }
+  }, [activeTab, searchQuery, sessionRestored]);
   // 区筛选: 全部 / 滨江 / 萧山 (district 字段取值"滨江"/"萧山", 后端已按围栏过滤下发)
   const [districtFilter, setDistrictFilter] = useState<'all' | '滨江' | '萧山'>('all');
   // 默认仅住宅类（与旧后端白名单口径一致，默认视野不变）；商办类需手动勾选类型或"全部"
@@ -331,13 +437,25 @@ export default function BinjiangMapPage() {
   const [nearbyAnchorId, setNearbyAnchorId] = useState<string | null>(null);
   // 窄屏默认收起控制面板: 面板是覆盖式浮层, 展开时会盖住地图上的小区标记,
   // 而窄屏上标记很小、很难避开, 所以默认让地图占满视口, 需要筛选时再展开。
-  // 用惰性初值而非 effect, 避免多一次渲染与 set-state-in-effect 告警。
-  const [panelCollapsed, setPanelCollapsed] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
-  );
+  // R8: 初值必须与 SSR 一致(false), 窄屏收起改在挂载 effect 里做——惰性初值读
+  // matchMedia 会导致窄屏下 hydration 不一致(面板把手的 aria/箭头服务端客户端不同)。
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 768px)').matches) setPanelCollapsed(true);
+  }, []);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [mapStats, setMapStats] = useState<MapAdmissionStats | null>(null);
   const [loading, setLoading] = useState(true);
+  // F1: 首取失败要可恢复, 不能永远停在加载态
+  const [loadError, setLoadError] = useState(false);
+  // F14b: 地图页没有数据可画时, 默认展开的控制栏只会挡路——空态出现时自动收起,
+  // 有数据的展开偏好不受影响（用户手动展开过之后 length>0 不再触发）
+  useEffect(() => {
+    // 与 RentalAssociationReview 同款写法: effect 体不直接同步 setState, 微任务里再收起
+    if (activeTab === 'map' && !loading && !loadError && communities.length === 0) {
+      void Promise.resolve().then(() => setPanelCollapsed(true));
+    }
+  }, [activeTab, loading, loadError, communities.length]);
   // 数据看板的筛选/分页/排序状态: 提到主组件, 切到地图不卸载看板组件时仍能保留
   const [dashPage, setDashPage] = useState(1);
   const [dashSubdistrict, setDashSubdistrict] = useState('');
@@ -350,15 +468,28 @@ export default function BinjiangMapPage() {
   // 标记"刚从看板点过查看", 地图页显示返回按钮; 点击返回后清除
   const [cameFromDashboard, setCameFromDashboard] = useState(false);
 
-  // 加载小区数据
-  useEffect(() => {
+  // R9: 主数据最近一次拉取成功时刻。看板全局「更新于」用它——
+  // 快照日期是"价格数据是哪天的"，更新于回答"这份列表是几时几分从后端拿到的"
+  const [dataLoadedAt, setDataLoadedAt] = useState<Date | null>(null);
+  // 加载小区数据 (F1: 失败进 loadError 而非静默停在加载态; 重试走同一入口)
+  const loadCommunities = useCallback(() => {
+    setLoading(true);
+    setLoadError(false);
     fetchCommunities().then(({ communities, stats, ok }) => {
-      if (!ok) return;
+      if (!ok) {
+        setLoadError(true);
+        return;
+      }
       setCommunities(communities);
       setMapStats(stats);
+      setDataLoadedAt(new Date());
       setLoading(false);
     });
   }, []);
+  // 与 RentalAssociationReview 同款写法: effect 体不直接同步 setState, 微任务里再拉取
+  useEffect(() => {
+    void Promise.resolve().then(loadCommunities);
+  }, [loadCommunities]);
 
   // 加载地铁路线 + 地铁站 (OSM 数据, 一次即可, 不随筛选变化)
   const [transit, setTransit] = useState<{ routes: import('@/components/map/BinjiangMap').TransitRoute[]; stops: import('@/components/map/BinjiangMap').TransitStop[] } | null>(null);
@@ -392,21 +523,27 @@ export default function BinjiangMapPage() {
     });
   }, []);
 
+  // 地图侧播报 (F6/F9/F12): 刷新完成、搜索命中、筛选回退, 6 秒自消
+  const [refreshDoneNotice, setRefreshDoneNotice] = useState<string | null>(null);
+  const [mapDataNotice, setMapDataNotice] = useState<string | null>(null);
   const togglePropertyType = useCallback((type: string) => {
-    setPropertyTypes(prev => {
-      const next = new Set(prev);
-      if (type === '全部') {
-        // "全部"与其他类型互斥: 点击即重置为全部
-        return new Set(['全部']);
-      }
-      next.delete('全部');
-      if (next.has(type)) next.delete(type);
-      else next.add(type);
-      // 具体类型全部取消时回到"全部"
-      if (next.size === 0) next.add('全部');
-      return next;
-    });
-  }, []);
+    // "全部"与其他类型互斥: 点击即重置为全部
+    if (type === '全部') {
+      setPropertyTypes(new Set(['全部']));
+      return;
+    }
+    const next = new Set(propertyTypes);
+    next.delete('全部');
+    if (next.has(type)) next.delete(type);
+    else next.add(type);
+    // 具体类型全部取消时回到"全部"
+    if (next.size === 0) {
+      next.add('全部');
+      // F12: 静默重置会被当成 bug, 回退时播报一次 (6 秒自消)
+      setMapDataNotice('物业类型已全部取消，已恢复显示全部类型');
+    }
+    setPropertyTypes(next);
+  }, [propertyTypes]);
 
   // —— 价格数据刷新 (R3/R5): 页面加载即查询任务 -> 运行中轮询 -> 终态重拉数据 ——
   // 任务与数量同源 GET /api/map/refresh (job + eligible/missing), 不额外发请求;
@@ -417,6 +554,16 @@ export default function BinjiangMapPage() {
     missing: null,
   });
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!refreshDoneNotice) return;
+    const t = setTimeout(() => setRefreshDoneNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [refreshDoneNotice]);
+  useEffect(() => {
+    if (!mapDataNotice) return;
+    const t = setTimeout(() => setMapDataNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [mapDataNotice]);
 
   // eligible/missing 只有 GET 响应带; POST/轮询响应没有这两个字段,
   // 不覆盖已加载数量 (轮询也不重复取, R5: 服务端每次全量重算, 较重)。
@@ -440,8 +587,9 @@ export default function BinjiangMapPage() {
       const res = await fetch(`/api/map/refresh?mode=${mode}`, { method: 'POST' });
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.success) {
-        // 409: 已有任务运行, 或目标为空 (如"没有缺少价格的小区"); 422: mode 非法
-        setRefreshNotice(d?.error || `触发刷新失败（${res.status}）`);
+        // 409: 已有任务运行, 或目标为空 (如"没有缺少价格的小区"); 422: mode 非法。
+        // F11: 不向用户暴露 HTTP 状态码, 服务端错误文案已是人话, 优先展示
+        setRefreshNotice(d?.error || '触发刷新失败，请稍后重试');
         return;
       }
       // POST data 不是 job 快照(只有 total/mode/backupFile):
@@ -469,7 +617,11 @@ export default function BinjiangMapPage() {
           if (!ok) return;
           setCommunities(communities);
           setMapStats(stats);
+          setDataLoadedAt(new Date());
           setLoading(false);
+          setLoadError(false);
+          // F6: 重绘是静默的, 播报一次"图已经变了"
+          setRefreshDoneNotice(`价格刷新完成，${communities.length} 个小区已按最新数据重绘`);
         }
       } catch { /* 网络抖动, 下个周期重试 */ }
     }, 3000);
@@ -483,6 +635,16 @@ export default function BinjiangMapPage() {
     (propertyTypes.has('全部') || propertyTypes.has(c.property_type ?? ''))
   ), [communities, searchQuery, districtFilter, propertyTypes]);
   const mapCommunities = filteredCommunities;
+
+  // F9: 搜索无匹配时给一个可见提示, 而不是让用户对着空地图猜 (派生值, 不走 effect)
+  const searchNotice = useMemo(() => {
+    if (activeTab !== 'map' || loading) return null;
+    const q = searchQuery.trim();
+    if (!q) return null;
+    return filteredCommunities.length === 0
+      ? `没有名称含「${q}」的小区，试试更短的名字或清空搜索`
+      : `名称含「${q}」的小区共 ${filteredCommunities.length} 个`;
+  }, [searchQuery, filteredCommunities.length, activeTab, loading]);
   // 房源类型切换叠加在其它筛选之后; 未知房源类型只在「全部」里出现
   const marketVisible = useMemo(
     () => visibleCommunities(mapCommunities, marketMode),
@@ -557,6 +719,57 @@ export default function BinjiangMapPage() {
     if (visibleCommunities([community], marketMode).length === 0) setMarketMode('all');
   }, [marketMode]);
 
+  // R10: 最近查看的小区（localStorage 持久化, 最多 5 个）——地图面板一键回定位,
+  // 免得在几十个点里重新找刚看过的小区
+  const [recentCommunities, setRecentCommunities] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    // 挂载后恢复, 避免服务端渲染与客户端首帧不一致; 损坏/形状不对的条目直接丢弃
+    try {
+      const raw = window.localStorage.getItem('housing-map-recent-communities');
+      if (!raw) return;
+      const list = JSON.parse(raw) as unknown;
+      if (Array.isArray(list)) {
+        setRecentCommunities(list
+          .filter((r): r is { id: string; name: string } => !!r && typeof (r as { id?: unknown }).id === 'string' && typeof (r as { name?: unknown }).name === 'string')
+          .slice(0, 5));
+      }
+    } catch { /* 损坏的存储当作没有 */ }
+  }, []);
+  // 名录加载后清理已不存在的小区条目, 免得点击静默失效
+  useEffect(() => {
+    if (!communities.length) return;
+    setRecentCommunities(prev => {
+      if (!prev.length) return prev;
+      const known = new Set(communities.map(c => String(c.community_id)));
+      const next = prev.filter(r => known.has(r.id));
+      if (next.length === prev.length) return prev;
+      try { window.localStorage.setItem('housing-map-recent-communities', JSON.stringify(next)); } catch { /* 存储满/禁用 */ }
+      return next;
+    });
+  }, [communities]);
+  useEffect(() => {
+    const id = selectedCommunity?.community_id;
+    const name = selectedCommunity?.community_name;
+    if (!id || !name) return;
+    setRecentCommunities(prev => {
+      const next = [{ id: String(id), name }, ...prev.filter(r => r.id !== String(id))].slice(0, 5);
+      try { window.localStorage.setItem('housing-map-recent-communities', JSON.stringify(next)); } catch { /* 存储满/禁用 */ }
+      return next;
+    });
+  }, [selectedCommunity]);
+  const focusCommunityById = useCallback((id: string) => {
+    const community = communities.find(c => String(c.community_id) === id);
+    if (!community) return;
+    setSearchQuery('');
+    setDistrictFilter('all');
+    setPropertyTypes(new Set(['全部']));
+    setCameFromDashboard(false);
+    ensureMarketVisible(community);
+    setSelectedCommunity(community);
+    setActiveTab('map');
+    if (community.latitude && community.longitude) setMapFocus({ lng: community.longitude, lat: community.latitude, key: Date.now() });
+  }, [communities, ensureMarketVisible]);
+
   // 缺失地块轮廓:生成 → 预览 → 确认应用 → 撤销
   // 预览态按小区存档: 切到别的小区即自动退出预览, 不用 effect 重置状态
   const [previewCommunityId, setPreviewCommunityId] = useState<string | null>(null);
@@ -611,6 +824,7 @@ export default function BinjiangMapPage() {
       setBoundaryNotice(null);
       setCommunities(communities);
       setMapStats(stats);
+      setDataLoadedAt(new Date());
     });
   });
 
@@ -663,6 +877,7 @@ export default function BinjiangMapPage() {
       <AppHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        activeTab={activeTab}
         latestSnapshot={latestSnapshot}
         refresh={{
           job: refreshJob,
@@ -675,17 +890,32 @@ export default function BinjiangMapPage() {
       />
 
       {/* Tab 导航 */}
-      <div style={{ background: 'var(--bg-surface)', padding: '12px 20px', borderBottom: '1px solid var(--border)' }}>
-        <AppTabs active={activeTab} onChange={switchTab} />
+      <div style={{ background: 'var(--bg-surface)', padding: '12px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+        <AppTabs active={activeTab} onChange={switchTab} showPriceTab={priceDetail !== null} />
+        {/* F9: 数据流水线只散落在三个空态提示里, 在导航栏给一句可展开的总览 */}
+        <details className="pipeline-hint" style={{ marginLeft: 'auto' }}>
+          <summary>数据怎么来的？</summary>
+          <div>收录采集 → 审核收录 → 价格采集 → 地图/看板展示。采集与刷新入口在「小区数据维护」页。</div>
+          {/* R10: 任务型引导 + 触屏可达的快捷键提示（title 悬停通道在触屏上够不着） */}
+          <div style={{ marginTop: 4 }}>想看价格：先到「小区收录审核」启动「收录采集」，审核收录后到「小区数据维护」点「刷新已收录」。</div>
+          <div style={{ marginTop: 4 }}>键盘数字键 1–7 可直接切页签；Esc 可退出弹框与价格详情。</div>
+        </details>
       </div>
 
-      <div style={{ flex: 1, position: 'relative', display: 'flex' }}>
+      {/* F1': 收起时控制面板滑出视口 (absolute, 在容器右侧之外), 容器横向裁剪掉它,
+          否则 288px 的横向滚动带会出现在整个页面上。overflow-y 显式 visible,
+          避免 overflow-x:hidden 把 y 轴隐式抬成 auto 影响弹框/提示。 */}
+      {/* N5: 给读屏用户一个内容大纲——每页签一个视觉隐藏的 h2 + main 地标; 不新增任何可见标签 */}
+      <div role="main" style={{ flex: 1, position: 'relative', display: 'flex', overflowX: 'hidden' }}>
+        <h2 className="visually-hidden">{activeTab === 'map' ? '地图查看' : activeTab === 'dashboard' ? '数据看板' : activeTab === 'market' ? '滨江二手房全览' : activeTab === 'auction' ? '法拍数据' : activeTab === 'prices' ? '价格详情' : activeTab === 'review' ? '小区收录审核' : '小区数据维护'}</h2>
         {activeTab === 'review' || activeTab === 'maintenance' ? <CommunityManagement key={`${activeTab}:${managementMode}`} initialMode={managementMode} focusPosition={positionFocus} onChanged={() => {
           setSelectedCommunity(null);
           void fetchCommunities().then(({ communities, stats, ok }) => {
             if (!ok) return;
             setCommunities(communities);
             setMapStats(stats);
+            setDataLoadedAt(new Date());
+            setLoadError(false);
           });
           window.dispatchEvent(new Event('housing-rental-data-changed'));
           setAuctionRefreshVersion(v => v + 1);
@@ -711,16 +941,18 @@ export default function BinjiangMapPage() {
             <PriceDetailPage
               key={priceDetail ? `${priceDetail.communityId}/${priceDetail.source}/${priceDetail.month ?? ''}` : 'empty'}
               basePath={typeof window !== 'undefined' ? window.location.pathname : '/map/'}
-              onBack={() => switchTab('map')}
+              onBack={closePriceDetail}
             />
           </div>
         ) : activeTab === 'market' ? (
-          <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview onOpenPriceDetail={(communityId, month) => openPriceDetail(communityId, 'signed', month)} /></div>
+          <div style={{ flex: 1, overflowY: 'auto' }}><SecondHandOverview onOpenPriceDetail={(communityId, month) => openPriceDetail(communityId, 'signed', month)} globalQuery={searchQuery} onGlobalQueryChange={setSearchQuery} /></div>
         ) : activeTab === 'dashboard' ? (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             <DashboardPage
               communities={filteredCommunities}
+              dataLoadedAt={dataLoadedAt}
               searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery('')}
               page={dashPage} setPage={setDashPage}
               subdistrictFilter={dashSubdistrict} setSubdistrictFilter={setDashSubdistrict}
               priceFilter={dashPrice} setPriceFilter={setDashPrice}
@@ -747,27 +979,45 @@ export default function BinjiangMapPage() {
           </div>
         ) : (
           <>
-            {/* 从看板"查看"过来后, 地图 tab 显示返回按钮 */}
-            {cameFromDashboard && (
-              <button
-                style={{
-                  position: 'absolute', top: '16px', left: '50%', transform: 'translateX(-50%)',
-                  zIndex: 200,
-                  padding: '8px 16px', borderRadius: '999px',
-                  background: 'var(--bg-surface)', border: '1px solid var(--accent-warm)',
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-                  fontSize: '13px', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '6px',
-                  color: 'var(--accent-warm)',
-                }}
-                onClick={() => {
-                  setSelectedCommunity(null);
-                  setCameFromDashboard(false);
-                  setActiveTab('dashboard');
-                }}
-              >
-                ← 返回数据看板 (筛选保留)
-              </button>
+            {/* 地图侧状态播报 (F6/F9/F12): 搜索命中(派生)、筛选回退、刷新完成, 6 秒自消。
+                F14: 播报与「返回看板」共用顶部居中槽位, 统一放进一个 flex 纵列容器,
+                同屏时上下堆叠而不是互相叠压 */}
+            {(mapDataNotice || refreshDoneNotice || searchNotice || cameFromDashboard) && (
+              <div style={{
+                position: 'absolute', top: '16px', left: '50%', transform: 'translateX(-50%)',
+                zIndex: 210, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
+              }}>
+                {cameFromDashboard && (
+                  <button
+                    style={{
+                      padding: '8px 16px', borderRadius: '999px',
+                      background: 'var(--bg-surface)', border: '1px solid var(--accent-warm)',
+                      boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+                      fontSize: '13px', cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: '6px',
+                      color: 'var(--accent-warm)',
+                    }}
+                    onClick={() => {
+                      setSelectedCommunity(null);
+                      setCameFromDashboard(false);
+                      setActiveTab('dashboard');
+                    }}
+                  >
+                    ← 返回数据看板
+                  </button>
+                )}
+                {(mapDataNotice || refreshDoneNotice || searchNotice) && (
+                  <div style={{
+                    maxWidth: 'min(560px, calc(100vw - 32px))',
+                    padding: '8px 16px', borderRadius: '999px',
+                    background: 'var(--bg-surface)', border: '1px solid var(--border)',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+                    fontSize: '13px', color: 'var(--text-primary)',
+                  }}>
+                    <p role="status" style={{ margin: 0 }}>{refreshDoneNotice ?? mapDataNotice ?? searchNotice}</p>
+                  </div>
+                )}
+              </div>
             )}
             {/* 比较锚点提示: 选中附近二手房后仍要能找回新房项目这个锚点 */}
             {nearbyAnchor && selectedCommunity?.community_id !== nearbyAnchor.community_id && (
@@ -788,25 +1038,82 @@ export default function BinjiangMapPage() {
               <p className="auction-note" role="status">{boundaryNotice}</p>
             )}
             {loading ? (
-              <div style={{
+              // F14: 加载文字放进 role=status, 屏幕阅读器首屏也能感知
+              <div role="status" style={{
                 position: 'absolute', inset: 0,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 color: 'var(--text-muted)', fontSize: '14px',
+                gap: '10px',
               }}>
+                <div className="boundary-spinner" aria-hidden="true" />
                 加载地图数据中...
               </div>
+            ) : loadError ? (
+              // F1: 首取失败给出错误与重试, 不再永远转圈
+              <div style={{
+                position: 'absolute', inset: 0,
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                gap: '12px', color: 'var(--text-muted)', fontSize: '14px',
+              }}>
+                <p role="alert" style={{ margin: 0 }}>地图数据加载失败，后端服务可能暂时不可用。</p>
+                <button className="btn btn-primary" onClick={loadCommunities}>重试</button>
+              </div>
             ) : (
-              <BinjiangMap
-                communities={marketVisible}
-                pois={visiblePOIs}
-                transit={transit ?? undefined}
-                onCommunityClick={handleCommunityClick}
-                selectedCommunity={selectedCommunity}
-                focus={mapFocus}
-                priceMode={priceMode}
-                auctionCounts={auctionCounts}
-                boundaryPreview={boundaryPreview}
-              />
+              <>
+                <BinjiangMap
+                  communities={marketVisible}
+                  pois={visiblePOIs}
+                  transit={transit ?? undefined}
+                  onCommunityClick={handleCommunityClick}
+                  selectedCommunity={selectedCommunity}
+                  focus={mapFocus}
+                  priceMode={priceMode}
+                  auctionCounts={auctionCounts}
+                  boundaryPreview={boundaryPreview}
+                  onOpenDashboard={() => setActiveTab('dashboard')}
+                />
+                {/* F12: 数据为空/被筛空时在地图中央给可见空态, 别让用户对着空画布猜 */}
+                {communities.length === 0 ? (
+                  <div style={{ position: 'absolute', top: '42%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 150, pointerEvents: 'none' }}>
+                    <div style={{
+                      pointerEvents: 'auto',
+                      background: 'var(--bg-surface)', border: '1px solid var(--border)',
+                      borderRadius: '12px', padding: '20px 28px',
+                      boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+                      textAlign: 'center', maxWidth: 'min(420px, calc(100vw - 64px))',
+                    }}>
+                      <p style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>还没有可展示的小区</p>
+                      <p style={{ margin: '0 0 14px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                        后台数据源还没有小区进入展示名录。先确认收录采集是否已运行，或查看收录审核里的名单进度。
+                      </p>
+                      <button className="btn btn-primary" onClick={() => switchTab('review')}>前往收录审核 →</button>
+                    </div>
+                  </div>
+                ) : marketVisible.length === 0 && !searchQuery.trim() ? (
+                  <div style={{ position: 'absolute', top: '42%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 150, pointerEvents: 'none' }}>
+                    <div style={{
+                      pointerEvents: 'auto',
+                      background: 'var(--bg-surface)', border: '1px solid var(--border)',
+                      borderRadius: '12px', padding: '16px 24px',
+                      boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+                      textAlign: 'center',
+                    }}>
+                      <p style={{ margin: '0 0 12px', fontSize: '14px', color: 'var(--text-primary)' }}>没有符合当前筛选的小区</p>
+                      <button
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setDistrictFilter('all');
+                          setPropertyTypes(new Set(['全部']));
+                          setMarketMode('all');
+                        }}
+                      >
+                        清除全部筛选
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
             )}
 
             {/* 控制栏收起把手 */}
@@ -844,8 +1151,24 @@ export default function BinjiangMapPage() {
                 </div>
               </div>
 
-              <div className="panel-section">
-                <div className="panel-title">POI 图层</div>
+              {recentCommunities.length > 0 && (
+                <div className="panel-section">
+                  <div className="panel-title">最近查看</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {recentCommunities.map(r => (
+                      <button key={r.id} className="map-recent-item"
+                        title={`定位到 ${r.name}`}
+                        onClick={() => focusCommunityById(r.id)}>{r.name}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* F5: POI 图层默认收起, 面板首屏只留区域/价格口径; 展开按钮带已开图层数 */}
+              <details className="panel-section panel-collapsible">
+                <summary className="panel-title" aria-label={`POI 图层${poiLayerCount ? `（已开 ${poiLayerCount}）` : ''}`}>
+                  POI 图层{poiLayerCount ? <span className="panel-badge">{poiLayerCount}</span> : null}
+                </summary>
                 <div className="map-poi-options">
                   {(Object.entries(POI_CONFIG) as [POIType, typeof POI_CONFIG[POIType]][])
                     .filter(([type]) => type !== 'bus' && type !== 'school')
@@ -876,7 +1199,7 @@ export default function BinjiangMapPage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </details>
 
               <div className="panel-section">
                 <div className="panel-title map-price-heading">
@@ -904,10 +1227,11 @@ export default function BinjiangMapPage() {
                 </div>
               </div>
 
+              {/* F5: 物业类型默认只露 4 个常用项, 商办类收进「更多类型」, 面板不再一行 8 个 */}
               <div className="panel-section">
                 <div className="panel-title">物业类型</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                  {['全部', '住宅', '别墅', '排屋', '写字楼', '公寓', '商贸', '其他'].map(type => (
+                  {['全部', '住宅', '别墅', '排屋'].map(type => (
                     <button
                       key={type}
                       className={`poi-toggle ${propertyTypes.has(type) ? 'active' : ''}`}
@@ -918,15 +1242,28 @@ export default function BinjiangMapPage() {
                     </button>
                   ))}
                 </div>
+                <details className="panel-sub-more">
+                  <summary>更多类型</summary>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {['写字楼', '公寓', '商贸', '其他'].map(type => (
+                      <button
+                        key={type}
+                        className={`poi-toggle ${propertyTypes.has(type) ? 'active' : ''}`}
+                        style={{ padding: '4px 10px', fontSize: '12px' }}
+                        onClick={() => togglePropertyType(type)}
+                      >
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                </details>
               </div>
             </div>
 
-            {/* 图例 */}
-            <div style={{
-              position: 'absolute', bottom: '16px', left: '16px',
-              background: 'var(--bg-surface)', border: '1px solid var(--border)',
-              borderRadius: '8px', padding: '12px',
-            }}>
+            {/* 图例 (F14): 默认收成「图例」chip 点击展开, 不遮挡左下角 AMap ToolBar */}
+            <details className="map-legend">
+              <summary aria-label="展开或收起图例">图例</summary>
+              <div className="map-legend-body">
               {admissionLine && (
                 <div
                   style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}
@@ -973,12 +1310,18 @@ export default function BinjiangMapPage() {
                 }}>新</span>
                 <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>新房项目（固定色，不按价格着色）</span>
               </div>
+              {/* F15: 法拍徽标图例行, 与地图角部圆点一一对应 */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '8px' }}>
+                <span className="auction-map-dot" style={{ position: 'static', flexShrink: 0 }} aria-hidden="true" />
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>历史法拍成交（定位点右上角角标）</span>
+              </div>
               {marketCounts.unknown > 0 && (
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
                   房源类型待核实 {marketCounts.unknown} 个（只在「全部」里出现）
                 </div>
               )}
-            </div>
+              </div>
+            </details>
 
             {selectedCommunity && (isNewHouse(selectedCommunity) ? (
               // 新房: 走项目证据面板, 不展示二手价/租售收益/综合评分
@@ -1169,9 +1512,14 @@ function ScoreCard({
   };
   // 容器复用 .stat-cell 的视觉 (背景/边框/圆角), 在 2×2 score-grid 中占半宽
   // 内层 .score-card-face 绝对定位铺满, 翻转时保持视觉一致
+  // F5: 翻卡是交互控件, 用 button + aria-pressed 让键盘 (Enter/Space) 与读屏都能到达
   const barPct = Math.max(0, Math.min(100, score ?? 0));
   return (
-    <div className={`stat-cell score-card ${flipped ? 'flipped' : ''}`} onClick={handleFlip} title={flipped ? '点击翻回正面' : '点击查看明细'}>
+    <button type="button" className={`stat-cell score-card ${flipped ? 'flipped' : ''}`}
+      onClick={handleFlip}
+      aria-pressed={flipped}
+      aria-label={`${label} ${score ?? '暂无'} 分，${flipped ? '翻回正面' : '查看明细'}`}
+      title={flipped ? '点击翻回正面' : '点击查看明细'}>
       <div className="score-card-face score-card-front">
         <div className="score-card-head">
           <span className="score-card-icon">{icon}</span>
@@ -1183,11 +1531,11 @@ function ScoreCard({
         </div>
         <div className="score-card-hint">{flipped ? '点击翻回正面' : '点击看明细'}</div>
       </div>
-      <div className="score-card-face score-card-back">
+      <div className="score-card-face score-card-back" aria-hidden={!flipped}>
         <div className="score-card-back-label">{label} · 明细</div>
         {detail}
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -1197,11 +1545,13 @@ function AppHeader({
   searchQuery,
   onSearchChange,
   latestSnapshot,
+  activeTab,
   refresh,
 }: {
   searchQuery: string;
   onSearchChange: (v: string) => void;
   latestSnapshot: string;
+  activeTab: AppTab;
   refresh: {
     job: RefreshJobView | null;
     eligible: number | null;
@@ -1211,6 +1561,15 @@ function AppHeader({
     onStopRefresh: () => void;
   };
 }) {
+  // F4: 维护控件（刷新已收录/补齐价格）只在采集、定价相关页出现；决策页只保留一行价格数据状态
+  const maintenanceCluster = activeTab === 'review' || activeTab === 'maintenance' || activeTab === 'dashboard' || activeTab === 'prices';
+  // F1: 未采集的提示文案随页签变化——当前页没有「刷新」按钮时不指向右侧，
+  // 而是指向有按钮的「小区数据维护」页，避免文案指向一个不存在的操作
+  const snapshotTitle = latestSnapshot
+    ? '价格数据的最近采集时间；「未采集」表示后端还没有价格快照'
+    : maintenanceCluster
+      ? '价格数据的最近采集时间；「未采集」表示后端还没有价格快照，先点右侧「刷新」拉取'
+      : '价格数据的最近采集时间；「未采集」表示后端还没有价格快照，到「小区数据维护」页点「刷新」拉取';
   return (
     <><header className="housing-app-header" style={{
       minHeight: '64px',
@@ -1237,26 +1596,36 @@ function AppHeader({
         </span>
       </div>
 
+      {/* F9: 只靠 placeholder 命名读屏取不到, 补 aria-label；F1: 搜索作用域显式化——作用于地图查看/数据看板/二手房全览 */}
       <input
         type="text"
         className="search-input"
-        placeholder="搜索小区名称..."
+        aria-label="搜索小区名称（作用于地图查看、数据看板、二手房全览）"
+        placeholder="搜索小区名称（地图/看板/全览）"
         value={searchQuery}
         onChange={e => onSearchChange(e.target.value)}
       />
 
       <div className="housing-header-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-          价格数据: {latestSnapshot || '—'}
+        {/* F13: 空值时「—」不知道是什么, 给说明; 有值时显示采集日期 */}
+        <span style={{ fontSize: '12px', color: 'var(--text-muted)', position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          价格数据: {latestSnapshot || '未采集'}
+          {/* F9: 悬停 title 的说明触屏与读屏都够不着, 换成与价格口径同款的可聚焦帮助 */}
+          <details className="map-price-help">
+            <summary aria-label="价格数据状态说明">?</summary>
+            {/* F-A3: 顶部 header 里的提示向上弹会被视口顶边裁掉, 这里改为向下展开 */}
+            <div className="map-price-tooltip header-tooltip">{snapshotTitle}</div>
+          </details>
         </span>
-        <PriceRefreshControls
+        {/* F4: 价格维护按钮簇只在采集/定价相关页出现，决策页不再与品牌抢注意力 */}
+        {maintenanceCluster && <PriceRefreshControls
           job={refresh.job}
           eligible={refresh.eligible}
           missing={refresh.missing}
           notice={refresh.notice}
           onRefresh={refresh.onRefresh}
           onStop={refresh.onStopRefresh}
-        />
+        />}
       </div>
     </header>
     </>
@@ -1291,7 +1660,9 @@ export function DashboardPage({
   communities,
   onView,
   header,
+  dataLoadedAt,
   searchQuery,
+  onClearSearch,
   page, setPage,
   subdistrictFilter, setSubdistrictFilter,
   priceFilter, setPriceFilter,
@@ -1303,7 +1674,10 @@ export function DashboardPage({
   communities: Community[];
   onView: (c: Community) => void;
   header?: ReactNode;
+  /** R9: 主数据最近一次拉取成功时刻（看板全局「更新于」） */
+  dataLoadedAt?: Date | null;
   searchQuery: string;
+  onClearSearch: () => void;
   page: number; setPage: (v: number | ((p: number) => number)) => void;
   subdistrictFilter: string; setSubdistrictFilter: (v: string) => void;
   priceFilter: string; setPriceFilter: (v: string) => void;
@@ -1370,7 +1744,8 @@ export function DashboardPage({
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {header}
 
-      {/* 统计卡片 */}
+      {/* 统计卡片: F3 拆成「规模 / 二手行情」两组, 每组 3 张, 不再 6 卡同屏;
+          行情组只统计二手房, 组名直接标出, 免得「—」被当成缺数据 */}
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
@@ -1378,85 +1753,140 @@ export function DashboardPage({
         padding: '20px',
         background: 'var(--bg-primary)',
       }}>
-        <div className="stat-card">
-          <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">小区总数 (当前筛选)</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-muted)' }}>规模（当前筛选）</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+            <div className="stat-card">
+              <div className="stat-value">{stats.total}</div>
+              <div className="stat-label">小区总数</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.secondHand}</div>
+              <div className="stat-label">其中二手房</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.newHouse}</div>
+              <div className="stat-label">其中新房项目</div>
+            </div>
+          </div>
         </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.secondHand}</div>
-          <div className="stat-label">其中二手房</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.newHouse}</div>
-          <div className="stat-label">其中新房项目</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.avgPrice?.toLocaleString() ?? '—'}</div>
-          <div className="stat-label">二手房均价 (元/㎡)</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{hasSecondHand ? stats.dealCount : '—'}</div>
-          <div className="stat-label">二手房近30日签约 (套)</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{hasSecondHand ? stats.withPrice : '—'}</div>
-          <div className="stat-label">二手房有价小区</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-muted)' }}>二手行情</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+            <div className="stat-card">
+              <div className="stat-value">{stats.avgPrice?.toLocaleString() ?? '—'}</div>
+              <div className="stat-label">二手房均价 (元/㎡)</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{hasSecondHand ? stats.dealCount : '—'}</div>
+              <div className="stat-label">二手房近30日签约 (套)</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{hasSecondHand ? stats.withPrice : '—'}</div>
+              <div className="stat-label">二手房有价小区</div>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* 筛选栏 */}
+      {/* F3: 与收录审核同一模式——可见短标签 + select, 不再只靠隐藏 aria-label 与当前值自证 */}
       <div className="filter-bar">
-        <select
-          className="select-input"
-          value={marketFilter}
-          onChange={e => { setMarketFilter(e.target.value as DashMarketFilter); setPage(1); }}
-          aria-label="房源类型筛选"
-        >
-          {DASH_MARKET_FILTER_OPTIONS.map(option => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
-        <select className="select-input" value={subdistrictFilter} onChange={e => { setSubdistrictFilter(e.target.value); setPage(1); }}>
-          <option value="">全部板块</option>
-          <optgroup label="滨江">
-            <option value="浦沿">浦沿</option>
-            <option value="长河">长河</option>
-            <option value="西兴">西兴</option>
-            <option value="滨盛">滨盛</option>
-          </optgroup>
-          <optgroup label="萧山">
-            <option value="钱江世纪城">钱江世纪城</option>
-            <option value="开发区">开发区</option>
-            <option value="宁围">宁围</option>
-            <option value="闻堰">闻堰</option>
-          </optgroup>
-        </select>
-        <select className="select-input" value={priceFilter} onChange={e => { setPriceFilter(e.target.value); setPage(1); }}>
-          <option value="">价格区间</option>
-          <option value="0-20000">2万以下</option>
-          <option value="20000-35000">2-3.5万</option>
-          <option value="35000-50000">3.5-5万</option>
-          <option value="50000-999999">5万以上</option>
-        </select>
-        <select className="select-input" value={scoreFilter} onChange={e => { setScoreFilter(e.target.value); setPage(1); }}>
-          <option value="">评分区间</option>
-          <option value="80-100">80分以上</option>
-          <option value="60-80">60-80分</option>
-          <option value="0-60">60分以下</option>
-        </select>
+        <label className="directory-filter-field"><span>房源类型</span>
+          <select
+            className="select-input"
+            value={marketFilter}
+            onChange={e => { setMarketFilter(e.target.value as DashMarketFilter); setPage(1); }}
+          >
+            {DASH_MARKET_FILTER_OPTIONS.map(option => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="directory-filter-field"><span>板块</span>
+          <select className="select-input" value={subdistrictFilter} onChange={e => { setSubdistrictFilter(e.target.value); setPage(1); }}>
+            <option value="">全部</option>
+            <optgroup label="滨江">
+              <option value="浦沿">浦沿</option>
+              <option value="长河">长河</option>
+              <option value="西兴">西兴</option>
+              <option value="滨盛">滨盛</option>
+            </optgroup>
+            <optgroup label="萧山">
+              <option value="钱江世纪城">钱江世纪城</option>
+              <option value="开发区">开发区</option>
+              <option value="宁围">宁围</option>
+              <option value="闻堰">闻堰</option>
+            </optgroup>
+          </select>
+        </label>
+        {/* N8: 价格/评分是二次细化, 收进折叠组——同一行只剩 3 个决策点, 已选时摘要给出提示 */}
+        <details className="filter-more">
+          <summary>价格 / 评分{priceFilter || scoreFilter ? '（已筛选）' : ''}</summary>
+          <label className="directory-filter-field"><span>价格区间</span>
+            <select className="select-input" value={priceFilter} onChange={e => { setPriceFilter(e.target.value); setPage(1); }}>
+              <option value="">全部</option>
+              <option value="0-20000">2万以下</option>
+              <option value="20000-35000">2-3.5万</option>
+              <option value="35000-50000">3.5-5万</option>
+              <option value="50000-999999">5万以上</option>
+            </select>
+          </label>
+          <label className="directory-filter-field"><span>评分区间</span>
+            <select className="select-input" value={scoreFilter} onChange={e => { setScoreFilter(e.target.value); setPage(1); }}>
+              <option value="">全部</option>
+              <option value="80-100">80分以上</option>
+              <option value="60-80">60-80分</option>
+              <option value="0-60">60分以下</option>
+            </select>
+          </label>
+        </details>
       </div>
 
       {/* 数据表格 */}
       <div style={{ flex: 1, padding: '0 20px 20px', overflow: 'auto' }}>
-        <div style={{ fontSize: '11px', color: 'var(--text-muted)', padding: '0 2px 8px', lineHeight: 1.7 }}>
-          口径说明：价格数据取自透明售房网（{latestSnapshot} 采集）。<b>挂</b> = 挂牌均价（在售房源标价均值）；
-          <b>签</b> = 签约均价（月签约走势的最新一个月均价，即最近一个有成交的月份，可能滞后于当前月份）；
-          近30日签约为滚动 30 天口径，0 套代表近 30 天无成交、不代表更早无成交；综合评分的市场面维度即基于该签约套数。
-          上方均价、近30日签约与有价小区三项只统计二手房，新房与房源类型待核实的小区不计入。
-          房源类型按显式字段判定，可用上方「房源类型」下拉分别看二手房与新房项目；
-          房源类型待核实 {stats.unknown} 个（当前筛选内），只在「全部房源」里出现。
-          新房没有可信的价格与签约口径，选择价格区间时新房不参与匹配（均价也只对有价的二手房取平均，无价小区不拉低均价）。
+        {/* F17: 六行密排段落压成加粗领词的要点, 口径不丢、一眼可扫 */}
+        <div style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '0 2px 8px', lineHeight: 1.7 }}>
+          {/* R9: 全局「更新于」——列表数据从后端拉取成功的时刻, 与价格快照日期互补 */}
+          {dataLoadedAt && (
+            <span title="本页数据从后端拉取成功的时刻（价格快照日期另在口径中说明）">
+              {/* R10: 带日期消除跨午夜歧义 */}
+          更新于 {dataLoadedAt.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} {dataLoadedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}　
+            </span>
+          )}
+          {/* N2: 无快照时不渲染空括号「（ 采集）」, 直接说未采集 */}
+          <b>口径</b>{latestSnapshot ? `（数据截至 ${latestSnapshot} 采集）` : '（尚未采集）'}：<b>挂</b>＝挂牌均价（在售标价均值）；<b>签</b>＝签约均价（最近一个有成交的月均价，可能滞后）；近30日签约为滚动口径，0 套＝近30天无成交。
+          <br /><b>统计范围</b>：均价、近30日签约、有价小区三项只统计二手房，新房与待核实不计入；选择价格区间时新房不参与匹配。
+          <br /><b>房源类型</b>：按显式字段判定，待核实 {stats.unknown} 个只在「全部」里出现。
         </div>
+        {filtered.length === 0 ? (
+          <div style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px',
+            padding: '48px 0', color: 'var(--text-muted)', fontSize: '14px',
+          }}>
+            <div>{communities.length === 0 ? '暂无小区数据' : '没有符合筛选的小区'}</div>
+            {/* F7: 空态不再指向同为空白的地图页，直接指向能启动采集的收录审核 */}
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              {communities.length === 0
+                ? '后台数据源还没有可展示的小区。到「小区收录审核」页启动「收录采集」，采集完成后再回看板看数据'
+                : `${searchQuery ? `搜索「${searchQuery}」` : '当前筛选'} + 板块/价格/评分组合下无结果`}
+            </div>
+            {(searchQuery || subdistrictFilter || priceFilter || scoreFilter || marketFilter !== 'all') && (
+              <button className="btn btn-secondary" style={{ padding: '6px 16px', fontSize: '13px' }}
+                onClick={() => {
+                  // F8: 头部搜索也算筛选条件，清筛选时必须一并清掉
+                  onClearSearch();
+                  setSubdistrictFilter('');
+                  setPriceFilter('');
+                  setScoreFilter('');
+                  setMarketFilter('all');
+                  setPage(1);
+                }}>
+                清空筛选
+              </button>
+            )}
+          </div>
+        ) : (
         <table className="data-table">
           <thead>
             <tr>
@@ -1508,16 +1938,30 @@ export function DashboardPage({
                         <span className={`dash-price-tag ${line.tag === '签' ? 'dash-price-tag-deal' : ''}`}>{line.tag}</span>
                         {line.missing ? '—' : line.text}
                         {line.meta && <span className="dash-price-meta">{line.meta}</span>}
-                        {line.stale && <span className="dash-price-stale" title="超过30天未更新">!</span>}
+                        {line.stale && <span className="dash-price-stale" title="该口径价格超过 30 天未更新，可能已滞后于行情">!</span>}
                       </div>
                     ))}
                   </td>
                   <td>
                     <span style={{ color: 'var(--accent-gold)', fontWeight: '700' }}>{score?.total_score ?? '-'}</span>
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>/100</span>
-                    <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'nowrap' }}
-                      title="区位/配套/产品力/市场面 分项得分">
-                      区{score?.location_score ?? '—'} 配{score?.amenity_score ?? '—'} 产{score?.product_score ?? '—'} 市{score?.market_score ?? '—'}
+                    {/* F7: 评分副行改 4 段微型条形图, 一眼看出短板维度 */}
+                    {/* F6: 副行 4 段微型条形图，条下 2 字标签（原 9px 单字需悬停才知是哪个维度） */}
+                    <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}
+                      title={`区位 ${score?.location_score ?? '—'} · 配套 ${score?.amenity_score ?? '—'} · 产品 ${score?.product_score ?? '—'} · 市场 ${score?.market_score ?? '—'}`}>
+                      {([['区位', score?.location_score], ['配套', score?.amenity_score], ['产品', score?.product_score], ['市场', score?.market_score]] as [string, number | undefined][])
+                        .map(([label, val]) => (
+                          <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                            <div style={{ width: '14px', height: '3px', borderRadius: '2px', background: 'var(--bg-primary)' }}>
+                              <div style={{
+                                width: `${Math.min(100, Math.max(0, val ?? 0))}%`,
+                                height: '100%', borderRadius: '2px',
+                                background: (val ?? 0) >= 80 ? '#3D9147' : (val ?? 0) >= 60 ? '#E5B32C' : '#D64545',
+                              }} />
+                            </div>
+                            <span style={{ fontSize: '10px', color: 'var(--text-muted)', lineHeight: 1 }}>{label.slice(0, 2)}</span>
+                          </div>
+                        ))}
                     </div>
                   </td>
                   <td style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
@@ -1538,14 +1982,37 @@ export function DashboardPage({
             })}
           </tbody>
         </table>
+        )}
       </div>
 
-      {/* 分页 */}
-      <div className="pagination">
+      {/* 分页 (F8): 显示结果总数 + 支持跳页, 大结果集不用一页页翻;
+          F4: 0 行结果时整个分页隐藏, 不再露出可点的上一页/下一页 */}
+      {filtered.length > 0 && <div className="pagination">
         <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一页</button>
-        <span>第 {page} / {totalPages} 页</span>
+        <span>第 {page} / {totalPages} 页 · 共 {filtered.length} 个</span>
+        {totalPages > 2 && (
+          <form
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            onSubmit={e => {
+              e.preventDefault();
+              const raw = e.currentTarget.elements.namedItem('jump') as HTMLInputElement | null;
+              const n = raw ? Math.max(1, Math.min(totalPages, Math.floor(Number(raw.value)) || 1)) : 1;
+              setPage(n);
+              if (raw) raw.value = '';
+            }}
+          >
+            <label htmlFor="dash-page-jump" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>跳至</label>
+            <input
+              id="dash-page-jump" name="jump" type="number" min={1} max={totalPages}
+              placeholder={`1-${totalPages}`}
+              style={{ width: '64px', padding: '4px 8px', fontSize: '13px', border: '1px solid var(--border)', borderRadius: '6px' }}
+              aria-label="跳转页码"
+            />
+            <button type="submit" style={{ fontSize: '12px' }}>跳</button>
+          </form>
+        )}
         <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>下一页</button>
-      </div>
+      </div>}
     </div>
   );
 }

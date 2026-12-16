@@ -53,6 +53,7 @@ function render(props = {}) {
     communities,
     onView() {},
     searchQuery: '',
+    onClearSearch() {},
     page: 1, setPage() {},
     subdistrictFilter: '', setSubdistrictFilter() {},
     priceFilter: '', setPriceFilter() {},
@@ -66,16 +67,26 @@ function render(props = {}) {
 
 test('the dashboard offers a housing-type filter with all four buckets', () => {
   const html = render();
-  assert.match(html, /aria-label="房源类型筛选"/);
-  for (const label of ['全部房源', '二手房', '新房项目', '房源类型待核实']) {
+  // F3: 筛选器改用可见短标签（与收录审核一致），不再只靠隐藏 aria-label
+  assert.match(html, /<label[^>]*><span>房源类型<\/span>/);
+  assert.match(html, /<span>板块<\/span>/);
+  assert.match(html, /<span>价格区间<\/span>/);
+  assert.match(html, /<span>评分区间<\/span>/);
+  for (const label of ['全部', '二手房', '新房项目', '房源类型待核实']) {
     assert.match(html, new RegExp(`<option[^>]*>${label}</option>`));
   }
+  // N8: 价格/评分是二次细化, 收进 details 折叠组, 默认一行只剩 3 个决策点
+  assert.match(html, /<details class="filter-more"><summary>价格 \/ 评分/);
+  const detailsOpen = html.indexOf('<details class="filter-more">');
+  assert.ok(html.indexOf('<span>价格区间</span>') > detailsOpen, '价格区间应在折叠组内');
+  assert.ok(html.indexOf('<span>评分区间</span>') > detailsOpen, '评分区间应在折叠组内');
 });
 
 test('the statistics split second-hand, new houses and unverified entries', () => {
   const html = render();
-  // 4 个小区 = 2 二手 + 1 新房 + 1 待核实
-  assert.match(html, /<div class="stat-value">4<\/div><div class="stat-label">小区总数 \(当前筛选\)<\/div>/);
+  // 4 个小区 = 2 二手 + 1 新房 + 1 待核实; F3 后规模卡归入「规模（当前筛选）」分组
+  assert.match(html, /规模（当前筛选）/);
+  assert.match(html, /<div class="stat-value">4<\/div><div class="stat-label">小区总数<\/div>/);
   assert.match(html, /<div class="stat-value">2<\/div><div class="stat-label">其中二手房<\/div>/);
   assert.match(html, /<div class="stat-value">1<\/div><div class="stat-label">其中新房项目<\/div>/);
   // 均价只对有价的二手房取平均 (38000), 无价二手房不按 0 拉低

@@ -79,8 +79,9 @@ test('refresh terminal note covers result, cancel, interrupt and failure without
 test('central rental task offers start and preserves its residential scope', () => {
   const html = renderRent(null);
   assert.match(html, /更新租金数据/);
-  // dddb6730 改版后 hint 说明改为「重新采集已关联小区…」, 住宅范围口径并入来源匹配流程。
-  assert.match(html, /重新采集已关联小区的租金房源/);
+  // dddb6730 改版后 hint 说明改为「重新采集已关联小区…」, 住宅范围口径并入来源匹配流程;
+  // 第三轮又压缩为「重新采集已关联小区的租金并更新统计」。
+  assert.match(html, /重新采集已关联小区的租金并更新统计/);
   assert.doesNotMatch(html, /停止更新租金/);
 });
 

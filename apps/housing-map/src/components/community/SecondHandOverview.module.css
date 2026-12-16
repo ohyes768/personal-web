@@ -2,13 +2,14 @@
 .header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-bottom: 1.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
 .headerMeta { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: .25rem 1rem; min-width: 0; max-width: 100%; }
 /* 签约徽章: 页面右上角, 数字突出、说明弱化。 */
-.signingsChip { display: inline-flex; align-items: baseline; gap: .5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: .45rem; background: #fff; }
+.signingsChip { display: inline-flex; align-items: baseline; gap: .5rem; padding: .3rem .7rem; border: 1px solid var(--accent); border-radius: .45rem; background: #f2faf7; }
 .signingsChip strong { font-size: 1.15rem; }
 .signingsChip .monthLabel { font-size: .74rem; }
 .header h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0; }
 .header span, .note { color: var(--muted); font-size: .875rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; }
-.card { display: grid; text-align: left; gap: .4rem; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: .45rem; background: #fff; color: inherit; cursor: pointer; padding: clamp(.65rem, 2vw, 1rem); }
+.card { display: grid; text-align: left; gap: .4rem; border: 1px solid var(--line); border-radius: .45rem; background: #f7fbf9; color: inherit; cursor: pointer; padding: clamp(.65rem, 2vw, 1rem); }
+.card:hover, .card:focus-visible { border-color: var(--accent); }
 .cardTitle { font-size: .95rem; font-weight: 600; }
 .dualMonths { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 .monthCol { display: grid; gap: .15rem; align-content: start; }
@@ -51,6 +52,9 @@
 .quickFilters { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 0 .7rem; }
 .quickFilters button { border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font: inherit; font-size: .75rem; padding: .2rem .65rem; cursor: pointer; }
 .quickFilters button[aria-pressed='true'], .quickActive { background: #e9f4ee; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* F16: 价格档下拉与快捷筛选按钮同高同圆角, 视觉上是一组 */
+.priceBandSelect { border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font: inherit; font-size: .75rem; padding: .2rem .65rem; cursor: pointer; }
+.priceBandSelect:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .backToTop { margin: 1rem auto 0; display: block; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--accent); font: inherit; font-size: .78rem; padding: .35rem .9rem; cursor: pointer; }
 /* 表格吸顶表头: 滚动时列名保持可见。 */
 .tableWrap { overflow: auto; max-height: 80vh; }
@@ -115,9 +119,22 @@
 .overview :is(button, input):focus-visible, .empty button:focus-visible { outline: 2px solid #17664e; outline-offset: 2px; }
 .empty { text-align: center; padding: 2rem 1rem; color: #4e655e; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* 移动端: 卡片单列堆叠, 双月对照并排保留; 表格横向滚动已有。 */
+/* 移动端: 卡片单列堆叠, 双月对照并排保留。 */
 @media (max-width: 640px) {
   .cards { grid-template-columns: 1fr; }
   .dualMonths { gap: .4rem; }
   .overview { padding: 1rem; }
+}
+/* 窄屏明细表: 逐条堆叠成卡片, 行内用 data-label 标列名, 不再横向滑动 (与法拍表同款)。 */
+@media (max-width: 760px) {
+  .tableWrap { overflow-x: hidden; }
+  .tableWrap table { min-width: 0; }
+  .tableWrap thead { display: none; }
+  .tableWrap tbody, .tableWrap tr, .tableWrap td, .tableWrap th { display: block; width: 100%; }
+  .tableWrap tr { border-top: 1px solid var(--line); padding: 10px 12px; }
+  .tableWrap tr:first-child { border-top: 0; }
+  .tableWrap th, .tableWrap td { border: 0; padding: 5px 0; text-align: left; }
+  .tableWrap td::before, .tableWrap th[scope='row']::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--muted); font-size: .72rem; }
+  .tableWrap th[scope='row'] { font-size: 1rem; font-weight: 600; }
+  .numCell { text-align: left !important; }
 }

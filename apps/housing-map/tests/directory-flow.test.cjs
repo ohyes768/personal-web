@@ -336,7 +336,7 @@ test('task help exposes scope text and drops zero metrics', () => {
   assert.match(open, /aria-controls="task-detail-rent" aria-expanded="true"|aria-expanded="true"[^>]*aria-controls="task-detail-rent"/);
   assert.doesNotMatch(open, /id="task-detail-rent"[^>]*hidden/);
   // 新文案: 按钮旁一句话, 展开区含适用范围与 30 天时效说明。
-  assert.match(open, /重新采集已关联小区的租金房源并更新统计/);
+  assert.match(open, /重新采集已关联小区的租金并更新统计/);
   assert.match(open, /租金样本 30 天有效/);
   assert.match(open, /继续采集只补尚未采集/);
 });

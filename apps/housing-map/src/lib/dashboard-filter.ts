@@ -15,7 +15,7 @@ export type DashMarketFilter = 'all' | 'second_hand' | 'new_house' | 'unknown';
 
 // 下拉选项文案 (顺序即展示顺序)
 export const DASH_MARKET_FILTER_OPTIONS: { value: DashMarketFilter; label: string }[] = [
-  { value: 'all', label: '全部房源' },
+  { value: 'all', label: '全部' },
   { value: 'second_hand', label: '二手房' },
   { value: 'new_house', label: '新房项目' },
   { value: 'unknown', label: '房源类型待核实' },

@@ -52,7 +52,7 @@ function filterWith(list, overrides = {}) {
 
 test('the market filter splits second-hand, new houses and unverified entries apart', () => {
   assert.deepEqual(DASH_MARKET_FILTER_OPTIONS.map(o => o.value), ['all', 'second_hand', 'new_house', 'unknown']);
-  assert.deepEqual(DASH_MARKET_FILTER_OPTIONS.map(o => o.label), ['全部房源', '二手房', '新房项目', '房源类型待核实']);
+  assert.deepEqual(DASH_MARKET_FILTER_OPTIONS.map(o => o.label), ['全部', '二手房', '新房项目', '房源类型待核实']);
 
   const all = [secondHand, newHouse, unknown, missingState];
   assert.deepEqual(ids(filterWith(all)), ['二手', '待核实', '无字段', '新房'].sort());

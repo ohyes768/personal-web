@@ -232,9 +232,13 @@ const QUICK_FILTERS: { key: QuickFilter; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'priced', label: '只看有价' },
   { key: 'pending', label: '待确认街道' },
-  { key: 'under3w', label: '3 万以下' },
-  { key: '3w5w', label: '3-5 万' },
-  { key: 'over5w', label: '5 万以上' },
+];
+// F16: 价格档从按钮改下拉, 快捷筛选一行从 6 个降到 3 按钮 + 1 下拉
+const PRICE_BANDS: { value: QuickFilter; label: string }[] = [
+  { value: 'all', label: '全部价格' },
+  { value: 'under3w', label: '3 万以下' },
+  { value: '3w5w', label: '3-5 万' },
+  { value: 'over5w', label: '5 万以上' },
 ];
 
 export function filterOverviewRows(rows: Row[], query: string, street: string | null, key: SortKey, direction: Direction, quick: QuickFilter = 'all') {
@@ -260,15 +264,33 @@ function MomTag({ value, prefix = '环比', lowSample = false }: { value: number
   return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {magnitude.format(Math.abs(value))}%</span>;
 }
 
-export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
+export function SecondHandOverviewView({ data, onOpenPriceDetail, globalQuery, onGlobalQueryChange }: {
   data: Overview;
   // 应用内打开价格详情(签 getSource=signed); 未传时退化为普通锚点跳独立页。
   onOpenPriceDetail?: (communityId: string, month: string | null) => void;
+  // F1: 与顶部全局搜索双向同步——两个输入框是同一个查询，不再出现"其中一个被静默忽略"
+  globalQuery?: string;
+  onGlobalQueryChange?: (value: string) => void;
 }) {
   const [street, setStreet] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  // F1: 与顶部全局搜索双向同步——两个输入框是同一个查询，不再出现"其中一个被静默忽略"。
+  // 外部值变化时在渲染期同步（React 推荐的"props 变化时调整 state"模式），不用 effect。
+  const [query, setQuery] = useState(globalQuery ?? '');
+  const [prevGlobalQuery, setPrevGlobalQuery] = useState(globalQuery);
+  if (globalQuery !== prevGlobalQuery) {
+    setPrevGlobalQuery(globalQuery);
+    setQuery(globalQuery ?? '');
+  }
   const [sort, setSort] = useState<{ key: SortKey; direction: Direction }>({ key: 'deal_avg_price', direction: 'desc' });
   const [quick, setQuick] = useState<QuickFilter>('all');
+  // F8: 回到顶部只在真的滚下去之后出现, 首屏不再多一个按钮
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 400);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const rows = filterOverviewRows(data.rows, query, street, sort.key, sort.direction, quick);
   const hasFilter = street !== null || query.trim() !== '' || quick !== 'all';
   const selectSort = (key: SortKey) => setSort(previous => ({ key, direction: previous.key === key && previous.direction === 'desc' ? 'asc' : 'desc' }));
@@ -286,28 +308,34 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
       </span>
     </header>
     {/* 顶部卡片区: 4 街道卡, auto-fit 自适应换行 */}
-    <section aria-label="三街道成交概览">
-      <div className={styles.cards}>
-        {data.streets.map(item => <button type="button" key={item.name} aria-pressed={street === item.name}
-          onClick={() => setStreet(current => current === item.name ? null : item.name)} className={styles.card}>
-          <span className={styles.cardTitle}>{item.name}</span>
-          <span className={styles.dualMonths}>
-            {[{'label': '当月', 'month': item.month, 'data': item.current, 'primary': true},
-              {'label': '上月', 'month': item.previous_month, 'data': item.previous, 'primary': false}].map(side => <span
-              key={side.label} className={`${styles.monthCol} ${side.primary ? styles.monthColPrimary : ''}`}>
-              <span className={styles.monthLabel}>{side.label}{side.month ? ` ${side.month}` : ''}</span>
-              <strong>{side.data.avg_price === null
-                ? <span className={styles.noPrice}>{side.primary ? '暂无成交价' : '—'}</span>
-                : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
-              <span>{side.data.community_count} 个小区</span>
-              <span>{side.data.deal_count === null ? '套数 —' : `签约 ${side.data.deal_count} 套`}</span>
-            </span>)}
-          </span>
-          {item.mom_percent != null && item.current.avg_price !== null && (
-            <MomTag value={item.mom_percent} lowSample={item.current.community_count < 3} />
-          )}
-        </button>)}
-      </div>
+    <section aria-label="各街道成交概览">
+      {/* F7: 街道(行政)与看板里的板块(数据划分)是两套口径, 给一行说明避免混用 */}
+      <p className={styles.streetHint} style={{ margin: '0 0 8px', fontSize: '12px', color: 'var(--text-muted)' }}>按行政街道统计；数据看板的「板块」是另一套划分（滨江 4 + 萧山 4），两处口径不同。</p>
+      {/* F6: 全部街道都没有价格与套数时, 一排灰卡没有信息量, 给一句说明 */}
+      {data.streets.every(item => item.current.avg_price === null && item.current.deal_count === null
+        && item.previous.avg_price === null && item.previous.deal_count === null)
+        ? <p className={styles.empty}>各街道本月都还没有成交价与签约套数数据，下方明细表仍可按小区查看。</p>
+        : <div className={styles.cards}>
+          {data.streets.map(item => <button type="button" key={item.name} aria-pressed={street === item.name}
+            onClick={() => setStreet(current => current === item.name ? null : item.name)} className={styles.card}>
+            <span className={styles.cardTitle}>{item.name}</span>
+            <span className={styles.dualMonths}>
+              {[{'label': '当月', 'month': item.month, 'data': item.current, 'primary': true},
+                {'label': '上月', 'month': item.previous_month, 'data': item.previous, 'primary': false}].map(side => <span
+                key={side.label} className={`${styles.monthCol} ${side.primary ? styles.monthColPrimary : ''}`}>
+                <span className={styles.monthLabel}>{side.label}{side.month ? ` ${side.month}` : ''}</span>
+                <strong>{side.data.avg_price === null
+                  ? <span className={styles.noPrice}>{side.primary ? '暂无成交价' : '—'}</span>
+                  : <>{number.format(side.data.avg_price)} <small>元/㎡</small></>}</strong>
+                <span>{side.data.community_count} 个小区</span>
+                <span>{side.data.deal_count === null ? '套数 —' : `签约 ${side.data.deal_count} 套`}</span>
+              </span>)}
+            </span>
+            {item.mom_percent != null && item.current.avg_price !== null && (
+              <MomTag value={item.mom_percent} lowSample={item.current.community_count < 3} />
+            )}
+          </button>)}
+        </div>}
     </section>
     <details className={styles.notes}>
       <summary>口径说明</summary>
@@ -323,13 +351,22 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
     <section aria-label="二手房小区列表" className={styles.list}>
       <div className={styles.toolbar}>
         <h2>小区 <span>{rows.length}</span></h2>
-        <label><span className={styles.visuallyHidden}>搜索小区</span><input type="search" placeholder="搜索小区" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {hasFilter && <button type="button" onClick={() => { setStreet(null); setQuery(''); setQuick('all'); }}>清除筛选</button>}
+        <label><span className={styles.visuallyHidden}>搜索小区</span><input type="search" placeholder="搜索小区（与顶部搜索同步）" value={query} onChange={event => { setQuery(event.target.value); onGlobalQueryChange?.(event.target.value); }} /></label>
+        {hasFilter && <button type="button" onClick={() => { setStreet(null); setQuery(''); setQuick('all'); onGlobalQueryChange?.(''); }}>清空筛选</button>}
       </div>
       <div className={styles.quickFilters} role="group" aria-label="快捷筛选">
         {QUICK_FILTERS.map(option => <button key={option.key} type="button" aria-pressed={quick === option.key}
           className={quick === option.key ? styles.quickActive : undefined}
           onClick={() => setQuick(option.key)}>{option.label}</button>)}
+        {/* F16: 价格档收进下拉, 选中档时按钮区不再有 3 个价格按钮 */}
+        <select
+          className={styles.priceBandSelect}
+          aria-label="价格区间"
+          value={PRICE_BANDS.some(band => band.value === quick) ? quick : 'all'}
+          onChange={event => setQuick(event.target.value as QuickFilter)}
+        >
+          {PRICE_BANDS.map(band => <option key={band.value} value={band.value}>{band.label}</option>)}
+        </select>
       </div>
       <div className={styles.tableWrap}>
         <table>
@@ -341,9 +378,10 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
             const allMissing = row.deal_avg_price === null && row.deal_count === null
               && row.rent_to_sale_ratio === null;
             return <tr key={row.community_id} className={allMissing ? styles.rowAllMissing : undefined}>
-            <th scope="row">{row.community_name}</th>
-            <td>{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
-            <td>{row.price_trend && row.price_trend.length >= 2
+            {/* data-label: 窄屏堆叠卡片模式用（与法拍/收录表同款），桌面端无感 */}
+            <th scope="row" data-label="小区">{row.community_name}</th>
+            <td data-label="街道">{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
+            <td data-label="均价走势">{row.price_trend && row.price_trend.length >= 2
               ? <a className={styles.trendLink}
                 href={buildDetailUrl(row.community_id, 'signed', { month: row.deal_month })}
                 onClick={onOpenPriceDetail ? event => { event.preventDefault(); onOpenPriceDetail(row.community_id, row.deal_month); } : undefined}
@@ -353,26 +391,28 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail }: {
                 <span className={styles.trendHint} aria-hidden="true">详情 ›</span>
               </a>
               : '—'}</td>
-            <td className={styles.numCell}>{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
-            <td className={styles.numCell}>{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
-            <td className={styles.numCell} title={row.counts_captured_at ? `采集于 ${captureDate(row.counts_captured_at)}` : undefined}>{row.deal_count ?? '—'}</td>
-            <td className={`${styles.numCell} ${row.rent_stale ? styles.staleRatio : undefined}`}>
+            <td className={styles.numCell} data-label="成交均价">{row.deal_avg_price === null ? '—' : <>{number.format(row.deal_avg_price)} 元/㎡<small>{row.deal_month}</small></>}</td>
+            <td className={styles.numCell} data-label="环比">{row.mom_percent === null ? '—' : <MomTag value={row.mom_percent} prefix="" />}</td>
+            <td className={styles.numCell} data-label="近 30 日签约套数" title={row.counts_captured_at ? `采集于 ${captureDate(row.counts_captured_at)}` : undefined}>{row.deal_count ?? '—'}</td>
+            <td className={`${styles.numCell} ${row.rent_stale ? styles.staleRatio : undefined}`} data-label="月租售比" title="月租售比 1:N：整租挂牌单价中位数 ÷ 月租金中位数，N 越小租金相对售价越高">
               {row.rent_to_sale_ratio === null ? '—' : <>1:{number.format(row.rent_to_sale_ratio)}{row.rent_stale && <span className={styles.staleTag} title={`租金样本采集于 ${captureDate(row.rent_captured_at ?? '')}，已超过 30 天时效，仅供参考`}>旧</span>}
                 <small className={styles.yieldLine} title="年租金回报率 = 12 ÷ 月租售比，按整租挂牌单价中位数估算，未扣物业费/空置/税费">年回报 {(12 / row.rent_to_sale_ratio * 100).toFixed(2)}%</small></>}
               {row.rent_sample_count !== null && <small>{row.rent_sample_count} 个整租样本{row.rent_captured_at && ` · ${captureDate(row.rent_captured_at)}`}</small>}</td>
-            {allMissing && <td colSpan={5} className={styles.rowMissingHint} aria-hidden="true">该小区暂无近期成交与租金记录</td>}
+            {allMissing && <td colSpan={5} className={styles.rowMissingHint} data-label="提示" aria-hidden="true">该小区暂无近期成交与租金记录</td>}
           </tr>;
           })}</tbody>
         </table>
         {rows.length === 0 && <p className={styles.empty}>{data.rows.length ? '没有符合条件的小区' : '暂无收录小区'}</p>}
       </div>
     </section>
-    <button type="button" className={styles.backToTop} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>回到顶部 ↑</button>
+    {scrolled && <button type="button" className={styles.backToTop} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>回到顶部 ↑</button>}
   </main>;
 }
 
-export default function SecondHandOverview({ onOpenPriceDetail }: {
+export default function SecondHandOverview({ onOpenPriceDetail, globalQuery, onGlobalQueryChange }: {
   onOpenPriceDetail?: (communityId: string, month: string | null) => void;
+  globalQuery?: string;
+  onGlobalQueryChange?: (value: string) => void;
 } = {}) {
   const [result, setResult] = useState<{ data: Overview | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -394,5 +434,5 @@ export default function SecondHandOverview({ onOpenPriceDetail }: {
   }, [attempt]);
   if (!result) return <p className={styles.empty} role="status">正在加载二手房全览…</p>;
   if (!result.data) return <div className={styles.empty} role="status">二手房全览暂时无法加载。 <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</button></div>;
-  return <SecondHandOverviewView data={result.data} onOpenPriceDetail={onOpenPriceDetail} />;
+  return <SecondHandOverviewView data={result.data} onOpenPriceDetail={onOpenPriceDetail} globalQuery={globalQuery} onGlobalQueryChange={onGlobalQueryChange} />;
 }

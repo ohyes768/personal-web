@@ -39,9 +39,10 @@ export default function MarketModeFilter({ mode, counts, onChange }: MarketModeF
       {/* 计数行默认收起, 点小箭头展开; 摘要只留总数不占行高 */}
       <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
         <span>当前可见 {counts.visible} 个</span>
+        {/* F15: 小箭头命中区扩到 ≥28×28, 原来 12×15px 手指根本点不准 */}
         <button type="button" onClick={() => setCountsOpen(v => !v)}
           aria-expanded={countsOpen}
-          style={{ border: '0', background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '10px', padding: '0 2px' }}
+          style={{ border: '0', background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '12px', padding: '8px 10px', lineHeight: 1 }}
           aria-label={countsOpen ? '收起分类计数' : '展开分类计数'}>
           {countsOpen ? '▾' : '▸'}
         </button>

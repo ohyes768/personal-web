@@ -12,6 +12,7 @@
   --accent-warm-strong: #A95636;
   --accent-warm-soft: #FAF1EB;
   --row-pad-y: 8px;
+  --panel-width: 280px;
   --accent-gold: #A97B1F;
   --price-up: #D64541;
   --price-down: #2E8B44;
@@ -133,7 +134,7 @@ body {
   position: absolute;
   right: 16px;
   top: 16px;
-  width: 280px;
+  width: var(--panel-width);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -142,8 +143,14 @@ body {
   transition: transform 0.3s ease;
 }
 
+/* F1': 收起后滑出视口的面板仍占布局 → 地图页默认出现 288px 横向滚动带。
+   visibility 延迟 0.3s 生效: 滑出动画期间面板可见, 动画结束再隐藏
+   (隐藏同时把它移出可点/可聚焦/a11y 树); 展开时基础规则无 visibility
+   过渡, 立即可见再滑入。 */
 .control-panel.collapsed {
   transform: translateX(calc(100% + 24px));
+  visibility: hidden;
+  transition: transform 0.3s ease, visibility 0s linear 0.3s;
 }
 
 /* Keep map filters compact; short windows can still reach every option. */
@@ -156,6 +163,31 @@ body {
 .control-panel .panel-section:last-child { margin-bottom: 0; }
 .control-panel .panel-title { margin-bottom: 6px; }
 .control-panel .poi-toggle { white-space: nowrap; }
+/* R10: 最近查看是动作按钮不是状态开关, 用链接式样式与 poi-toggle 区分 */
+.map-recent-item {
+  display: block; width: 100%; padding: 4px 6px; margin: 0; border: 0; border-radius: 6px;
+  background: none; text-align: left; font-size: 12px; color: var(--text-primary);
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.map-recent-item:hover { background: var(--accent-warm-soft); color: var(--accent-warm-strong); }
+.map-recent-item:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 1px; }
+/* F5: 面板分区默认折叠 (details/summary 形态的 panel-section) */
+.control-panel details.panel-collapsible > summary { cursor: pointer; list-style: none; }
+.control-panel details.panel-collapsible > summary::-webkit-details-marker { display: none; }
+.control-panel details.panel-collapsible > summary:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 2px; }
+.control-panel .panel-badge {
+  display: inline-block; margin-left: 6px; padding: 0 7px;
+  border-radius: 999px; background: var(--accent-warm-soft); color: var(--accent-warm-strong);
+  font-size: 11px; line-height: 18px;
+}
+/* F5: 「更多类型」次级折叠 */
+.panel-sub-more { margin-top: 4px; }
+.panel-sub-more > summary { cursor: pointer; list-style: none; font-size: 12px; color: var(--text-muted); }
+.panel-sub-more > summary::-webkit-details-marker { display: none; }
+.panel-sub-more > summary:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 2px; }
+.panel-sub-more[open] > summary::after { content: ' ▾'; }
+.panel-sub-more:not([open]) > summary::after { content: ' ▸'; }
+.panel-sub-more > *:not(summary) { margin-top: 8px; }
 .map-poi-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .map-poi-options > .poi-toggle { padding: 5px 8px; gap: 6px; font-size: 12px; }
 .map-school-options { grid-column: 1 / -1; }
@@ -164,19 +196,28 @@ body {
 .map-school-levels .poi-toggle { justify-content: center; padding: 5px 2px; gap: 4px; font-size: 12px; }
 .map-school-levels .dot { flex-shrink: 0; width: 6px; height: 6px; }
 .map-price-heading { position: relative; display: flex; align-items: center; gap: 6px; }
+/* N5: 仅读屏可见的标题/地标——视觉隐藏但保留 a11y 树, 让每页签有 h2 大纲 */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .map-price-help summary { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 50%; color: var(--text-primary); cursor: pointer; list-style: none; }
 .map-price-help summary::-webkit-details-marker { display: none; }
 .map-price-help summary:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 2px; }
-.map-price-help:hover::details-content { content-visibility: visible; }
 .map-price-help:not([open]):hover > .map-price-tooltip { display: block; }
-.map-price-tooltip { position: absolute; bottom: calc(100% + 6px); left: 0; width: 100%; z-index: 20; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); font-size: 12px; font-weight: 400; line-height: 1.6; letter-spacing: normal; text-transform: none; }
+/* N1: 关闭态的提示框默认不占布局, 只在 [open] 或悬停时显示;
+   否则 <details> 关闭时的子元素仍会算布局盒, 浮在交互区上方留隐患 */
+.map-price-help:not([open]) > .map-price-tooltip { display: none; }
+/* F6: 不再 width:100% 继承窄标题的宽度, 改用固定宽度让两行说明不拥挤;
+   左缘对齐帮助按钮并向左展开, 避免贴到面板右缘 */
+.map-price-tooltip { position: absolute; bottom: calc(100% + 6px); right: 0; width: 240px; z-index: 20; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); font-size: 12px; font-weight: 400; line-height: 1.6; letter-spacing: normal; text-transform: none; }
+/* F-A3: 顶部 header 里的帮助提示向上弹会贴到视口顶边被裁切, 改为向下展开;
+   header 触发器靠左侧, right:0 会把 240px 宽的提示推到视口外(390px 时 left=-110), 改锚左边 */
+.header-tooltip { bottom: auto; top: calc(100% + 6px); right: auto; left: 0; max-width: calc(100vw - 32px); }
 
 /* 控制栏收起/展开把手 */
 .panel-toggle {
   position: absolute;
-  right: 312px; /* 面板宽 280 + 右边距 16, 紧贴面板左缘 */
+  right: calc(var(--panel-width) + 16px); /* 紧贴控制面板左缘, 面板宽度只在此处定义一次 */
   top: 16px;
-  width: 24px;
+  width: 44px;  /* N4: 命中区提到 44px, 原来 24px 宽手指容易点空 */
   height: 40px;
   display: flex;
   align-items: center;
@@ -207,11 +248,10 @@ body {
 }
 
 .panel-title {
+  /* F19: 中文不受 uppercase/letter-spacing 影响, 去掉, 靠字号/字重分层 */
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   margin-bottom: 12px;
 }
 
@@ -397,7 +437,9 @@ body {
 }
 
 .stat-label {
-  font-size: 10px;
+  /* F2: 最小字号提到 11px, 行高 1.5 */
+  font-size: 11px;
+  line-height: 1.5;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -413,7 +455,7 @@ body {
 
 /* 价格元信息行 (11-04): stat-cell 内的所属月份/采集日/套数时间小字 */
 .stat-meta {
-  font-size: 9px;
+  font-size: 11px;  /* F2: 9px → 11px 最小可读 */
   color: var(--text-muted);
   margin-top: 2px;
   line-height: 1.5;
@@ -431,20 +473,21 @@ body {
 }
 
 /* 价格陈旧角标 (弹窗/看板共用 "!"): 具体口径放 title 悬浮说明 */
+/* F18: 角标放大到 14px/12px 字, 悬停显示完整句 */
 .price-stale-dot,
 .dash-price-stale {
   display: inline-block;
   margin-left: 3px;
-  width: 12px;
-  height: 12px;
-  line-height: 12px;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
   border-radius: 999px;
   background: rgba(226, 113, 29, 0.16);
   color: #b35c12;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   text-align: center;
-  vertical-align: 1px;
+  vertical-align: -2px;
 }
 
 /* 看板双价行 */
@@ -474,10 +517,19 @@ body {
 /* 实现方式: 两个 face 绝对定位叠放, 用透明度过渡切换显示.             */
 /* 刻意不用 3D rotateY 翻转 —— 无镜像字风险, 无 preserve-3d 兼容坑     */
 /* ——————————————————————————————————————————————————————————— */
+/* F5: ScoreCard 是 button (键盘可达), 重置浏览器给 button 的默认边框/背景/字体 */
 .score-card.stat-cell {
   cursor: pointer;
   min-height: 120px;
   padding: 0;                     /* face 自带内边距, 容器 padding 归零 */
+  border: 1px solid var(--border); /* 覆盖 button 默认边框, 与 .stat-cell 一致 */
+  background: var(--bg-elevated);
+  font: inherit;
+  color: inherit;
+}
+.score-card.stat-cell:focus-visible {
+  outline: 2px solid var(--accent-warm);
+  outline-offset: 2px;
 }
 
 .score-card-face {
@@ -542,7 +594,8 @@ body {
 .score-card-hint {
   margin-top: auto;
   padding-top: 7px;
-  font-size: 9px;
+  font-size: 11px;  /* F2: 9px → 11px */
+  line-height: 1.5;
   color: var(--text-muted);
   text-align: right;
   opacity: 0.65;
@@ -562,6 +615,25 @@ body {
 .score-detail-val { color: var(--text-primary); font-weight: 500; text-align: right; }
 .score-detail-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding-top: 14px; }
 
+/* F7: 综合评分构成说明 (抽屉内, 默认收起, 不干扰主内容) */
+.score-composition {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.score-composition summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.score-composition summary:hover { color: var(--accent-warm); }
+.score-composition-text {
+  margin: 8px 0 0;
+  line-height: 1.7;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 /* 两列明细网格 (配套/产品卡): 标签在上、数值在下, 宽卡下全部可见无需滚动 */
 .score-detail-grid2 {
   display: grid;
@@ -570,7 +642,7 @@ body {
   align-content: start;
 }
 .score-detail-cell { display: flex; flex-direction: column; min-width: 0; }
-.score-detail-cell .score-detail-label { font-size: 9px; }
+.score-detail-cell .score-detail-label { font-size: 11px; line-height: 1.5; } /* F2 */
 .score-detail-cell .score-detail-val {
   font-size: 11.5px;
   white-space: nowrap;
@@ -638,7 +710,8 @@ body {
 }
 
 .poi-tile-near {
-  font-size: 9.5px;
+  font-size: 11px;  /* F2: 9.5px → 11px */
+  line-height: 1.5;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -890,11 +963,27 @@ body {
   color: var(--text-primary);
 }
 
+/* F4: 顶层页签 active 态统一走 --accent-warm (与筛选/页签族一致), 不再纯黑阴影 */
 .tab-btn.active {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  background: var(--accent-warm-soft);
+  color: var(--accent-warm-strong);
+  font-weight: 600;
 }
+
+/* F4: 「看数据 / 管数据」分组分隔条, 让 7 个页签不再读成一条平级清单 */
+.tab-group-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* F9: 数据流水线总览——导航栏右侧一行, 点开才展开, 不占常态空间 */
+.pipeline-hint { font-size: 12px; color: var(--text-muted); }
+.pipeline-hint summary { cursor: pointer; user-select: none; }
+.pipeline-hint summary:hover { color: var(--text-primary); }
+.pipeline-hint[open] { background: var(--bg-elevated); padding: 6px 10px; border-radius: 6px; min-width: 220px; }
+.pipeline-hint[open] summary { margin-bottom: 4px; font-weight: 600; }
 
 /* 筛选栏 */
 .filter-bar {
@@ -905,6 +994,28 @@ body {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
 }
+
+/* N8: 价格/评分是二次细化筛选, 收进折叠组, 默认一行只剩 3 个决策点 */
+.filter-more {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.filter-more > summary {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.filter-more > summary::-webkit-details-marker { display: none; }
+.filter-more[open] > summary { color: var(--text-primary); }
 
 .select-input {
   background: var(--bg-elevated);
@@ -998,9 +1109,9 @@ body {
     right: 8px;
     bottom: 8px;
     top: auto;
-    width: auto;
+    min-width: 44px; /* N4: 窄屏同样保证 44px 命中区 */
     padding: 0 12px;
-    height: 36px;
+    height: 40px;
     border-radius: 8px;
     border-right: 1px solid var(--border);
   }
@@ -1175,7 +1286,8 @@ body {
 /* 法拍成交：价格、样本与来源分层展示 */
 .community-detail-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin: 18px 0; }
 .community-detail-tabs button { padding: 10px 0; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-muted); cursor: pointer; font-weight: 600; }
-.community-detail-tabs button[aria-selected=true] { color: var(--text-primary); border-color: #2c6c69; }
+/* F4: 详情页签 active 态与顶层/子页签统一走 --accent-warm, 青金只留给法拍/租金数据本身 */
+.community-detail-tabs button[aria-selected=true] { color: var(--accent-warm-strong); border-color: var(--accent-warm); }
 .community-detail-tabs button span { margin-left: 7px; padding: 2px 6px; border-radius: 4px; background: #e7f1ef; color: #285d59; font-size: 11px; }
 .auction-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .auction-filters label { display: grid; gap: 6px; color: var(--text-muted); font-size: 12px; flex: 1; min-width: 150px; }
@@ -1187,7 +1299,7 @@ body {
 .auction-median strong { color: #285d59; }
 .auction-stats small { font-size: 12px; font-weight: 400; margin-left: 5px; letter-spacing: 0; }
 .auction-meta { color: var(--text-muted); font-size: 12px; line-height: 1.7; margin: 8px 0; }
-.auction-note { border-left: 3px solid #b58b3a; padding: 8px 10px; background: #faf5e9; color: #745728; font-size: 12px; line-height: 1.6; margin: 12px 0; }
+.auction-note { border: 1px solid #e6d3a8; padding: 8px 10px; background: #faf5e9; color: #745728; font-size: 12px; line-height: 1.6; margin: 12px 0; border-radius: 6px; }
 .auction-disclosure { font-size: 12px; color: var(--text-muted); line-height: 1.7; }
 .auction-record { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
 .auction-record-heading { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; }
@@ -1202,6 +1314,8 @@ body {
 .auction-facts > div { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .auction-facts dt { color: var(--text-muted); }
 .auction-facts dd { margin: 0; overflow-wrap: anywhere; line-height: 1.6; }
+/* F11: 表格单元格里展开的事实列表会撑高整行, 限高内滚 */
+.auction-cell-detail .auction-facts { max-height: 180px; overflow-y: auto; }
 .auction-rounds { padding-left: 20px; font-size: 12px; line-height: 1.9; }
 .auction-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 12px; }
 .auction-links a { color: #285d59; text-decoration: underline; text-underline-offset: 3px; }
@@ -1210,6 +1324,16 @@ body {
 .auction-pagination button, .auction-empty button { padding: 7px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-surface); cursor: pointer; }
 .auction-pagination button:disabled { opacity: .4; cursor: default; }
 .auction-map-badge { display: block; font-size: 11px; margin-top: 6px; color: #285d59; }
+.auction-map-dot { display: block; width: 9px; height: 9px; border-radius: 50%; background: #285d59; border: 1.5px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.45); }
+
+/* F14: 图例默认收成 chip, 点击展开; 不再常驻左下与 AMap ToolBar 叠压 */
+.map-legend { position: absolute; bottom: 16px; left: 16px; z-index: 100; }
+.map-legend summary { cursor: pointer; list-style: none; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); font-size: 12px; font-weight: 600; color: var(--text-muted); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+.map-legend summary::-webkit-details-marker { display: none; }
+.map-legend summary:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 2px; }
+.map-legend[open] summary { border-bottom-right-radius: 0; }
+/* F6: 展开的图例右移 80px, 不再盖住左下角 AMap 比例尺("2 公里"等) */
+.map-legend .map-legend-body { position: absolute; bottom: calc(100% + 6px); left: 80px; min-width: 210px; padding: 12px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); }
 .latest-auction-unit { font-size: 11px; font-weight: 400; margin-left: 2px; }
 .latest-auction-card .stat-value { color: #285d59; font-size: 22px; }
 .latest-auction-card .latest-auction-unit { font-size: 9px; }
@@ -1277,7 +1401,7 @@ body {
 .auction-cell-detail { min-width: 240px; }
 .auction-cell-detail summary { cursor: pointer; color: #285d59; font-size: 12px; white-space: nowrap; }
 .auction-cell-detail .auction-facts > div { grid-template-columns: 78px minmax(0, 1fr); }
-.auction-inline-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid #285d59; border-radius: 8px; background: var(--bg-surface); }
+.auction-inline-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; padding: 12px 16px; border: 1px solid #c3d3d1; border-radius: 8px; background: #f4f8f7; }
 .auction-inline-entry h3 { margin: 0; font-size: 14px; }
 .auction-inline-entry .auction-meta { margin: 4px 0 0; }
 @media (max-width: 700px) { .auction-data-page { padding: 20px 14px 36px; } .auction-list-heading { align-items: start; flex-direction: column; } .auction-list-filters label:first-child { flex-basis: 100%; } .auction-inline-entry { align-items: flex-start; } }
@@ -1300,7 +1424,7 @@ body {
 .rental-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .rental-filters label { display: grid; gap: 6px; color: var(--text-muted); font-size: 12px; flex: 1; min-width: 150px; }
 .rental-filters select { width: 100%; padding: 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); color: var(--text-primary); }
-.rental-note { border-left: 3px solid #b58b3a; padding: 8px 10px; background: #faf5e9; color: #745728; font-size: 12px; line-height: 1.6; margin: 10px 0; }
+.rental-note { border: 1px solid #e6d3a8; padding: 8px 10px; background: #faf5e9; color: #745728; font-size: 12px; line-height: 1.6; margin: 10px 0; border-radius: 6px; }
 .rental-note-warning { border-left-color: #a05a2c; }
 .rental-groups { display: grid; gap: 14px; margin: 14px 0; }
 .rental-group { border-top: 1px solid var(--border); padding-top: 14px; }
@@ -1477,7 +1601,7 @@ body {
 .catalog-pending th:nth-child(6) { width: 16%; }
 .catalog-pending th:nth-child(7) { width: 10%; }
 .catalog-pending th:last-child { width: 12%; }
-/* 多选合并：仅 admitted 表叠加 catalog-selectable 时重排为 8 列，不收录/待处理列宽不受影响。 */
+/* 多选合并：叠加 catalog-selectable 时各表多一列「选择」，列宽按列数重排（table-layout: fixed 下未指定宽度的列会被压到 0px）。 */
 .catalog-selectable.catalog-admitted th:nth-child(1) { width: 4%; }
 .catalog-selectable.catalog-admitted th:nth-child(2) { width: 24%; }
 .catalog-selectable.catalog-admitted th:nth-child(3) { width: 10%; }
@@ -1486,6 +1610,23 @@ body {
 .catalog-selectable.catalog-admitted th:nth-child(6) { width: 10%; }
 .catalog-selectable.catalog-admitted th:nth-child(7) { width: 14%; }
 .catalog-selectable.catalog-admitted th:last-child { width: 10%; }
+.catalog-selectable.catalog-excluded th:nth-child(1) { width: 4%; }
+.catalog-selectable.catalog-excluded th:nth-child(2) { width: 15%; }
+.catalog-selectable.catalog-excluded th:nth-child(3) { width: 15%; }
+.catalog-selectable.catalog-excluded th:nth-child(4) { width: 9%; }
+.catalog-selectable.catalog-excluded th:nth-child(5) { width: 16%; }
+.catalog-selectable.catalog-excluded th:nth-child(6) { width: 11%; }
+.catalog-selectable.catalog-excluded th:nth-child(7) { width: 18%; }
+.catalog-selectable.catalog-excluded th:last-child { width: 12%; }
+.catalog-selectable.catalog-pending th:nth-child(1) { width: 4%; }
+.catalog-selectable.catalog-pending th:nth-child(2) { width: 13%; }
+.catalog-selectable.catalog-pending th:nth-child(3) { width: 14%; }
+.catalog-selectable.catalog-pending th:nth-child(4) { width: 8%; }
+.catalog-selectable.catalog-pending th:nth-child(5) { width: 15%; }
+.catalog-selectable.catalog-pending th:nth-child(6) { width: 10%; }
+.catalog-selectable.catalog-pending th:nth-child(7) { width: 15%; }
+.catalog-selectable.catalog-pending th:nth-child(8) { width: 10%; }
+.catalog-selectable.catalog-pending th:last-child { width: 11%; }
 .catalog-coverage { font-variant-numeric: tabular-nums; line-height: 1.5; }
 .catalog-data-value { font-weight: 600; }
 .catalog-coverage .catalog-data-note { color: #925022; }
@@ -1684,7 +1825,7 @@ body {
 .directory-candidate-list { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
 .directory-candidate-list legend { padding: 0 6px; color: var(--text-muted); font-size: 12px; }
 .directory-candidate-card { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; background: var(--bg-surface); }
-.directory-candidate-card[data-selected=true] { border-color: var(--accent-warm); box-shadow: inset 3px 0 0 var(--accent-warm); }
+.directory-candidate-card[data-selected=true] { border-color: var(--accent-warm); background: var(--accent-warm-soft); }
 /* 弹窗通用 label 规则会把控件撑满整行，候选卡片要自己收回单选样式 */
 .directory-detail .directory-candidate-pick { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; cursor: pointer; }
 .directory-detail .directory-candidate-pick input[type=radio] { display: inline-block; width: auto; margin: 0; flex: none; }
@@ -2008,3 +2149,4 @@ body {
 .rental-selection-table th:nth-child(3) { width:34%; }
 .rental-selection-table th:nth-child(4) { width:14%; }
 .rental-selection-table td { vertical-align:top; }
+/* a11y: visually-hidden utility kept last for readability */

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import DirectoryDialog from '../community/DirectoryDialog';
+import SubTabs from '../community/SubTabs';
 import { rentalDataChanged } from '../../lib/rental-sources';
 import { XingfuliProbe } from './XingfuliProbe';
 
@@ -56,10 +57,13 @@ export function RentalSelectionTable({ items, onReview }: {
   </table></div>;
 }
 
+// F11: 「全部」是第一个页签; 空状态不再占页签位, 只展示有数据的分类
+const ALL_FILTER = 'all';
+
 export default function RentalAssociationReview({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<RentalReview[]>([]);
   const [associatedCount, setAssociatedCount] = useState(0);
-  const [reasonFilter, setReasonFilter] = useState('needs_selection');
+  const [reasonFilter, setReasonFilter] = useState(ALL_FILTER);
   const [selectedCommunity, setSelectedCommunity] = useState('');
   const [candidate, setCandidate] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,9 +85,15 @@ export default function RentalAssociationReview({ onChanged }: { onChanged?: () 
   }, [load]);
   const counts: Record<string, number> = {};
   for (const entry of items) counts[entry.reason] = (counts[entry.reason] || 0) + 1;
-  const visible = items.filter(i => i.reason === reasonFilter);
+  const visible = reasonFilter === ALL_FILTER ? items : items.filter(i => i.reason === reasonFilter);
   const item = visible.find(i => i.community_id === selectedCommunity);
   function pickFilter(reason: string) { setReasonFilter(reason); setSelectedCommunity(''); setCandidate(''); }
+  // F5: 与收录审核同一套 SubTabs (tablist 语义), 不再各写一份 role=group
+  const filterTabs: [string, string, number | undefined][] = [
+    [ALL_FILTER, '全部', items.length],
+    ...filterOrder.filter(reason => (counts[reason] || 0) > 0)
+      .map(reason => [reason, filterLabels[reason], counts[reason]] as [string, string, number | undefined]),
+  ];
   async function decide(action: 'bind' | 'skip' | 'reopen') {
     if (!item) return;
     setBusy(true); setError('');
@@ -102,14 +112,14 @@ export default function RentalAssociationReview({ onChanged }: { onChanged?: () 
   }
   return <section aria-label="租金来源待处理" className="directory-collection">
     <div className="directory-tabs-row">
-      <div className="review-tabs directory-subtabs" role="group" aria-label="租金分类">{filterOrder.map(reason =>
-        <button key={reason} aria-pressed={reasonFilter === reason}
-          onClick={() => pickFilter(reason)}>{filterLabels[reason]}（{counts[reason] || 0}）</button>)}</div>
+      {/* F11: 只渲染有数据的分类页签 + 全部, 不再让 6 个「（0）」同屏; F5: 标准 tablist 语义 */}
+      <SubTabs tabs={filterTabs} active={reasonFilter} onChange={pickFilter} label="租金分类" />
       <div className="directory-tabs-row-actions">
-        <span className="directory-muted" title="已关联幸福里租金来源的小区数（含等待下一轮采集）">已采集（{associatedCount}）</span>
         <button type="button" className="btn btn-secondary directory-refresh" aria-label="刷新清单" title="刷新清单" onClick={() => void load()}>↻</button>
       </div>
     </div>
+    {/* F4: 「已采集」是清单统计不是操作, 放页签行脚注, 不与刷新按钮挤在同一行动作区 */}
+    <p className="directory-muted" style={{ margin: '6px 0 0', fontSize: '12px' }} title="已关联幸福里租金来源的小区数（含等待下一轮采集）">已采集（{associatedCount}）</p>
     {error && !item && <p role="alert" className="directory-warning">{error}</p>}
     {visible.length ? <div className="directory-workspace"><div className="directory-list-panel">
       {reasonFilter === 'needs_selection' ? <RentalSelectionTable items={visible} onReview={id => { setSelectedCommunity(id); setCandidate(''); }} />

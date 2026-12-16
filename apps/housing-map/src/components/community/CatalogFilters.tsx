@@ -30,17 +30,17 @@ export function catalogFilterScope(mode: string) {
 export function catalogFilterOptions(key: CatalogFilterKey, propertyTypes: string[] = [], current = ''): { value: string; label: string }[] {
   switch (key) {
     case 'district':
-      return [{ value: '', label: '全部区域' }, { value: '滨江', label: '滨江区' }, { value: '萧山', label: '萧山接壤目录' }];
+      return [{ value: '', label: '全部' }, { value: '滨江', label: '滨江区' }, { value: '萧山', label: '萧山接壤目录' }];
     case 'market':
-      return [{ value: '', label: '全部房源类型' }, { value: 'new_house', label: '新房' }, { value: 'second_hand', label: '二手房' }];
+      return [{ value: '', label: '全部' }, { value: 'new_house', label: '新房' }, { value: 'second_hand', label: '二手房' }];
     case 'property_type': {
       const options = [...new Set(['住宅', '其他', '写字楼', ...propertyTypes, ...(current && current !== '__missing__' ? [current] : [])])];
-      return [{ value: '', label: '全部来源用途' }, ...options.map(value => ({ value, label: value })), { value: '__missing__', label: '用途资料缺失' }];
+      return [{ value: '', label: '全部' }, ...options.map(value => ({ value, label: value })), { value: '__missing__', label: '用途资料缺失' }];
     }
     case 'position':
-      return [{ value: '', label: '全部定位状态' }, ...Object.entries(positionBucketLabels).map(([value, label]) => ({ value, label }))];
+      return [{ value: '', label: '全部' }, ...Object.entries(positionBucketLabels).map(([value, label]) => ({ value, label }))];
     case 'operation':
-      return [{ value: '', label: '全部待处理操作' }, { value: 'position', label: '地点待处理' }, { value: 'use', label: '用途待确认' }, { value: 'facts', label: '资料待补' }];
+      return [{ value: '', label: '全部' }, { value: 'position', label: '地点待处理' }, { value: 'use', label: '用途待确认' }, { value: 'facts', label: '资料待补' }];
     case 'use':
       return [{ value: '', label: '全部' }, ...Object.entries(useReviewFilterLabels).map(([value, label]) => ({ value, label }))];
     default:
@@ -103,10 +103,12 @@ export default function CatalogFilters({ mode, values, propertyTypes, total, loa
         </select>
       </label>)}
       {extra}
-      <button type="button" className="btn btn-secondary directory-refresh" aria-label="刷新名单" title="刷新名单" onClick={onRefresh}>↻</button>
+      {/* F10: 刷新名单由纯图标改为可见文字，与旁边文本按钮一致 */}
+      <button type="button" className="btn btn-secondary directory-refresh" title="重新拉取当前名单" onClick={onRefresh}>刷新名单</button>
     </div>
     <div className="directory-filter-summary">
-      <span className="directory-filter-count">{loading ? '更新中…' : `共 ${total} 条`}</span>
+      {/* F8: 计数行直接带上生效的区域筛选, 默认「滨江」不再是不显形的静默筛选 */}
+      <span className="directory-filter-count">{loading ? '更新中…' : `共 ${total} 条${values.district ? ` · ${catalogFilterOptions('district').find(o => o.value === values.district)?.label}` : ''}`}</span>
       {summary.map(item => <span key={item.key} className="directory-filter-chip">
         {item.label}：{item.value}
         <button type="button" aria-label={`移除${item.label}筛选`} onClick={() => onRemove(item.key)}>×</button>

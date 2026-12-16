@@ -7,10 +7,12 @@ import AuctionPendingAssociations, { openAuctionCommunityReview } from './Auctio
 
 // 法拍记录用表格逐条列示：一条拍卖轮次占一行，与数据看板、审核页的列表形态一致。
 // 只有 done 且成交价为正才显示成交价与成交单价，其余显示「暂无」，不把缺值转成 0。
-export function AuctionListContent({ data, onView }: { data: AuctionListData; onView: (id: string) => void }) {
-  if (!data.available) return <div className="auction-empty">尚未采集法拍数据，可点击顶部「法拍刷新」。</div>;
+export function AuctionListContent({ data, onView, filtered = false }: { data: AuctionListData; onView: (id: string) => void; filtered?: boolean }) {
+  // F2: 空态指引必须指向真实存在的控件（「维护采集」弹层内的「法拍」任务），不再引用不存在的「法拍刷新」
+  if (!data.available) return <div className="auction-empty">尚未采集法拍数据。到「小区数据维护」页点「维护采集」，在弹层里启动「法拍」任务即可开始采集。</div>;
   return <>
-    <div className="auction-list-count"><strong>累计 {data.overall_total} 条拍卖记录</strong><span>当前筛选 {data.total} 条</span></div>
+    {/* F8: 未筛选时「累计」与「当前筛选」是同一个数, 只显示一个 */}
+    <div className="auction-list-count"><strong>累计 {data.overall_total} 条拍卖记录</strong>{filtered && <span>当前筛选 {data.total} 条</span>}</div>
     <p className="auction-disclosure">列表按拍卖轮次展示，同一房产可能有多条记录；地图按小区汇总历史成交房源。来源：来拍辅助数据，未核验付款或过户，不代表区域全量。</p>
     <p className="auction-meta">采集更新 {date(data.last_run?.finished_at)} · {data.last_run?.complete ? '当次列表遍历完成' : '采集范围尚未完整遍历'}</p>
     {!data.records.length && <div className="auction-empty">{data.overall_total ? '当前筛选无结果' : '暂无法拍记录'}</div>}
@@ -24,7 +26,8 @@ export function AuctionListContent({ data, onView }: { data: AuctionListData; on
         <tbody>{data.records.map(record => {
           const deal = record.status === 'done' && record.deal_price_yuan != null && record.deal_price_yuan > 0;
           return <tr key={`${record.source}-${record.auction_id}`}>
-            <td data-label="房源"><strong>{record.title}</strong><small>{record.address || '地址暂无'}</small></td>
+                        {/* F-A5: 来源里地址与标题同文时不再重复显示一遍 */}
+            <td data-label="房源"><strong>{record.title}</strong>{record.address && record.address !== record.title && <small>{record.address}</small>}</td>
             <td data-label="状态"><span className={`auction-status ${deal ? 'auction-status-done' : ''}`}>{statuses[record.status] ?? '状态未知'}</span></td>
             <td data-label="小区">
               <span className="auction-cell-community">{record.community_display_name || '未关联小区'}</span>
@@ -37,8 +40,9 @@ export function AuctionListContent({ data, onView }: { data: AuctionListData; on
             <td data-label="轮次与时间">{record.round ? `${record.round}拍` : '轮次未知'}<small>结束 {date(record.end_at)}</small><small>开拍 {date(record.start_at)}</small></td>
             <td data-label="详情与来源" className="auction-cell-detail">
               <details><summary>查看房源事实与来源</summary><dl className="auction-facts">
-                <div><dt>评估价</dt><dd>{amount(record.appraisal_price_yuan)}</dd></div>
-                <div><dt>来源小区名</dt><dd>{record.community_name || '暂无'}</dd></div>
+              <div><dt>评估价</dt><dd>{amount(record.appraisal_price_yuan)}</dd></div>
+                {/* F13: 来源只给到区级时别让人误以为是小区名 */}
+                <div><dt>来源小区名</dt><dd>{record.community_name || '暂无'}{record.community_name && /区$|市$/.test(record.community_name) && <small className="auction-meta"> · 来源仅区域名，未解析出小区</small>}</dd></div>
                 {Object.entries(riskLabels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record.risk_notes?.[key] || '未知'}</dd></div>)}
                 {record.status === 'unknown' && <div><dt>来源状态</dt><dd>{record.source_status || '未知'}</dd></div>}
               </dl><p className="auction-meta">采集 {date(record.captured_at)} · 记录 {record.auction_id}</p><div className="auction-links"><SafeLink url={record.source_url}>来源记录</SafeLink><SafeLink url={record.original_url}>原始拍卖页面</SafeLink></div></details>
@@ -77,14 +81,15 @@ export default function AuctionDataList({ refreshVersion, onView }: { refreshVer
     <header className="auction-list-heading"><div><p>滨江住宅 · 法拍记录</p><h2>法拍数据</h2></div><span>一条拍卖轮次一行，按小区看地图</span></header>
     <div className="auction-list-filters">
       <label>搜索房源<input maxLength={200} placeholder="标题、地址或小区名称" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} /></label>
-      <label>拍卖状态<select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">全部状态</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="unknown">状态未知</option></select></label>
+      {/* F7: 状态按进行中/已结束分组, 一眼区分进行中的拍卖与历史结果 */}
+      <label>拍卖状态<select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">全部状态</option><optgroup label="进行中">{['todo', 'doing', 'pause', 'break'].map(value => <option key={value} value={value}>{statuses[value]}</option>)}</optgroup><optgroup label="已结束">{['done', 'failure', 'revocation', 'debt'].map(value => <option key={value} value={value}>{statuses[value]}</option>)}</optgroup><option value="unknown">状态未知</option></select></label>
       <label>小区关联<select value={association} onChange={e => { setAssociation(e.target.value); setPage(1); }}><option value="all">全部记录</option><option value="matched">已关联小区</option><option value="unmatched">未关联小区</option></select></label>
       <button className="btn btn-secondary" onClick={() => { setQ(''); setStatus(''); setAssociation('all'); setPage(1); }}>清空筛选</button>
-      <button className="btn btn-secondary" onClick={openAuctionCommunityReview}>待审核小区</button>
+      <button className="btn btn-secondary" onClick={openAuctionCommunityReview}>前往待审核小区</button>
     </div>
     {association === 'unmatched' && <AuctionPendingAssociations />}
     {!current && <p className="auction-empty" role="status">正在加载法拍记录…</p>}
     {current?.error && <div className="auction-empty" role="alert">{current.error} <button onClick={() => setRetry(v => v + 1)}>重试</button></div>}
-    {current?.data && <><AuctionListContent data={current.data} onView={onView} />{current.data.total > 20 && <nav className="auction-pagination" aria-label="法拍记录分页"><button disabled={page === 1} onClick={() => setPage(v => v - 1)}>上一页</button><span>{page} / {Math.ceil(current.data.total / 20)}</span><button disabled={page * 20 >= current.data.total} onClick={() => setPage(v => v + 1)}>下一页</button></nav>}</>}
+    {current?.data && <><AuctionListContent data={current.data} onView={onView} filtered={!!q || !!status || association !== 'all'} />{current.data.total > 20 && <nav className="auction-pagination" aria-label="法拍记录分页"><button disabled={page === 1} onClick={() => setPage(v => v - 1)}>上一页</button><span>{page} / {Math.ceil(current.data.total / 20)}</span><button disabled={page * 20 >= current.data.total} onClick={() => setPage(v => v + 1)}>下一页</button></nav>}</>}
   </section>;
 }

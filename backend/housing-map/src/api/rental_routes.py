@@ -531,7 +531,7 @@ def community_rentals(
     """
     known_ids = {c.get("community_id") for c in load_communities()}
     if community_id not in known_ids:
-        raise HTTPException(404, "community not found")
+        raise HTTPException(404, "该小区不在展示名录中，可能还没有收录")
     source_ids = _verified_source_ids()
     current = load_current(_rentals_dir)
     prices = _price_with_merge_fallback(load_price_snapshots())
@@ -668,6 +668,6 @@ def community_yield_history(community_id: str):
             price_path=get_data_paths()['price_snapshots'])
         return {'success': True, 'data': data}
     except KeyError as exc:
-        raise HTTPException(404, 'community not found') from exc
+        raise HTTPException(404, '该小区不在展示名录中，可能还没有收录') from exc
     except (ValueError, OSError) as exc:
         raise HTTPException(503, 'yield history unavailable') from exc

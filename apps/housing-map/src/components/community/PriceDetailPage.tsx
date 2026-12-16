@@ -263,7 +263,13 @@ export function PriceDetailView({ communityId, communityName, source, highlightM
     </div>
 
     {error && <div className={styles.errorBox} role="alert">
-      {error}{onRetry && <button type="button" onClick={onRetry}>重试</button>}
+      {error}
+      {/* R9: 小区不存在时重试必然再 404, 给"去收录"指引而不是无意义的重试按钮 */}
+      {error.includes('不在展示名录')
+        ? <a href="/map" className={styles.backLink}>回地图，到「小区收录审核」先启动收录采集 →</a>
+        : onRetry
+          ? <button type="button" onClick={onRetry}>重试</button>
+          : onBack && <button type="button" onClick={onBack}>返回地图</button>}
     </div>}
     {loading && <p className={styles.empty} role="status">正在加载价格详情…</p>}
 
@@ -310,10 +316,30 @@ export default function PriceDetailPage({ basePath = '/map/prices', onBack }: {
   }, []);
 
   const community = params?.community ?? '';
+  // R9: Esc 返回地图——与 NewHouseDetail 同款, 页签页也响应键盘退出
+  // R10: 页面上开着弹框时先关弹框, 不让一次 Esc 同时退两层
+  useEffect(() => {
+    if (!onBack) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('.community-popup,[role="dialog"]')) return;
+      onBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onBack]);
   // 首帧(未读 URL 前)与缺参时同为签约优先, 与 parseSource 的兜底一致。
   const source = params?.source ?? 'signed';
   // 缺少小区参数是使用错误，不是加载中：直接派生，不用 effect 去写状态。
   const missingCommunity = params !== null && community === '';
+  // F2: 独立页(/map/prices)没有小区参数是死胡同——没有返回入口、重试也没意义。
+  // 直接送回地图首页，别把用户晾在空页上。应用内页签(onBack)不走这里，
+  // 由宿主给"返回地图"按钮兜底。
+  useEffect(() => {
+    if (missingCommunity && !onBack && typeof window !== 'undefined') {
+      window.location.replace('/map');
+    }
+  }, [missingCommunity, onBack]);
   const key = `${community}/${source}/${attempt}`;
 
   useEffect(() => {

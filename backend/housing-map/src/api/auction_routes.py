@@ -55,7 +55,7 @@ def community_history(community_id: str, period: Literal['12m', '24m', 'all'] = 
                                            page=page, page_size=page_size)
         return {'success': True, 'data': data}
     except KeyError as exc:
-        raise HTTPException(404, 'community not found') from exc
+        raise HTTPException(404, '该小区不在展示名录中，可能还没有收录') from exc
     except (ValueError, OSError) as exc:
         raise HTTPException(503, 'auction history unavailable') from exc
 

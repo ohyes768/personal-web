@@ -199,7 +199,8 @@ def get_signed_history(community_id: str):
         data = load_signed_history(community_id, price_path=get_data_paths()['price_snapshots'])
         return {'success': True, 'data': data}
     except KeyError as exc:
-        raise HTTPException(404, 'community not found') from exc
+        # R9: 错误文案直达前端 errorBox, 必须是用户可读的人话（原来是英文 "community not found"）
+        raise HTTPException(404, '该小区不在展示名录中，可能还没有收录') from exc
     except (ValueError, OSError) as exc:
         raise HTTPException(503, 'signed price history unavailable') from exc
 

@@ -89,8 +89,10 @@ test('catalog shows Amap types directly in both lists with candidate and referen
     excluded, busy: false, select() {}, retry() {}, items: [{ ...base, position }] }));
   for (const excluded of [true, false]) {
     const html = table({ state: 'matched', candidates: [], selected: { poi_type: '商务住宅;住宅区;住宅小区' } }, excluded);
-    assert.match(html, /<th>高德类型<\/th>/);
-    assert.match(html, /data-label="高德类型"><span>商务住宅;住宅区;住宅小区/);
+    // F-A6: 列头不再带 title（title 会被读屏当作列名播报），楼盘类型列头保持纯文本
+    assert.match(html, /<th>楼盘类型<\/th>/);
+    assert.doesNotMatch(html, /<th title=.*楼盘类型/);
+    assert.match(html, /data-label="楼盘类型"><span>商务住宅;住宅区;住宅小区/);
   }
   const reference = table({ state: 'not_found', candidates: [], reference_candidates: [{ poi_type: '公司企业;公司;公司' }] });
   assert.match(reference, /公司企业;公司;公司/);
@@ -103,10 +105,10 @@ test('catalog shows Amap types directly in both lists with candidate and referen
     }
   }
   const review = table({ state: 'review', candidates: [] });
-  assert.match(review, /data-label="高德类型"><span[^>]*>待确认地点<\/span>/);
+  assert.match(review, /data-label="楼盘类型"><span[^>]*>待确认地点<\/span>/);
   assert.doesNotMatch(review, /类型缺失/);
-  assert.match(table(undefined), /data-label="高德类型"><span[^>]*>未查询/);
-  assert.match(table({ state: 'error', candidates: [] }), /data-label="高德类型"><span[^>]*>查询失败/);
+  assert.match(table(undefined), /data-label="楼盘类型"><span[^>]*>未查询/);
+  assert.match(table({ state: 'error', candidates: [] }), /data-label="楼盘类型"><span[^>]*>查询失败/);
   assert.match(table({ state: 'not_found', candidates: [] }), /未找到主体地点/);
   const historical = table({ state: 'pending', candidates: [], query_history: {
     state: 'incomplete', checked_at: '2026-10-25T14:29:13Z', message: '历史查询未完成，待重查' } });
@@ -228,7 +230,8 @@ test('the use review job card reports outcomes by result and falls back to the l
     jobs: { use: { running: false, phase: 'succeeded', processed: 10, total: 10, updated: 1, conflict: 1,
       not_found: 7, uncertain: 1, error: 0, skipped: 0,
       errors: [{ name: '测试小区', message: '高德候选用途不一致，匹配不确定，待复核' }] } }, action() {} }));
-  assert.match(html, /核对住宅用途/); assert.match(html, /发现冲突后由你确认/);
+  // 文案缩短后「由你确认」保留在任务说明（title）里，不再在提示行里重复
+  assert.match(html, /核对住宅用途/); assert.match(html, /冲突由你确认/);
   assert.match(html, /已完成用途核对 1 · 用途冲突，待人工确认 1 · 未找到高德地点 7 · 高德地点匹配不明确 1/);
   assert.match(html, /高德候选地点的用途分类不一致或缺失，需人工核对。/);
   assert.doesNotMatch(html, /待审核|待复核|已复核|匹配不确定/);
