@@ -135,7 +135,7 @@
      字体名是哈希过的自托管 family），回落到系统同名/同风格字体 */
   --font-sans:  var(--font-inter, "Inter"), -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono:  var(--font-jetbrains-mono, "JetBrains Mono"), "SF Mono", "Menlo", "Consolas", monospace;
-  --font-serif: "Source Serif 4", "Noto Serif SC", "Charter", serif;
+  --font-serif: "Source Serif 4", "Charter", "Noto Serif SC", serif; /* 未在任何组件使用，仅为主题完整性保留 */
 }
 
 /* === 全局默认：暖白底 + 墨色字 === */
