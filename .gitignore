@@ -147,6 +147,25 @@ apps/service-manager/.next/
 apps/service-manager/playwright-report/
 apps/service-manager/test-results/
 
+# daily-review 运行时 SQLite（本地执行记录/报告内容，不入库）
+backend/daily-review/data/
+
+# worker52 本地配置兜底位置（TASKWEB_TOKEN 可能存这里，不入库）
+scripts/worker52/config.json
+
+# 本地 UI 评审截图、报告和恢复/调试产物
+/.critique-b-*.png
+/.critique-final-body.md
+/.recheck-*
+/.dsh-acl-recovery/
+/apps/daily-review/.claude/*.png
+/critique-evidence/collect-*.js
+/critique-evidence/dividend-*.json
+/critique-evidence/dividend-*.png
+/critique-evidence/dividend-recrit-*/
+/inst_user_settings.tmp
+/r10snap*.txt
+
 # pnpm 本地 store（pnpm install 在工作区根创建，体积大，不入库）
 .pnpm-store/
 # 本地工具运行时目录（docker buildx / xdg）
