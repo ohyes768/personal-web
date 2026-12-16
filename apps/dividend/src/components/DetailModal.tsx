@@ -375,8 +375,11 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
       <div className="space-y-6">
         {/* 概念板块 */}
         {loading && (
-          <div className="flex items-center justify-center py-4">
-            <div className="text-gray-400 text-sm">加载板块信息...</div>
+          // 与季度详情同一语言的骨架占位
+          <div className="py-4 space-y-2.5 animate-pulse" aria-busy="true" aria-label="加载板块信息">
+            <div className="h-5 bg-paper-deep rounded w-1/4" />
+            <div className="h-16 bg-paper-tint rounded" />
+            <div className="h-16 bg-paper-tint rounded" />
           </div>
         )}
 

@@ -8,6 +8,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { CompareDrawerProps } from '@/lib/types';
 import { CompareTable } from './CompareTable';
 import { pushLayer, popLayer, hasLayerOnTop } from '@/lib/modal-stack';
+import { useFocusTrap } from './shared-ui/useFocusTrap';
 
 export function CompareDrawer({
   isOpen,
@@ -17,11 +18,16 @@ export function CompareDrawer({
   drawerRef,
 }: CompareDrawerProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const layerIdRef = useRef<symbol | null>(null);
+
+  // 与 Modal / 数据更新抽屉同一套键盘行为：焦点迁入 + Tab 圈 + 关闭归还
+  useFocusTrap(isOpen, contentRef, layerIdRef);
 
   // 键盘导航：ESC 关闭（仅最顶层响应——抽屉上叠开弹框时 Esc 先退弹框，modal-stack）
   useEffect(() => {
     if (!isOpen) return;
     const layerId = pushLayer();
+    layerIdRef.current = layerId;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -34,6 +40,7 @@ export function CompareDrawer({
 
     return () => {
       popLayer(layerId);
+      layerIdRef.current = null;
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = '';
     };

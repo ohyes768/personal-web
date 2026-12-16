@@ -54,6 +54,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
   const [quickPending, setQuickPending] = useState(false);
   const [qualityModalCode, setQualityModalCode] = useState<string | null>(null);
   const [detailItem, setDetailItem] = useState<ScreeningItem | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const { qualityScores, qualityPerCode, qualityConfigured, currentSkillVersion, qualityJob, qualityMessage, qualityPollError, analyze, cancelQueueItem, moveQueueItem } = useQualityAnalysis();
   // 统一任务队列：本 tab 也会提交挡位估值（快捷「评估挡位」），估值队列状态一并接入
   const { perCode: valuationPerCode, cancelQueueItem: cancelValuationQueueItem, moveQueueItem: moveValuationQueueItem } = useValuation();
@@ -197,13 +198,19 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
         </label>;
         })}
         <label className="text-sm text-ink"><span className="block mb-1">交易所</span><select aria-label="选股交易所" value={conditions.exchange || ''} onChange={event => changeConditions({ ...conditions, exchange: event.target.value || undefined })} className="rounded border border-rule-strong bg-paper px-3 py-2"><option value="">全部</option><option>沪市主板</option><option>深市主板</option></select></label>
-        <button type="button" className={buttonClass} disabled={loading || saving} onClick={() => {
-          // 与「强制刷新」同级的小确认：清掉的是用户精心调过的持久化条件
-          const isDefault = keyOfScreening(conditions) === keyOfScreening(DEFAULT_SCREENING);
-          if (isDefault || window.confirm('恢复默认将清除当前保存的全部筛选条件，确认？')) {
+        <button
+          type="button"
+          className={`${buttonClass} ${confirmReset ? 'text-bad-deep font-medium' : ''}`}
+          disabled={loading || saving}
+          onClick={() => {
+            // 破坏性小操作用应用内双击确认（与清除挡位同一模式），不用原生 confirm 打断视觉
+            const isDefault = keyOfScreening(conditions) === keyOfScreening(DEFAULT_SCREENING);
+            if (isDefault) { changeConditions({ ...DEFAULT_SCREENING }); return; }
+            if (!confirmReset) { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 3000); return; }
+            setConfirmReset(false);
             changeConditions({ ...DEFAULT_SCREENING });
-          }
-        }}>恢复默认</button>
+          }}
+        >{confirmReset ? '再点一次确认恢复默认' : '恢复默认'}</button>
         {loading && <span className="text-xs text-ink-muted self-end pb-2.5">筛选中…</span>}
       </div>
       <details className="mt-3 text-xs text-ink-muted">

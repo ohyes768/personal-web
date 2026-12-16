@@ -81,6 +81,12 @@ function ToastRow({ toast, autoDismissMs, onDismiss }: { toast: ToastPayload; au
       }`}
     >
       {toast.msg}
+      <button
+        type="button"
+        onClick={() => onDismiss(toast.id)}
+        aria-label="关闭提示"
+        className="ml-3 opacity-60 hover:opacity-100 cursor-pointer"
+      >✕</button>
     </div>
   );
 }

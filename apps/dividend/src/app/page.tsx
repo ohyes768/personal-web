@@ -131,6 +131,8 @@ function IndexStatusPopover({
         onClick={onToggle}
         disabled={anyRefreshing}
         title="红利指数持仓刷新状态"
+        aria-expanded={open}
+        aria-haspopup="dialog"
         className={`
           px-3 py-2 rounded font-medium transition-all flex items-center gap-1.5 text-sm whitespace-nowrap
           ${btnClass}
@@ -1119,8 +1121,11 @@ function DividendPageContent() {
       >
         <button
           role="tab"
+          id="tab-all"
           data-tab="all"
           aria-selected={activeTab === 'all'}
+          aria-controls="tabpanel-all"
+          tabIndex={activeTab === 'all' ? 0 : -1}
           onClick={() => handleTabChange('all')}
           title="按 1 快速切换"
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
@@ -1134,8 +1139,11 @@ function DividendPageContent() {
         </button>
         <button
           role="tab"
+          id="tab-alerts"
           data-tab="alerts"
           aria-selected={activeTab === 'alerts'}
+          aria-controls="tabpanel-alerts"
+          tabIndex={activeTab === 'alerts' ? 0 : -1}
           onClick={() => handleTabChange('alerts')}
           title="按 2 快速切换"
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
@@ -1150,13 +1158,13 @@ function DividendPageContent() {
           收藏跟踪
           <span className="ml-1 text-xs bg-paper-deep text-ink px-1.5 py-0.5 rounded tabular-nums">{watchlist.total}</span>
         </button>
-        <button role="tab" data-tab="screening" aria-selected={activeTab === 'screening'} onClick={() => handleTabChange('screening')} title="按 3 快速切换" className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'screening' ? 'border-accent text-accent-deep' : 'border-transparent text-ink-muted hover:text-ink'}`}>选股关注</button>
+        <button role="tab" id="tab-screening" data-tab="screening" aria-selected={activeTab === 'screening'} aria-controls="tabpanel-screening" tabIndex={activeTab === 'screening' ? 0 : -1} onClick={() => handleTabChange('screening')} title="按 3 快速切换" className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'screening' ? 'border-accent text-accent-deep' : 'border-transparent text-ink-muted hover:text-ink'}`}>选股关注</button>
         {/* 快捷键集中提示：放 tab 栏右缘，比每个 tab 挂 kbd 徽章更不易与计数徽章撞车 */}
         <span aria-hidden="true" className="ml-auto hidden sm:inline text-[11px] text-ink-soft select-none">1 / 2 / 3 切换视图</span>
       </div>
 
       {/* 三个 tab 的面板区：flex-1 撑满首屏剩余高度，短内容 tab 页面高度一致 */}
-      <div className="flex-1">
+      <div className="flex-1" id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
       {/* 点「挡位」但股票不在当前列表：行内提示 + 重试（替代原生 alert()） */}
       {openAlertError && (
         <div role="alert" className="mb-4 bg-bad-tint border border-bad px-4 py-3 rounded flex items-center justify-between gap-3">
