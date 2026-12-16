@@ -38,7 +38,7 @@ export function CompareFloatingBar({
     : stockNames;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 bg-paper-card border-t border-rule-strong shadow-lg transform transition-transform duration-300">
+    <div className="fixed bottom-0 left-0 right-0 z-40 bg-paper-card border-t border-rule-strong shadow-lg">
       <div className="container mx-auto px-8 lg:px-16">
         <div className="flex items-center justify-between h-14 gap-4">
           {/* 左侧：清空按钮 + 进度 */}

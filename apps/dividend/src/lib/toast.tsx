@@ -57,7 +57,8 @@ export function ToastHost({ autoDismissMs = 3000, className = '' }: ToastHostPro
   if (toasts.length === 0) return null;
 
   return (
-    <div aria-live="polite" className={`fixed bottom-4 right-4 z-[100] flex flex-col items-end gap-2 ${className}`}>
+    // 顶部右侧：底部右侧被对比浮动条的开始按钮占住，toast 放上方互不遮挡
+    <div aria-live="polite" className={`fixed top-16 right-4 z-[100] flex flex-col items-end gap-2 ${className}`}>
       {toasts.map(toast => (
         <ToastRow key={toast.id} toast={toast} autoDismissMs={autoDismissMs} onDismiss={dismiss} />
       ))}
