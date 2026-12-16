@@ -56,20 +56,11 @@ export function usageByCategory(data: UsageData): { label: string; machine: stri
 function CategoryUsage({ label, machine, cat }: { label: string; machine: string; cat: CatUsage }) {
   const meta = machineMeta(machine);
   const total = cat.input + cat.output;
-  const input = cat.input + cat.cacheRead;
-  const rate = input > 0 ? `${((cat.cacheRead / input) * 100).toFixed(1)}%` : "-";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
-      <span className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
+      <span aria-hidden className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
       {label}
-      <span
-        tabIndex={0}
-        className="text-gray-700 tabular-nums rounded outline-none focus-visible:ring-1 focus-visible:ring-blue-300"
-        aria-label={`${label} ${fmtTokens(total)}，缓存率 ${rate}（缓存读取 ÷ 输入+缓存读取）`}
-        title="缓存命中率 = 缓存读取 token ÷（输入 token + 缓存读取 token），越高代表越省 token"
-      >
-        {fmtTokens(total)} · 缓存率 {rate}
-      </span>
+      <span className="text-gray-700 tabular-nums">{fmtTokens(total)}</span>
     </span>
   );
 }
@@ -84,6 +75,15 @@ export function UsageRow({ date }: { date: string }) {
         <button onClick={retry} className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer">
           重试
         </button>
+        {/* 恢复指引：健康检查深链，前端不硬编码端口 */}
+        <a
+          href="/review/api/health"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer"
+        >
+          检查后端
+        </a>
       </div>
     );
   }
@@ -101,6 +101,19 @@ export function UsageRow({ date }: { date: string }) {
   );
   return (
     <div className="flex items-center justify-center gap-5 flex-wrap mb-4 text-gray-500">
+      {/* 机器色图例：圆点颜色 ↔ 主机名映射就地可见，不用到贡献明细里找 */}
+      <span className="inline-flex items-center gap-3 text-[11px] text-gray-500">
+        {(["windows", "nas"] as const).map((m) => {
+          const meta = machineMeta(m);
+          return (
+            <span key={m} className="inline-flex items-center gap-1">
+              <span aria-hidden className={`inline-block w-2 h-2 rounded-full ${meta.dot}`} />
+              {meta.label}
+            </span>
+          );
+        })}
+      </span>
+      <span aria-hidden className="border-l border-gray-200 h-3" />
       {cats.map((c) => (
         <CategoryUsage key={c.label} label={c.label} machine={c.machine} cat={c.cat} />
       ))}

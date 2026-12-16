@@ -164,6 +164,15 @@ export function ContributionGrid({
         <button onClick={retry} className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer">
           重试
         </button>
+        {/* 恢复指引：健康检查深链，前端不硬编码端口 */}
+        <a
+          href="/review/api/health"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-gray-500 underline underline-offset-2 hover:text-gray-900 cursor-pointer"
+        >
+          检查后端
+        </a>
       </div>
     ) : null;
   }
