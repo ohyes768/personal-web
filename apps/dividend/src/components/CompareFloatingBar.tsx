@@ -18,12 +18,13 @@ export function CompareFloatingBar({
     return null;
   }
 
-  // 进度指示器
+  // 进度指示器：已选=accent 暖橙棕，空位=rule 描边（灰阶已重映射为纸色系，
+  // 原先 bg-gray-600 渲染成 #F2EDE3 在白底浮动条上几乎不可见）
   const progressDots = Array.from({ length: maxSelect }).map((_, i) => (
     <span
       key={i}
       className={`w-2 h-2 rounded-full transition-colors ${
-        i < selectedCount ? 'bg-blue-500' : 'bg-gray-600'
+        i < selectedCount ? 'bg-accent' : 'bg-paper-deep ring-1 ring-rule-strong ring-inset'
       }`}
     />
   ));

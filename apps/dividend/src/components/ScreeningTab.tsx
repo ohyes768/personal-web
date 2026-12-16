@@ -197,10 +197,19 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
         </label>;
         })}
         <label className="text-sm text-ink"><span className="block mb-1">交易所</span><select aria-label="选股交易所" value={conditions.exchange || ''} onChange={event => changeConditions({ ...conditions, exchange: event.target.value || undefined })} className="rounded border border-rule-strong bg-paper px-3 py-2"><option value="">全部</option><option>沪市主板</option><option>深市主板</option></select></label>
-        <button type="button" className={buttonClass} disabled={loading || saving} onClick={() => changeConditions({ ...DEFAULT_SCREENING })}>恢复默认</button>
+        <button type="button" className={buttonClass} disabled={loading || saving} onClick={() => {
+          // 与「强制刷新」同级的小确认：清掉的是用户精心调过的持久化条件
+          const isDefault = keyOfScreening(conditions) === keyOfScreening(DEFAULT_SCREENING);
+          if (isDefault || window.confirm('恢复默认将清除当前保存的全部筛选条件，确认？')) {
+            changeConditions({ ...DEFAULT_SCREENING });
+          }
+        }}>恢复默认</button>
         {loading && <span className="text-xs text-ink-muted self-end pb-2.5">筛选中…</span>}
       </div>
-      <p className="mt-3 text-xs text-ink-muted">固定条件：近三年每年分红、最近年度扣非净利润 &gt; 0 且年度同比 ≥ 0、单季扣非同比不连续两季为负；单季降幅超过所设阈值时排除。</p>
+      <details className="mt-3 text-xs text-ink-muted">
+        <summary className="cursor-pointer select-none hover:text-ink w-fit">固定筛选条件（为什么这只没入选？）</summary>
+        <p className="mt-1">固定条件：近三年每年分红、最近年度扣非净利润 &gt; 0 且年度同比 ≥ 0、单季扣非同比不连续两季为负；单季降幅超过所设阈值时排除。</p>
+      </details>
     </form>
     {error && <p role="alert" className="text-red-600">{error}<button className={`${buttonClass} ml-3`} onClick={() => void query(conditions)} disabled={!valid}>重试筛选</button></p>}
     {result && <>

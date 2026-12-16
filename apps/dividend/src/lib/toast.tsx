@@ -9,7 +9,7 @@
  * 只走 CustomEvent（window 级），不引入状态库；无 Host 时静默失败（console.warn），
  * 保持调用方无依赖。
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export type ToastKind = 'success' | 'error';
 
@@ -36,36 +36,49 @@ interface ToastHostProps {
   className?: string;
 }
 
-/** 挂在 page 根节点的 toast 宿主。最多同时显示最近一条（新 toast 覆盖旧的）。 */
+/** 挂在 page 根节点的 toast 宿主。最多同时显示最近 3 条（纵向堆叠，各自计时消失）。 */
 export function ToastHost({ autoDismissMs = 3000, className = '' }: ToastHostProps) {
-  const [toast, setToast] = useState<ToastPayload | null>(null);
+  const [toasts, setToasts] = useState<ToastPayload[]>([]);
+  const MAX_VISIBLE = 3;
 
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<ToastPayload>).detail;
-      if (detail) setToast(detail);
+      if (detail) setToasts(prev => [...prev, detail].slice(-MAX_VISIBLE));
     };
     window.addEventListener('dividend:toast', handler);
     return () => window.removeEventListener('dividend:toast', handler);
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), autoDismissMs);
-    return () => clearTimeout(t);
-  }, [toast, autoDismissMs]);
+  const dismiss = useCallback((id: number) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
 
-  if (!toast) return null;
+  if (toasts.length === 0) return null;
+
+  return (
+    <div aria-live="polite" className={`fixed bottom-4 right-4 z-[100] flex flex-col items-end gap-2 ${className}`}>
+      {toasts.map(toast => (
+        <ToastRow key={toast.id} toast={toast} autoDismissMs={autoDismissMs} onDismiss={dismiss} />
+      ))}
+    </div>
+  );
+}
+
+function ToastRow({ toast, autoDismissMs, onDismiss }: { toast: ToastPayload; autoDismissMs: number; onDismiss: (id: number) => void }) {
+  useEffect(() => {
+    const t = setTimeout(() => onDismiss(toast.id), autoDismissMs);
+    return () => clearTimeout(t);
+  }, [toast.id, autoDismissMs, onDismiss]);
 
   return (
     <div
       role="status"
-      aria-live="polite"
-      className={`fixed bottom-4 right-4 z-[100] max-w-[min(90vw,420px)] px-4 py-2 rounded border text-sm shadow-sm ${
+      className={`max-w-[min(90vw,420px)] px-4 py-2 rounded border text-sm shadow-sm ${
         toast.kind === 'success'
           ? 'bg-good-tint border-good text-good-deep'
           : 'bg-bad-tint border-bad text-bad-deep'
-      } ${className}`}
+      }`}
     >
       {toast.msg}
     </div>

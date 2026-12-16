@@ -288,7 +288,7 @@ export function DividendTable({
     return (
       <div className="border border-rule rounded-lg bg-paper-card">
         <div className="py-8 flex items-center justify-center text-ink-muted">
-          暂无符合条件的股票，试试调整筛选或搜索词
+          暂无符合条件的股票，试试调整筛选或搜索词；若基础数据较旧，可打开右上角「数据更新」刷新后再查
         </div>
       </div>
     );

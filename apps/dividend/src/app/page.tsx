@@ -940,7 +940,14 @@ function DividendPageContent() {
                                           <input
                                             type="checkbox"
                                             checked={rowForce}
-                                            onChange={e => setAuxForceMap(prev => ({ ...prev, [item.key]: e.target.checked }))}
+                                            onChange={e => {
+                                              // 危险开关二次确认：一勾就绕过 90 天节流全量重采，误触成本高
+                                              if (e.target.checked && !window.confirm(`将跳过 90 天限制重新采集「${item.label}」，确认开启强制？`)) {
+                                                e.target.checked = false;
+                                                return;
+                                              }
+                                              setAuxForceMap(prev => ({ ...prev, [item.key]: e.target.checked }));
+                                            }}
                                             className="hidden"
                                           />
                                           <span className={`w-2.5 h-2.5 border border-current rounded-sm flex items-center justify-center ${rowForce ? 'bg-amber-400' : ''}`}>

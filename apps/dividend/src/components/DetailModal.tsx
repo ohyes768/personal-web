@@ -165,7 +165,14 @@ export function DetailModal({ isOpen, onClose, type, stock }: DetailModalProps) 
     const history = stockDetail?.dividend_history ?? stock?.dividend_history ?? null;
 
     if (loading) {
-      return <div className="flex items-center justify-center py-8 text-gray-400">加载中...</div>;
+      // 与主表同语言的骨架占位，替代一行文字（避免弹框内容加载后跳变）
+      return (
+        <div className="py-4 space-y-2.5 animate-pulse" aria-busy="true" aria-label="加载中">
+          <div className="h-5 bg-paper-deep rounded w-1/3" />
+          <div className="h-4 bg-paper-tint rounded w-2/3" />
+          <div className="h-24 bg-paper-tint rounded" />
+        </div>
+      );
     }
 
     if (loadError) {
