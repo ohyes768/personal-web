@@ -32,7 +32,7 @@ const TABS: { key: FundsNavTab; href: string; label: string }[] = [
   { key: 'managers', href: '/managers', label: '经理' },
   { key: 'sharpe-board', href: '/sharpe-board', label: '夏普榜单' },
   { key: 'sharpe-trend', href: '/sharpe-trend', label: '夏普走势' },
-  { key: 'replacement', href: '/replacement', label: '换基周检' },
+  { key: 'replacement', href: '/replacement', label: '持仓体检' },
 ];
 
 export function FundsNavigation({ active }: { active: FundsNavTab }) {

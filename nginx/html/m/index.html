@@ -161,7 +161,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <h1>今日速览</h1>
   <div class="seg">
     <button type="button" data-view="index" class="on">指数</button>
-    <button type="button" data-view="fund">换基周检</button>
+    <button type="button" data-view="fund">体检</button>
     <button type="button" data-view="board">榜单</button>
   </div>
 </div>
@@ -514,7 +514,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
 
 
-  /* ---- 换基周检视图 ---- */
+  /* ---- 持仓体检视图 ---- */
   var FUND_URL = '/api/funds/replacement/weekly';  // nginx /funds/api/funds/ 原样转发后端
 
   var STATUS_TEXT = { normal: '正常', watch: '落后', consider_replace: '考虑换出',
@@ -545,7 +545,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       '<span class="sumchip">' + data.total + ' 只持仓</span>' +
       (data.failed ? '<span class="sumchip warn">' + data.failed + ' 只取数失败</span>' : '') +
       (data.new_candidates ? '<span class="sumchip bad">新候选 ' + data.new_candidates + '</span>' : '');
-    var h = '<div class="head"><h1>换基周检 · ' + data.week + '</h1><span class="date">' + dateText + '</span></div>' +
+    var h = '<div class="head"><h1>持仓体检 · ' + data.week + '</h1><span class="date">' + dateText + '</span></div>' +
       '<div class="sumrow">' + chips + '</div>';
 
     data.funds.forEach(function (f) {

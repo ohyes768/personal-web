@@ -1,5 +1,5 @@
 /**
- * 换基周检展示页（/funds/replacement，只读）
+ * 持仓体检展示页（/funds/replacement，只读）
  *
  * - 顶部：返回首页 + 标题 + 公共导航（与夏普走势同模式，不套 FundsHeader）
  * - 总览卡：本周快照状态（正式/预览）、检查只数、失败只数、新候选数
@@ -275,7 +275,7 @@ export default function ReplacementPage() {
               ← 返回首页
             </a>
             <h1 className="text-lg font-semibold text-ink-strong mt-0.5">
-              换基周检
+              持仓体检
               {laggardCount > 0 && (
                 <span className="ml-2 text-xs font-normal text-amber-600">{laggardCount} 只落后</span>
               )}
@@ -288,7 +288,7 @@ export default function ReplacementPage() {
             type="button"
             onClick={() => setSchedulerOpen(true)}
             aria-label="定时任务"
-            title="定时任务（换基周检：每周六 11:45 自动执行）"
+            title="定时任务（持仓体检：每周六 11:45 自动执行）"
             aria-haspopup="dialog"
             className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 px-2 rounded-lg text-sm text-ink-muted transition-colors hover:bg-paper-deep hover:text-info focus-visible:outline-2 focus-visible:outline-info"
           >
