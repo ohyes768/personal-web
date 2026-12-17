@@ -99,11 +99,68 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .chart svg { display: block; width: 100%; height: auto; }
 .asof { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 
-@media (max-width: 359px) { .metrics.grid2 { grid-template-columns: 1fr; } }
+
+/* 顶栏 + 视图切换 */
+.topbar { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; }
+.topbar h1 { font-size: 16px; }
+.seg { display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+.seg button.on { background: var(--text); color: var(--bg); }
+/* 周检视图 */
+.sumrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sumchip { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(111,106,97,.12); color: var(--text-2); }
+.sumchip.warn { background: rgba(150,104,42,.12); color: var(--warn); }
+.sumchip.bad { background: rgba(192,69,62,.12); color: var(--bad); }
+.sumchip.good { background: rgba(58,154,80,.12); color: var(--ok); }
+.fundrow { border-top: 1px solid var(--border); padding: 8px 0 4px; }
+.fundrow:first-of-type { border-top: 0; padding-top: 0; }
+.fr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fr-name { font-size: 14px; font-weight: 600; color: var(--text); }
+.fr-code { font-size: 11px; color: var(--text-3); font-family: ui-monospace, monospace; margin-left: 6px; }
+.fr-status { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.fr-status.normal { color: var(--ok); }
+.fr-status.watch { color: var(--warn); }
+.fr-status.consider_replace { color: var(--bad); }
+.fr-status.preview { color: var(--text-3); }
+.fr-status.unavailable { color: var(--text-3); }
+.fr-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; margin-top: 6px; }
+.fm .k { font-size: 10px; color: var(--text-3); }
+.fm .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fm .v.neg { color: var(--bad); }
+.fm .v.pos { color: var(--up); }
+.fr-trend { display: flex; gap: 3px; margin-top: 6px; align-items: center; }
+.fr-trend .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.dot.normal { background: var(--ok); }
+.dot.watch { background: var(--warn); }
+.dot.consider_replace { background: var(--bad); }
+.dot.preview { background: transparent; border: 1px solid var(--text-3); }
+.dot.unavailable { background: var(--text-3); }
+.fr-trend .tlabel { font-size: 10px; color: var(--text-3); margin-left: 4px; }
+.cand { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+.cand b { color: var(--text); }
+.foot { margin-top: 8px; font-size: 10px; color: var(--text-3); }
+@media (max-width: 359px) { .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
+
+@media (max-width: 359px) { .metrics.grid2 { grid-template-columns: 1fr; } .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
 </style>
 <body>
-<div class="wrap" id="cards">
-  <noscript><div class="state" style="display:block;margin-top:12px">未启用 JavaScript，无法读取数据。</div></noscript>
+<div class="topbar">
+  <h1>今日速览</h1>
+  <div class="seg">
+    <button type="button" data-view="index" class="on">指数</button>
+    <button type="button" data-view="fund">换基周检</button>
+  </div>
+</div>
+<div class="wrap" id="view-index">
+  <div id="cards">
+    <noscript><div class="state" style="display:block;margin-top:12px">未启用 JavaScript，无法读取数据。</div></noscript>
+  </div>
+</div>
+<div class="wrap" id="view-fund" hidden>
+  <div class="card" id="fund-card">
+    <div class="state" id="fund-state" data-id="state" hidden></div>
+    <div id="fund-body"></div>
+  </div>
 </div>
 <script>
 (function () {
@@ -435,6 +492,98 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var d = new Date();
   var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   var dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
+
+
+  /* ---- 换基周检视图 ---- */
+  var FUND_URL = '/api/funds/replacement/weekly';  // nginx /funds/api/funds/ 原样转发后端
+
+  var STATUS_TEXT = { normal: '正常', watch: '落后', consider_replace: '考虑换出',
+                      preview: '预览', unavailable: '无数据' };
+  var STATUS_COLOR = { normal: 'var(--ok)', watch: 'var(--warn)', consider_replace: 'var(--bad)',
+                       preview: 'var(--text-3)', unavailable: 'var(--text-3)' };
+  var TREND_DOT = { normal: 'normal', watch: 'watch', consider_replace: 'consider_replace',
+                    preview: 'preview', unavailable: 'unavailable' };
+
+  function fmtNum(v, d) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    return (v > 0 ? '+' : '') + v.toFixed(d === undefined ? 2 : d);
+  }
+  function fmtPct1(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(1) + '%' : '—'; }
+
+  function fundState(root, msg, warn) {
+    var s = document.getElementById('fund-state');
+    s.hidden = false;
+    s.textContent = msg;
+    s.classList.toggle('warn', !!warn);
+  }
+
+  function renderFundView(data) {
+    if (!data || !data.week) { fundState(document.getElementById('fund-card'), '暂无周检数据', true); return; }
+    var body = document.getElementById('fund-body');
+    var chips = '<span class="sumchip' + (data.preview ? ' warn' : ' good') + '">' +
+      (data.preview ? '周中预览（不计量）' : '正式计周') + '</span>' +
+      '<span class="sumchip">' + data.total + ' 只持仓</span>' +
+      (data.failed ? '<span class="sumchip warn">' + data.failed + ' 只取数失败</span>' : '') +
+      (data.new_candidates ? '<span class="sumchip bad">新候选 ' + data.new_candidates + '</span>' : '');
+    var h = '<div class="head"><h1>换基周检 · ' + data.week + '</h1><span class="date">' + dateText + '</span></div>' +
+      '<div class="sumrow">' + chips + '</div>';
+
+    data.funds.forEach(function (f) {
+      var c = f.current, lt = f.long_term || {};
+      var neg = function (v) { return typeof v === 'number' && v < 0 ? ' neg' : (typeof v === 'number' && v > 0 ? ' pos' : ''); };
+      var trend = (f.trend || []).map(function (t) {
+        return '<span class="dot ' + (TREND_DOT[t.status] || 'unavailable') + '" title="' + t.week +
+          '：' + (STATUS_TEXT[t.status] || t.status) + '，连续 ' + t.streak + ' 周"></span>';
+      }).join('');
+      h += '<div class="fundrow">' +
+        '<div class="fr-head"><div><span class="fr-name">' + c.name + '</span><span class="fr-code">' + c.code + '</span></div>' +
+        '<span class="fr-status ' + c.status + '">' + (STATUS_TEXT[c.status] || c.status) +
+        (c.new_candidate ? ' ·新' : '') + '</span></div>' +
+        '<div class="fr-metrics">' +
+        '<div class="fm"><div class="v">' + fmtPct1(c.rank_pct) + '</div><div class="k">近3月同类分位</div></div>' +
+        '<div class="fm"><div class="v' + neg(c.gap_3m_pp) + '">' + fmtNum(c.gap_3m_pp) + 'pp</div><div class="k">3月差距</div></div>' +
+        '<div class="fm"><div class="v' + neg(c.gap_6m_pp) + '">' + fmtNum(c.gap_6m_pp) + 'pp</div><div class="k">6月差距</div></div>' +
+        '<div class="fm"><div class="v">' + (c.streak > 0 ? c.streak + ' 周' : '—') + '</div><div class="k">连续落后</div></div>' +
+        '<div class="fm"><div class="v">' + fmtPct1(lt.rank_1y_pct) + '</div><div class="k">近1年分位</div></div>' +
+        '<div class="fm"><div class="v">' + fmtPct1(lt.rank_3y_pct) + '</div><div class="k">近3年分位</div></div>' +
+        '<div class="fm"><div class="v' + neg(lt.ret_1y) + '">' + fmtNum(lt.ret_1y) + '%</div><div class="k">近1年收益</div></div>' +
+        '<div class="fm"><div class="v' + neg(lt.ret_3y) + '">' + fmtNum(lt.ret_3y) + '%</div><div class="k">近3年收益</div></div>' +
+        '</div>' +
+        (trend ? '<div class="fr-trend">' + trend + '<span class="tlabel">近12周（左旧右新）</span></div>' : '') +
+        '</div>';
+    });
+
+    h += '<div class="foot">落后 = 近3月同类分位后1/3 且 3月跑输基准；连续4周落后且近半年也跑输才记「考虑换出」' +
+      '；预览周不计量。近1年/近3年为长窗口选基参考。计分由服务端每周六 11:45 执行。</div>';
+    body.innerHTML = h;
+  }
+
+  function loadFundView() {
+    document.getElementById('fund-body').innerHTML = '';
+    document.getElementById('fund-state').hidden = true;
+    fetchJson(FUND_URL).then(renderFundView).catch(function (err) { handleErr(document.getElementById('fund-card'), err); });
+  }
+
+  /* ---- 视图切换（记住上次选择） ---- */
+  var viewIndex = document.getElementById('view-index');
+  var viewFund = document.getElementById('view-fund');
+  var fundLoaded = false;
+  function switchView(name) {
+    var isFund = name === 'fund';
+    viewIndex.hidden = isFund;
+    viewFund.hidden = !isFund;
+    document.querySelectorAll('.seg button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.view === name);
+    });
+    try { localStorage.setItem('m_view', name); } catch (e) {}
+    if (isFund && !fundLoaded) { fundLoaded = true; loadFundView(); }
+  }
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () { switchView(b.dataset.view); });
+  });
+  var saved = null;
+  try { saved = localStorage.getItem('m_view'); } catch (e) {}
+  if (saved === 'fund') switchView('fund');
 
   var container = document.getElementById('cards');
   CARDS.forEach(function (card) {
