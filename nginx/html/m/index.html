@@ -156,7 +156,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .br-row { border-top: 1px solid var(--border); padding: 8px 0; }
 .br-row:first-of-type { border-top: 0; padding-top: 4px; }
 .br-top { display: flex; align-items: baseline; gap: 8px; }
-.br-rank { font-size: 13px; font-weight: 700; color: var(--text-3); min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.br-rank { font-size: 13px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .br-name { font-size: 14px; font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .br-code { font-size: 10px; color: var(--text-3); font-family: ui-monospace, monospace; margin-left: 6px; }
 .br-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(58,154,80,.12); color: var(--ok); margin-left: 6px; vertical-align: 1px; }
@@ -647,10 +647,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       '<span class="sumchip' + (data.stale ? ' warn' : '') + '">' + (data.stale ? '本周榜未冻结' : '本周已冻结') + '</span>';
     var h = '<div class="head"><h1>夏普榜单 · 股基三分法</h1><span class="date">' + dateText + '</span></div>' +
       '<div class="sumrow">' + chips + '</div>';
-    function q12(it) {
-      return (it.near_12w_qualified !== null && it.near_12w_total !== null)
-        ? it.near_12w_qualified + '/' + it.near_12w_total : '—';
-    }
     function years(it) { return it.peer_qualified_years !== null && it.peer_qualified_years !== undefined ? it.peer_qualified_years + '/3 年' : '—'; }
     top.forEach(function (it, i) {
       var isNew = it.consecutive_weeks !== null && it.consecutive_weeks <= 2;
@@ -663,10 +659,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '</div>' +
         '<div class="br-stats">' +
         '<div class="br-stat"><div class="v">' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '</div><div class="k">夏普</div></div>' +
-        '<div class="br-stat"><div class="v">' + q12(it) + '</div><div class="k">12周达标</div></div>' +
         '<div class="br-stat"><div class="v">' + (it.consecutive_weeks !== null && it.consecutive_weeks !== undefined ? it.consecutive_weeks : '—') + '</div><div class="k">连续周</div></div>' +
         '<div class="br-stat"><div class="v">' + years(it) + '</div><div class="k">年度达标</div></div>' +
         '<div class="br-stat"><div class="v' + (typeof it.ret_1y === 'number' ? (it.ret_1y < 0 ? ' neg' : ' pos') : '') + '">' + (typeof it.ret_1y === 'number' ? (it.ret_1y > 0 ? '+' : '') + it.ret_1y.toFixed(0) + '%' : '—') + '</div><div class="k">近1年</div></div>' +
+        '<div class="br-stat"><div class="v' + (typeof it.ret_3y === 'number' ? (it.ret_3y < 0 ? ' neg' : ' pos') : '') + '">' + (typeof it.ret_3y === 'number' ? (it.ret_3y > 0 ? '+' : '') + it.ret_3y.toFixed(0) + '%' : '—') + '</div><div class="k">近3年</div></div>' +
         '</div>' +
         '</div>';
     });
@@ -682,7 +678,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }).join('、') + '</div>';
     }
     h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；' +
-      '12周达标 = 近12周夏普≥0.8 周数；完整榜单与走势见 web 端 /funds/sharpe-board。</div>';
+      '完整榜单与走势见 web 端 /funds/sharpe-board。</div>';
     body.innerHTML = h;
   }
 
