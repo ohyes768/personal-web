@@ -89,6 +89,10 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
 }
 .state.warn { background: rgba(150, 104, 42, .1); color: var(--warn); }
 .metrics { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 8px; }
+.metrics.grid2 { grid-template-columns: 1fr 1fr; }
+.metrics.grid2 .metric { flex-direction: column-reverse; align-items: flex-start; gap: 1px; }
+/* 窄屏（<360px）回落单行，避免挤爆 */
+@media (max-width: 359px) { .metrics.grid2 { grid-template-columns: 1fr; } .metrics.grid2 .metric { flex-direction: row; } }
 .metric { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .metric .k { font-size: 13px; color: var(--text-2); }
 .metric .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -354,7 +358,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       '<span class="hint" data-id="hint" hidden></span>' +
       '<div class="state" data-id="state" hidden></div>' +
       '<div class="chart" data-id="chart"></div>' +
-      '<div class="metrics">' +
+      '<div class="metrics grid2">' +
       '<div class="metric"><span class="k">PB 分位（近10年）</span><span class="v" data-id="pb">—</span></div>' +
       '<div class="metric"><span class="k">PE-TTM 分位（近10年）</span><span class="v" data-id="pe">—</span></div>' +
       '<div class="metric"><span class="k">行情日期</span><span class="v" data-id="price-asof">—</span></div>' +
