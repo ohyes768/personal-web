@@ -351,7 +351,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       pos.style.color = chg > 0 ? 'var(--ok)' : (chg < 0 ? 'var(--bad)' : '');
     }
     renderValuation(root, val);
-    /* 纯价格 sparkline（无通道指数） */
+    /* 纯价格 sparkline（无通道指数）——同样只加分不添乱 */
+    try {
     if (bars.length > 1) {
       var closes = bars.map(function (b) { return typeof b.close === 'number' ? b.close : null; });
       drawChart(root,
@@ -361,6 +362,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         (last.partial ? '（本周进行中）' : '') + '</i>',
         hiLoMarkers(closes, bars.map(function (b) { return b.date; })));
     }
+    } catch (e) { /* 图渲染失败静默隐藏 */ el(root, 'chart').hidden = true; }
   }
 
   function fetchJson(url) {
