@@ -208,14 +208,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var x = function (i) { return (i / (n - 1)) * CHART_W; };
     var y = function (v) { return CHART_H - ((v - min) / (max - min)) * CHART_H; };
     var svg = '<svg viewBox="0 0 ' + CHART_W + ' ' + (CHART_H + 12) + '" role="img" aria-label="价格走势图">';
-    /* 最高/最低点标注：竖虚线 + 空心圆点 + 顶部/底部小标签 */
+    /* 最高/最低点标注：竖虚线 + 空心圆点 + 紧贴点的标签（上/下），靠边自动换锚点防截断 */
     (markers || []).forEach(function (m) {
       if (m.i < 0 || m.i >= n) return;
       var mx = x(m.i).toFixed(1);
       svg += '<line x1="' + mx + '" y1="0" x2="' + mx + '" y2="' + CHART_H + '"' +
         ' stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3"/>';
-      svg += '<text x="' + mx + '" y="' + (m.at === 'bottom' ? CHART_H - 1 : 8) + '"' +
-        ' font-size="8.5" text-anchor="middle" fill="var(--text-2)">' + m.text + '</text>';
     });
     seriesList.forEach(function (s) {
       var pts = [];
@@ -227,11 +225,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       svg += '<polyline fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 1.5) + '"' +
         (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + ' points="' + pts.join(' ') + '"/>';
     });
-    /* 标注圆点画在价格线上层（最后加） */
+    /* 标注圆点与标签画在价格线上层（最后加）：高点标在点上方、低点标在点下方，
+       靠左/靠右时换锚点防截断 */
     (markers || []).forEach(function (m) {
       if (m.i < 0 || m.i >= n || m.cy === undefined) return;
-      svg += '<circle cx="' + x(m.i).toFixed(1) + '" cy="' + y(m.cy).toFixed(1) + '" r="2.5"' +
+      var px = x(m.i);
+      svg += '<circle cx="' + px.toFixed(1) + '" cy="' + y(m.cy).toFixed(1) + '" r="2.5"' +
         ' fill="var(--card)" stroke="#4a7dbd" stroke-width="1.5"/>';
+      var tx = px, anchor = 'middle';
+      if (px < 28) { anchor = 'start'; tx = 2; }
+      else if (px > CHART_W - 28) { anchor = 'end'; tx = CHART_W - 2; }
+      var ty = m.at === 'top' ? y(m.cy) - 5 : y(m.cy) + 12;
+      if (ty < 8) ty = 8;
+      if (ty > CHART_H - 2) ty = CHART_H - 2;
+      svg += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '"' +
+        ' font-size="8.5" text-anchor="' + anchor + '" fill="var(--text-2)">' + m.text + '</text>';
     });
     /* 横坐标年月刻度：起止 + 中间两点，锚点防出界 */
     if (Array.isArray(dates) && dates.length === n) {
