@@ -126,7 +126,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .fr-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; margin-top: 6px; }
 .fm .k { font-size: 10px; color: var(--text-3); }
 .fm .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fm .v.neg { color: var(--bad); }
+/* 中国配色：负=绿、正=红（与本周涨跌一致） */
+.fm .v.neg { color: var(--down); }
 .fm .v.pos { color: var(--up); }
 .fr-trend { display: flex; gap: 3px; margin-top: 6px; align-items: center; }
 .fr-trend .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
