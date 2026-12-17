@@ -60,7 +60,7 @@ a.card {
 a.card:active { opacity: .85; }
 h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.date { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.date { font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .idx-row { display: flex; align-items: baseline; gap: 8px; }
 .close { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .close small { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
@@ -174,24 +174,18 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     v.style.color = info.warn ? 'var(--warn)' : '';
   }
 
-  function renderValuation(root, val) {    if (!val || typeof val !== 'object') {
+  function renderValuation(root, val) {
+    if (!val || typeof val !== 'object') {
       setNa(root, 'pb', '估值不可用');
       setNa(root, 'pe', '估值不可用');
-      setNa(root, 'val-asof', '估值日期未知');
       return;
     }
     renderMetric(root, 'pb', val.metrics && val.metrics.pb_mcw);
     renderMetric(root, 'pe', val.metrics && val.metrics.pe_ttm_mcw);
-    var valAsOf = typeof val.as_of === 'string' ? val.as_of
-      : (val.metrics && val.metrics.pb_mcw && typeof val.metrics.pb_mcw.as_of === 'string' ? val.metrics.pb_mcw.as_of : null);
-    if (valAsOf !== null) {
-      el(root, 'val-asof').textContent = valAsOf;
-      el(root, 'val-asof').classList.remove('na');
-      if (val.state === 'stale' || (val.metrics.pb_mcw && val.metrics.pb_mcw.state === 'stale')) {
-        el(root, 'val-asof').style.color = 'var(--warn)';
-      }
-    } else {
-      setNa(root, 'val-asof', '估值日期未知');
+    if (val.state === 'stale' || (val.metrics.pb_mcw && val.metrics.pb_mcw.state === 'stale')) {
+      /* 估值过期：分位标黄提醒（页面右上日期为打开日，不单独显示估值截止日） */
+      el(root, 'pb').style.color = 'var(--warn)';
+      el(root, 'pe').style.color = 'var(--warn)';
     }
   }
 
@@ -272,12 +266,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
         showState(root, '通道区域未知，暂不给出提示', true);
       }
     }
-    if (data && typeof data.price_as_of === 'string') {
-      el(root, 'price-asof').textContent = data.price_as_of;
-      el(root, 'price-asof').classList.remove('na');
-    } else {
-      setNa(root, 'price-asof', '行情日期未知');
-    }
     renderValuation(root, data && data.valuation);
 
     /* 价格 + 通道带（上/中/下轨）：x 对齐到周格，通道点每周都有，价格仅 Fit 周内有 */
@@ -307,7 +295,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     var last = bars[bars.length - 1];
     if (!last || typeof last.close !== 'number') {
       setNa(root, 'close', '暂无行情');
-      setNa(root, 'price-asof', '行情日期未知');
       renderValuation(root, val);
       return;
     }
@@ -320,12 +307,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       pos.textContent = '本周 ' + (chg > 0 ? '+' : '') + chg.toFixed(2) + '%';
       pos.style.color = chg > 0 ? 'var(--ok)' : (chg < 0 ? 'var(--bad)' : '');
     }
-    if (typeof last.date === 'string') {
-      el(root, 'price-asof').textContent = last.date + (last.partial ? '（本周进行中）' : '');
-      el(root, 'price-asof').classList.remove('na');
-    } else {
-      setNa(root, 'price-asof', '行情日期未知');
-    }
     renderValuation(root, val);
     /* 纯价格 sparkline（无通道指数） */
     if (bars.length > 1) {
@@ -333,7 +314,8 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       drawChart(root,
         [{ color: '#4a7dbd', width: 2, points: closes }],
         bars[0].date || '', last.date || '',
-        '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>周收盘</i>');
+        '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>周收盘' +
+        (last.partial ? '（本周进行中）' : '') + '</i>');
     }
   }
 
@@ -361,8 +343,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       '<div class="metrics grid2">' +
       '<div class="metric"><span class="k">PB 分位（近10年）</span><span class="v" data-id="pb">—</span></div>' +
       '<div class="metric"><span class="k">PE-TTM 分位（近10年）</span><span class="v" data-id="pe">—</span></div>' +
-      '<div class="metric"><span class="k">行情日期</span><span class="v" data-id="price-asof">—</span></div>' +
-      '<div class="metric"><span class="k">估值日期</span><span class="v" data-id="val-asof">—</span></div>' +
       '</div></a>';
   }
 
