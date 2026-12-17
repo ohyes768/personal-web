@@ -1,0 +1,2 @@
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"核对浏览器、TLS、nginx 访问控制和状态字段之间的依赖。"}
+{"file":".trellis/spec/guides/new-service-onboarding.md","reason":"参考 nginx 路由与部署验证部分，不新建后端服务。"}

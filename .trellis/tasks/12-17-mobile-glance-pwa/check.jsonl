@@ -1,0 +1,2 @@
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"逐层检查页面、安装器、接口、内网例外和异常降级。"}
+{"file":".trellis/spec/guides/new-service-onboarding.md","reason":"按第 5 节核对候选配置、路由、尾斜杠和回退，生效方式以当前脚本为准。"}
