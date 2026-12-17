@@ -550,6 +550,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     return (v > 0 ? '+' : '') + v.toFixed(d === undefined ? 2 : d);
   }
   function fmtPct1(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(1) + '%' : '—'; }
+  /* 排名分位 → 前/后语义：≤50% 显示「前 X%」，>50% 显示「后 Y%」（Y=100-X） */
+  function fmtRankPct(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    return v <= 50 ? '前 ' + v.toFixed(1) + '%' : '后 ' + (100 - v).toFixed(1) + '%';
+  }
 
   function fundState(root, msg, warn) {
     var s = document.getElementById('fund-state');
@@ -592,12 +597,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '<span class="fr-status ' + c.status + '">' + (STATUS_TEXT[c.status] || c.status) +
         (c.new_candidate ? ' ·新' : '') + '</span></div>' +
         '<div class="fr-metrics">' +
-        '<div class="fm"><div class="v">' + fmtPct1(c.rank_pct) + '</div><div class="k">近3月同类分位</div></div>' +
+        '<div class="fm"><div class="v">' + fmtRankPct(c.rank_pct) + '</div><div class="k">近3月同类分位</div></div>' +
         '<div class="fm"><div class="v' + neg(c.gap_3m_pp) + '">' + fmtNum(c.gap_3m_pp) + 'pp</div><div class="k">3月差距</div></div>' +
         '<div class="fm"><div class="v' + neg(c.gap_6m_pp) + '">' + fmtNum(c.gap_6m_pp) + 'pp</div><div class="k">6月差距</div></div>' +
         '<div class="fm"><div class="v">' + (c.streak > 0 ? c.streak + ' 周' : '—') + '</div><div class="k">连续落后</div></div>' +
-        '<div class="fm"><div class="v">' + fmtPct1(lt.rank_1y_pct) + '</div><div class="k">近1年分位</div></div>' +
-        '<div class="fm"><div class="v">' + fmtPct1(lt.rank_3y_pct) + '</div><div class="k">近3年分位</div></div>' +
+        '<div class="fm"><div class="v">' + fmtRankPct(lt.rank_1y_pct) + '</div><div class="k">近1年分位</div></div>' +
+        '<div class="fm"><div class="v">' + fmtRankPct(lt.rank_3y_pct) + '</div><div class="k">近3年分位</div></div>' +
         '<div class="fm"><div class="v' + neg(lt.ret_1y) + '">' + fmtNum(lt.ret_1y) + '%</div><div class="k">近1年收益</div></div>' +
         '<div class="fm"><div class="v' + neg(lt.ret_3y) + '">' + fmtNum(lt.ret_3y) + '%</div><div class="k">近3年收益</div></div>' +
         '</div>' +

@@ -55,6 +55,12 @@ function pct(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : `${value.toFixed(1)}%`;
 }
 
+/** 排名分位 → 前/后语义：≤50% 显示「前 X%」，>50% 显示「后 Y%」（Y=100-X） */
+function rankPct(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  return value <= 50 ? `前 ${value.toFixed(1)}%` : `后 ${(100 - value).toFixed(1)}%`;
+}
+
 function OverviewCard({ data }: { data: ReplacementWeekly }) {
   const items = [
     { label: '快照周', value: data.week || '—' },
@@ -125,7 +131,7 @@ function HealthTable({ funds }: { funds: ReplacementFund[] }) {
                   </Link>
                 </td>
                 <td className="px-3 py-2">
-                  <div>{pct(row.rank_pct)}</div>
+                  <div>{rankPct(row.rank_pct)}</div>
                   {row.nav_date && <div className="text-[11px] text-ink-muted">截至 {row.nav_date}</div>}
                 </td>
                 <td className={`px-3 py-2 ${(row.gap_3m_pp ?? 0) < 0 ? 'text-amber-600' : 'text-ink-muted'}`}>
@@ -135,10 +141,10 @@ function HealthTable({ funds }: { funds: ReplacementFund[] }) {
                   {fmt(row.gap_6m_pp)} pp
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <div>{fmt(lt.ret_1y)}% <span className="text-xs text-ink-muted">· {pct(lt.rank_1y_pct)}</span></div>
+                  <div>{fmt(lt.ret_1y)}% <span className="text-xs text-ink-muted">· {rankPct(lt.rank_1y_pct)}</span></div>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <div>{fmt(lt.ret_3y)}% <span className="text-xs text-ink-muted">· {pct(lt.rank_3y_pct)}</span></div>
+                  <div>{fmt(lt.ret_3y)}% <span className="text-xs text-ink-muted">· {rankPct(lt.rank_3y_pct)}</span></div>
                 </td>
                 <td className="px-3 py-2">{row.streak > 0 ? `${row.streak} 周` : '—'}</td>
                 <td className={`px-3 py-2 ${STATUS_CELL[row.status] ?? ''}`}>
