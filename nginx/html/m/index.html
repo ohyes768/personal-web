@@ -158,6 +158,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .br-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-code { font-size: 10px; color: var(--text-3); font-family: ui-monospace, monospace; }
 .br-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(58,154,80,.12); color: var(--ok); margin-left: 6px; }
+.br-badge.held { background: rgba(74,125,189,.15); color: var(--info, #4a7dbd); }
 .br-stats { display: flex; gap: 8px; flex-shrink: 0; text-align: right; }
 .br-stat .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .br-stat .k { font-size: 9px; color: var(--text-3); }
@@ -622,11 +623,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     s.classList.toggle('warn', !!warn);
   }
 
-  function renderBoardView(data) {
+  function renderBoardView(data, weekly) {
     var body = document.getElementById('board-body');
     if (!data || !Array.isArray(data.items) || data.items.length === 0) {
       boardState('榜单暂无数据', true);
       return;
+    }
+    var held = {};
+    if (weekly && Array.isArray(weekly.funds)) {
+      weekly.funds.forEach(function (f) { held[f.code] = true; });
     }
     var onBoard = data.items.filter(function (it) { return it.on_latest_board; })
       .sort(function (a, b) { return (b.latest_sharpe || 0) - (a.latest_sharpe || 0); });
@@ -647,7 +652,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       h += '<div class="br-row">' +
         '<span class="br-rank">' + (i + 1) + '</span>' +
         '<div class="br-main"><div class="br-name">' + it.name +
-        (isNew ? '<span class="br-badge">新</span>' : '') + '</div>' +
+        (isNew ? '<span class="br-badge">新</span>' : '') +
+        (held[it.code] ? '<span class="br-badge held">持仓</span>' : '') + '</div>' +
         '<div class="br-code">' + it.code + '</div></div>' +
         '<div class="br-stats">' +
         '<div class="br-stat"><div class="v">' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '</div><div class="k">夏普</div></div>' +
@@ -676,7 +682,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   function loadBoardView() {
     document.getElementById('board-body').innerHTML = '';
     document.getElementById('board-state').hidden = true;
-    fetchJson(BOARD_URL).then(renderBoardView).catch(function (err) { handleErr(document.getElementById('board-card'), err); });
+    /* 并行拉周检取观察名单：榜单行标注「持仓」；周检失败不挡榜单 */
+    Promise.all([
+      fetchJson(BOARD_URL),
+      fetchJson('/api/funds/replacement/weekly').catch(function () { return null; })
+    ]).then(function (r) { renderBoardView(r[0], r[1]); })
+      .catch(function (err) { handleErr(document.getElementById('board-card'), err); });
   }
 
   /* ---- 视图切换（记住上次选择） ---- */
