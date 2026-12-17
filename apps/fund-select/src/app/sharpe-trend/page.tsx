@@ -18,7 +18,10 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useMemo, useState } from 'react';
 
+import { Cog6ToothIcon } from '@heroicons/react/24/outline';
+
 import { FundsNavigation } from '@/components/FundsNavigation';
+import { SchedulerDialog } from '@/components/SchedulerDialog';
 import { SharpeTrendBody } from '@/components/sharpe-trend/SharpeTrendBody';
 import {
   FUND_CODE_PATTERN,
@@ -36,6 +39,7 @@ function SharpeTrendPageInner() {
   );
 
   const { data, loading, error, reload } = useSharpeTrend(code, range);
+  const [schedulerOpen, setSchedulerOpen] = useState(false);
   const [input, setInput] = useState('');
 
   const submitCode = useCallback((e: React.FormEvent) => {
@@ -72,7 +76,19 @@ function SharpeTrendPageInner() {
               <div className="text-[11px] text-ink-muted font-mono">{data.code}</div>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setSchedulerOpen(true)}
+            aria-label="定时任务"
+            title="定时任务"
+            aria-haspopup="dialog"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 px-2 rounded-lg text-sm text-ink-muted transition-colors hover:bg-paper-deep hover:text-info focus-visible:outline-2 focus-visible:outline-info"
+          >
+            <Cog6ToothIcon aria-hidden="true" className="h-5 w-5" />
+            <span className="hidden md:inline">定时任务</span>
+          </button>
         </div>
+        {schedulerOpen && <SchedulerDialog onClose={() => setSchedulerOpen(false)} />}
       </header>
 
       <div className="max-w-[1400px] mx-auto px-3 sm:px-4 py-4 space-y-3">

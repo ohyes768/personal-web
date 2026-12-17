@@ -79,6 +79,10 @@ app.add_middleware(
 app.include_router(scheduler_router, prefix="/api/funds")
 # 静态 /sharpe-board 与 /managers 必须在通用 /{code} 详情路由（router）之前注册：
 # FastAPI 按注册顺序匹配，后注册会被 /{code} 吞掉当基金代码查（404）
+# /replacement/* 同理须在通用 /{code} 之前注册
+from src.api.replacement_routes import router as replacement_router
+
+app.include_router(replacement_router, prefix="/api/funds")
 app.include_router(sharpe_board_router, prefix="/api/funds")
 app.include_router(sharpe_trend_router, prefix="/api/funds")
 app.include_router(router_managers, prefix="/api/funds")
