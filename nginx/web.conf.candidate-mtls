@@ -1,0 +1,860 @@
+# personal-web HTTPS 反向代理
+# 适配 Next.js 15 basePath='' + 路径式反代
+
+# DNS 解析器（Docker 内置 127.0.0.11）
+# valid=5s：nginx worker 每 5 秒重新解析一次上游域名，
+# 即使容器 IP 变了，最多 5 秒后所有 worker 都看到新 IP。
+resolver 127.0.0.11 valid=5s ipv6=off;
+resolver_timeout 3s;
+
+# gzip 压缩：覆盖宏观 /data 等大 JSON 响应（默认 gzip_types 不含 application/json，必须显式加）。
+# 与后端 GZipMiddleware(minimum_size=1024) 对齐：上游已压缩的响应 nginx 不会二次压缩（已有 Content-Encoding）。
+# application/javascript + image/svg+xml 给前端 _next/static 用；text/css 兜底。
+gzip on;
+gzip_types application/json application/javascript text/css image/svg+xml;
+gzip_min_length 1024;
+gzip_comp_level 5;
+gzip_vary on;
+
+# upstream 块（关键：用 server <name> resolve;）
+# resolve 参数让 nginx 在 valid TTL 内重新解析此 server 域名，
+# 从根本上解决 Docker compose 重启容器 → IP 漂移 → 502 的问题。
+# 比变量形式 proxy_pass 更稳，因为：
+#   1. 显式声明哪些域名需要重新解析（无需配合 set 变量）
+#   2. 每个 upstream 独立健康检查 + keepalive 池
+#   3. 支持 backup/down/max_fails 等高级负载均衡策略
+# 参考：https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve
+# zone 参数：upstream 必须有共享内存区才能用 resolve 参数做运行时 DNS 解析。
+# 64k 是默认值，足够几个容器名解析使用。
+upstream dividend_backend  { zone dividend_backend  64k; server dividend-backend:8092  resolve; keepalive 16; }
+upstream dividend_frontend { zone dividend_frontend 64k; server dividend-frontend:3003 resolve; keepalive 16; }
+upstream douyin_backend    { zone douyin_backend    64k; server douyin-backend:8093    resolve; keepalive 16; }
+upstream douyin_frontend   { zone douyin_frontend   64k; server douyin-frontend:3004   resolve; keepalive 16; }
+upstream rss_relay_backend  { zone rss_relay_backend  64k; server rss-relay-backend:8099  resolve; keepalive 16; }
+upstream rss_relay_frontend { zone rss_relay_frontend 64k; server rss-relay-frontend:3006 resolve; keepalive 16; }
+upstream macro_backend  { zone macro_backend  64k; server macro-backend:8094  resolve; keepalive 16; }
+upstream macro_frontend { zone macro_frontend 64k; server macro-frontend:3001 resolve; keepalive 16; }
+upstream fund_select_backend  { zone fund_select_backend  64k; server fund-select-backend:8095  resolve; keepalive 16; }
+upstream fund_select_frontend { zone fund_select_frontend 64k; server fund-select-frontend:3005 resolve; keepalive 16; }
+upstream housing_map_backend  { zone housing_map_backend  64k; server housing-map-backend:8096 resolve; keepalive 16; }
+upstream housing_map_frontend { zone housing_map_frontend 64k; server housing-map-frontend:3007 resolve; keepalive 16; }
+upstream skill_manager_backend  { zone skill_manager_backend  64k; server skill-manager-backend:8097  resolve; keepalive 16; }
+upstream skill_manager_frontend { zone skill_manager_frontend 64k; server skill-manager-frontend:3008 resolve; keepalive 16; }
+upstream kids_catalog_backend { zone kids_catalog_backend 64k; server kids-catalog-backend:8098 resolve; keepalive 16; }
+upstream kids_catalog_frontend { zone kids_catalog_frontend 64k; server kids-catalog-frontend:3009 resolve; keepalive 16; }
+upstream index_trends_backend  { zone index_trends_backend  64k; server index-trends-backend:8100  resolve; keepalive 16; }
+upstream index_trends_frontend { zone index_trends_frontend 64k; server index-trends-frontend:3010 resolve; keepalive 16; }
+upstream task_web_backend  { zone task_web_backend  64k; server task-web-backend:8101  resolve; keepalive 16; }
+upstream task_web_frontend { zone task_web_frontend 64k; server task-web-frontend:3011 resolve; keepalive 16; }
+upstream service_manager_backend  { zone service_manager_backend  64k; server service-manager-backend:8102  resolve; keepalive 16; }
+upstream family_parking_backend   { zone family_parking_backend   64k; server family-parking-backend:8113   resolve; keepalive 8; }
+upstream service_manager_frontend { zone service_manager_frontend 64k; server service-manager-frontend:3012 resolve; keepalive 16; }
+upstream daily_review_backend  { zone daily_review_backend  64k; server daily-review-backend:8103  resolve; keepalive 16; }
+upstream daily_review_frontend { zone daily_review_frontend 64k; server daily-review-frontend:3013 resolve; keepalive 16; }
+upstream opengym_web { zone opengym_web 64k; server opengym-web-1:80 resolve; keepalive 16; }
+upstream clipboard_sync_backend { zone clipboard_sync_backend 64k; server clipboard-sync-backend:8114 resolve; keepalive 8; }
+upstream clipboard_ntfy         { zone clipboard_ntfy         64k; server clipboard-ntfy:2586         resolve; keepalive 8; }
+
+# 【候选配置 · 阶段4鉴权 · 未生效】12-17-mobile-glance-pwa
+# 与现用 web.conf 的差异（供 NAS 核对指纹后 nginx -t）：
+#   1) http 级新增 $mobile_realm/$web_realm/$index_trusted_lan/$index_realm 四段逻辑；
+#   2) web server 增加 mobile-ca 客户端证书可选验证，auth_basic 改用 $web_realm；
+#   3) 新增 /m 301 与 /m/ 静态路由；
+#   4) /api/index-trends/ 块以 auth_basic $index_realm 替代 satisfy any + allow/deny + 固定 realm，
+#      保留 htpasswd、rewrite、代理头与内网/回环豁免（geo 按真实来源地址计算）。
+# 其余 location（aweme/pending/kids/既有 off 路径/health 等）与 clip.duomi77.cn server 一律未改。
+# mTLS 回退时使用 web.conf.candidate-step1-static-m。
+
+map $http_upgrade $clipboard_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# ---- 今日速览鉴权逻辑（design.md 方案，实施时逐字核对）----
+# 手机专用 CA 验证成功 → 免密码（realm off）；否则一律 personal。
+map $ssl_client_verify $mobile_realm {
+    default personal;
+    SUCCESS off;
+}
+# 仅 (GET|HEAD):/(m|index-trends)/ 两组页面及其静态资源参与证书免密；
+# 其余路径（首页、/dist/、/services/、写方法等）固定 personal。
+map "$request_method:$uri" $web_realm {
+    default personal;
+    ~^(GET|HEAD):/(m|index-trends)/ $mobile_realm;
+}
+# 指数 API 白名单按真实来源地址计算（与原 allow 列表一致：内网网段 + 回环），
+# 不信任转发头；外网经代理误判为内网需在 NAS 实测排查。
+geo $index_trusted_lan {
+    default 0;
+    192.168.31.0/24 1;
+    127.0.0.1/32 1;
+}
+# 内网（任意方法）→ off，沿用原 LAN 豁免；外网 GET/HEAD → 可凭有效证书免密；
+# 外网写方法（如 POST /api/index-trends/refresh）→ personal，仍需密码。
+map "$index_trusted_lan:$request_method" $index_realm {
+    default personal;
+    ~^1: off;
+    ~^0:(GET|HEAD)$ $mobile_realm;
+}
+
+server {
+    listen 9443 ssl;
+    server_name localhost web.duomi77.cn;
+
+    ssl_certificate /etc/nginx/ssl/le.crt;
+    ssl_certificate_key /etc/nginx/ssl/le.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # ---- 手机客户端证书可选验证（12-17-mobile-glance-pwa）----
+    # 专用 CA（仅签发 clientAuth 终端证书，非通用根）。optional：无证书照旧走 Basic；
+    # 无效证书在握手/进入 Basic 前被 nginx 拒绝（495），不能视为无证书。
+    # 证书材料均留在仓库外，挂载核实见 implement.md 阶段3。
+    ssl_client_certificate /etc/nginx/ssl/mobile-ca.crt;
+    ssl_verify_client optional;
+
+    # ---- 独立日志（fail2ban 需要单独文件，全局 stdout 读不到）----
+    access_log /var/log/nginx-logs/web.access.log main;
+    error_log  /var/log/nginx-logs/web.error.log  warn;
+
+    # ---- 密码锁（basic auth）----
+    # 本服务有 11 个子应用，其中 10 个后端完全没有认证（仅 service-manager 有
+    # 自己的 cookie 登录）。没有这层的话整个站对公网完全开放。
+    # 密码文件在宿主机 ~/nginx/ssl/web.htpasswd，必须是 644
+    # （容器内 nginx 以 uid 101 运行）。
+    # 注意：service-manager 会因此变成「basic auth + 自身登录」两层，
+    # 这是有意为之，不做排除。
+    # 【阶段4】固定 realm 改为变量：仅 (GET|HEAD):/(m|index-trends)/ 可凭有效
+    # 手机证书免密（$web_realm → SUCCESS 时 off），其余继承原密码规则。
+    auth_basic           $web_realm;
+    auth_basic_user_file /etc/nginx/ssl/web.htpasswd;
+
+    # 首页：静态驾驶舱（nginx/html/ 目录 bind mount 到 /var/www/personal，改 HTML 无需 restart nginx）
+    # 用 try_files 而非依赖默认 index：index 命中后会把请求内部重定向到 /index.html
+    # 并重新走 location 匹配，本 conf 没有 location / 兜底，会落到镜像默认 root → 404
+    # no-cache：允许缓存但每次回源校验（ETag/Last-Modified），git pull 后新首页立即可见
+    location = / {
+        root /var/www/personal;
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    # dist/：静态分发目录（如 daily-review Windows 采集器安装包），继承站点 basic auth
+    location /dist/ {
+        root /var/www/personal;
+        add_header Cache-Control "no-cache";
+    }
+
+    # 今日速览 PWA（12-17-mobile-glance-pwa）：/m 301 → /m/，目录直映射 m，
+    # index index.html + no-cache；无 SPA 兜底，缺失图标等资源 404；
+    # 继承 server 级鉴权变量 $web_realm：GET/HEAD 凭有效证书或密码放行，
+    # 清单与图标不加任何匿名例外。
+    location = /m { return 301 /m/; }
+    location /m/ {
+        root /var/www/personal;
+        index index.html;
+        try_files $uri $uri/ =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    # dividend 静态资源
+    # proxy_pass 必须带 trailing slash（"/_next/static/"），nginx 才会做 URI 替换：
+    #   请求 /dividend/_next/static/chunks/xxx.js
+    #     → location /dividend/_next/static 匹配
+    #     → proxy_pass URI "/_next/static/" 替换 location 前缀
+    #     → 上游收到 /_next/static/chunks/xxx.js ✅
+    # 若 proxy_pass 不带 URI（纯 upstream 名），nginx 会忽略 rewrite、原样转发，
+    # 上游会拿到 /dividend/_next/static/... → 404。
+
+    # douyin 静态资源
+    # douyin-frontend 用 basePath=/douyin，Next.js 只在 /douyin/_next/static/... 暴露静态资源。
+
+    # rss-relay 静态资源
+    # rss-relay-frontend 用 basePath=/rss，Next.js 只在 /rss/_next/static/... 暴露静态资源。
+    # proxy_pass URI 必须含完整 basePath 才能替换 location 匹配的前缀。
+
+    # 全局静态资源（dividend basePath='' 时 HTML 直接引用 /_next/static/）
+    # 2026-11-30 静态化后改由本机 serve
+    location /_next/static/ {
+        alias /var/www/personal/pw/dividend/_next/static/;
+        access_log off;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # dividend 页面
+    # dividend页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /dividend { return 301 /dividend/; }
+    location /dividend/ {
+        alias /var/www/personal/pw/dividend/;
+        try_files $uri $uri.html $uri/ /dividend/index.html;
+    }
+
+
+    # douyin 页面
+    # 注意：location 和 proxy_pass 都不带尾 / ——
+    #   1. proxy_pass 不带尾 / ：basePath='/douyin' 时把 URI 原样转给上游。
+    #   2. location 不带尾 / ：避免 nginx 自动给请求补尾 /，与 Next.js
+    #      trailingSlash:false（默认）形成 redirect loop（/douyin ↔ /douyin/）。
+    # douyin页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /douyin { return 301 /douyin/; }
+    location /douyin/ {
+        alias /var/www/personal/pw/douyin/;
+        try_files $uri $uri.html $uri/ /douyin/index.html;
+    }
+
+
+    # dividend API
+    location /api/dividend/ {
+        proxy_pass http://dividend_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # douyin health：后端 health 在根路径 /health（无 /api 前缀），
+    # 前缀 location 的 rewrite 会把它改成 /api/health → 404，故精确匹配改写到真实路径
+    location = /api/douyin/health {
+        rewrite ^ /health break;
+        proxy_pass http://douyin_backend;
+        proxy_set_header Host $host;
+    }
+
+    # douyin RSS 订阅端点：RSS 阅读器无 basic auth 凭据，靠 ?token= 自带鉴权，
+    # 与 rss-relay 的免门禁策略一致（2026-11-23）
+    location = /api/douyin/rss.xml {
+        auth_basic off;
+        rewrite ^/api/douyin/(.*)$ /api/$1 break;
+        proxy_pass http://douyin_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # douyin API
+    # upstream 名形式 proxy_pass 不做 URI 替换（同变量形式），
+    # 手动 rewrite 剥前缀。
+    location /api/douyin/ {
+        rewrite ^/api/douyin/(.*)$ /api/$1 break;
+        proxy_pass http://douyin_backend;
+        proxy_set_header Host $host;
+    }
+
+    # douyin v2.0 API
+    # 2026-11-25：内网豁免 basic auth——douyin-collector 现跑在 NAS 本机
+    # （~/douyin-collector，cron 定时采集），其 httpx 客户端不带 basic auth
+    # 凭据；外网访问仍走密码（与 macro「自带鉴权端点豁免」同一思路，但这里
+    # 靠来源 IP 区分内外网）。
+    location /api/aweme/ {
+        satisfy any;
+        allow 192.168.31.0/24;
+        allow 127.0.0.1;
+        deny all;
+        auth_basic           "personal";
+        auth_basic_user_file /etc/nginx/ssl/web.htpasswd;
+        proxy_pass http://douyin_backend;
+        proxy_set_header Host $host;
+    }
+
+    # douyin 即时 ASR 触发
+    # 2026-11-25：collector 采集完会即时调 POST /api/process/pending 触发 FunASR
+    # （不等 09:45/17:15 定时批次），同样内网豁免。
+    location = /api/process/pending {
+        satisfy any;
+        allow 192.168.31.0/24;
+        allow 127.0.0.1;
+        deny all;
+        auth_basic           "personal";
+        auth_basic_user_file /etc/nginx/ssl/web.htpasswd;
+        proxy_pass http://douyin_backend;
+        proxy_set_header Host $host;
+    }
+
+    # rss-relay BFF：/rss/api/rss-relay/<slug> → 后端 /api/<slug>
+    # 绕过前端 BFF（容器内 localhost:8099），更稳
+    # rss-relay health：后端 health 在根路径 /health，下方前缀 rewrite 会把它改成
+    # /api/health → 404，故精确匹配改写到 /health（首页状态点 fetch 该路径）
+    location = /rss/api/rss-relay/health {
+        auth_basic off;  # 2026-11-17：rss 全域免 basic auth（发布程序无凭据 + 阅读链接需直接打开）
+        rewrite ^ /health break;
+        proxy_pass http://rss_relay_backend;
+        proxy_set_header Host $host;
+    }
+    location /rss/api/rss-relay/ {
+        auth_basic off;  # 2026-11-17：同上，rss_publish 走公网发布需要免门禁
+        rewrite ^/rss/api/rss-relay/(.*)$ /api/$1 break;
+        proxy_pass http://rss_relay_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    # rss-relay 页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    # 免 basic auth 沿袭 2026-11-17 口径：发布程序无凭据 + 阅读链接需直接打开
+    location = /rss { auth_basic off; return 301 /rss/; }
+    location /rss/ {
+        auth_basic off;
+        alias /var/www/personal/pw/rss-relay/;
+        try_files $uri $uri.html $uri/ /rss/index.html;
+        # 动态详情页静态化:/rss/view/<id> → view/index.html?id=<id>
+        rewrite ^/rss/view/([^/]+)$ /rss/view.html?id=$1 last;
+    }
+
+
+    # macro 静态资源（basePath='/macro'，参照 /douyin/_next/static/）
+
+    # macro 页面（basePath='/macro'，参照 location /douyin 不带尾斜杠，避免 trailingSlash redirect loop）
+    # macro页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /macro { return 301 /macro/; }
+    location /macro/ {
+        alias /var/www/personal/pw/macro/;
+        try_files $uri $uri.html $uri/ /macro/index.html;
+    }
+
+
+    # macro API：nginx 直转后端（剥 /api/macro 前缀 → /api/<x>）
+    # 与 dividend/douyin/rss 一致；不走前端 BFF，规避 basePath=/macro 导致的 404
+    # （Next.js basePath 会前缀所有路由含 route handlers，BFF 实际路径是 /macro/api/macro/<x>，
+    #  nginx 原样转 /api/macro/<x> 进不去 BFF → Next.js 自身 404）
+    # Paid analysis: stream without buffering; unlock cookies remain HttpOnly.
+
+    # ---- macro 写入端点豁免 basic auth ----
+    # 2026-11-23：basic auth 上线（2026-11-17 / 7508d09f）后，宏观 skill 的
+    # 定时上传全部 401。原因是这层门禁在 nginx，而 macro 后端自己的写入鉴权
+    # 是 X-Upload-Token header（constant-time 比对，见 backend/macro/src/api/routes.py
+    # _verify_upload_token）。两个端点自带鉴权，故不需要 nginx 这层。
+    # 只豁免精确路径，读接口（/signal、/months、/data/*）仍走 basic auth。
+    location = /api/macro/signal/upload {
+        auth_basic off;
+        rewrite ^ /api/signal/upload break;
+        proxy_pass http://macro_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /api/macro/reports/upload {
+        auth_basic off;
+        rewrite ^ /api/reports/upload break;
+        proxy_pass http://macro_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 只读快照端点豁免（2026-12-09）：task-web worker52 兜底要在公司 52 机器上
+    # 跑 a-share/bond 宏观周报 skill，fetch_snapshot.py 走公网该端点取数（脚本
+    # 无凭据，basic auth 会打成 401；NAS 正常路径靠 hermes 容器内网直连
+    # macro-backend 绕开，52 上没有这条内网路）。快照数据与已公开的 RSS 宏观
+    # 周报同源，只读、无写入面，与上面两个自带 token 的上传端点同一豁免思路。
+    # 只豁免精确路径，/api/macro/analysis/ 其余读接口仍走 basic auth。
+    location = /api/macro/analysis/snapshot {
+        auth_basic off;
+        rewrite ^ /api/analysis/snapshot break;
+        proxy_pass http://macro_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    location /api/macro/analysis/ {
+        rewrite ^/api/macro/(.*)$ /api/$1 break;
+        proxy_pass http://macro_backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 120s;
+        gzip off;
+    }
+
+    location /api/macro/ {
+        rewrite ^/api/macro/(.*)$ /api/$1 break;
+        proxy_pass http://macro_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # fund-select 静态资源（basePath='/funds'，参照 /rss/_next/static/）
+    # proxy_pass URI 必须含完整 basePath 才能替换 location 匹配的前缀
+
+    # fund-select 页面（basePath='/funds'，参照 location /rss 不带尾斜杠，避免 trailingSlash redirect loop）
+    # fund-select页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /funds { return 301 /funds/; }
+    location /funds/ {
+        alias /var/www/personal/pw/fund-select/;
+        try_files $uri $uri.html $uri/ /funds/index.html;
+    }
+
+
+    # fund-select health：后端 router prefix 就是 /api/funds（health 真实路径 /api/funds/health），
+    # 下方前缀 location 的剥前缀 rewrite 会把它改成 /api/health → 404，故精确匹配原样转发
+    location = /api/funds/health {
+        proxy_pass http://fund_select_backend;
+        proxy_set_header Host $host;
+    }
+
+    # fund-select API（nginx 直转后端，**原样转发**）
+    # ⚠ 不能像 /api/macro/ 那样剥前缀：macro 后端挂在 /api，剥掉 /api/macro 才对；
+    #   fund-select 后端 router 本身就挂在 /api/funds（main.py: include_router(prefix="/api/funds")），
+    #   剥掉会变成 /api/<x> → 后端 404（skill-manager 走的就是原样转发）。
+    #   前端 BFF（/funds/api/funds/*）不经过这条 location，故这个 404 一直没人发现。
+    location /api/funds/ {
+        proxy_pass http://fund_select_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # housing-map 静态资源（basePath='/map'，参照 /rss/_next/static/）
+    # proxy_pass URI 必须含完整 basePath 才能替换 location 匹配的前缀
+
+    # housing-map 页面（basePath='/map'，参照 location /macro 不带尾斜杠）
+    # location 不带尾 / ：避免 nginx 自动补尾 / 与 Next.js trailingSlash:false（默认）
+    # 形成 redirect loop（/map ↔ /map/）
+    # housing-map页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /map { return 301 /map/; }
+    location /map/ {
+        alias /var/www/personal/pw/housing-map/;
+        try_files $uri $uri.html $uri/ /map/index.html;
+    }
+
+
+    # housing-map API（nginx 直转后端，剥 /api/map 前缀 → /api/<x>，对齐 router prefix）
+    # 与 /api/macro/ 一致；housing-map 前端无 BFF，小区/评分/地铁数据全走 nginx 直转
+    location /api/map/ {
+        rewrite ^/api/map/(.*)$ /api/$1 break;
+        proxy_pass http://housing_map_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+
+    # kids-catalog health：同 douyin，后端 health 在根路径 /health，精确匹配改写避免被前缀 rewrite 改坏
+    location = /api/kids/health {
+        rewrite ^ /health break;
+        proxy_pass http://kids_catalog_backend;
+        proxy_set_header Host $host;
+    }
+    # Duomi's read-only catalog: allow LAN devices, retain Basic Auth elsewhere.
+    location = /api/kids/device/v1/collections {
+        satisfy any;
+        allow 192.168.31.0/24;
+        allow 127.0.0.1;
+        deny all;
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        proxy_pass http://kids_catalog_backend/api/device/v1/collections;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    # Duomi ESP32 voice selection lookup by catalog number. This used to be
+    # served by the retired kids-catalog-frontend BFF on 127.0.0.1:3009; after
+    # the 2026-11-30 static-frontend migration it must be proxied straight to
+    # the backend, with the same LAN/local Basic Auth exemption as collections.
+    location ^~ /api/kids/device/v1/collections/by-number/ {
+        satisfy any;
+        allow 192.168.31.0/24;
+        allow 127.0.0.1;
+        deny all;
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        proxy_pass http://kids_catalog_backend/api/device/v1/collections/by-number/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /api/kids/ { rewrite ^/api/kids/(.*)$ /api/$1 break; proxy_pass http://kids_catalog_backend; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; }
+    # kids-catalog 设备歌单浏览器播放：只读直链已发布合集音频（容器内 /music，宿主 xiaomusic/music）。
+    # Range 由 nginx 静态模块原生支持（拖动进度依赖它）；关 autoindex 只允许直链文件。
+    # 前置条件：nginx 容器（NAS 本机 /home/ohyes768/nginx/docker-compose.yml）挂载 /music:ro。
+    # kids-catalog 页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /kids { return 301 /kids/; }
+    # Next 静态导出的 RSC 数据文件：客户端 tab 切换（router.push）请求
+    # /kids.txt?tab=playlist&_rsc=...（路径直接拼 .txt，index 拼 /kids/index.txt），
+    # 都不是 /kids/ 子路径，既有的 location /kids/ alias 匹配不到，返回 404 →
+    # 客户端导航失败、「点设备歌单没反应」。这里按 basePath 精确 rewrite 到
+    # 导出目录下的真实 index.txt；RSC payload 继承站点 basic auth，且 no-cache。
+    location = /kids.txt {
+        alias /var/www/personal/pw/kids-catalog/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location = /kids/index.txt {
+        alias /var/www/personal/pw/kids-catalog/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location /kids/ {
+        alias /var/www/personal/pw/kids-catalog/;
+        try_files $uri $uri.html $uri/ /kids/index.html;
+    }
+    location /kids-audio/ {
+        alias /music/;
+        types { audio/mpeg mp3; audio/mp4 m4a; }
+    }
+    # skill-manager 静态资源（basePath='/skills'，参照 /funds/_next/static/）
+    # proxy_pass URI 必须含完整 basePath 才能替换 location 匹配的前缀
+
+    # skill-manager 页面（basePath='/skills'，参照 location /funds 不带尾斜杠，
+    # 避免 trailingSlash redirect loop）
+    # skill-manager页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /skills { return 301 /skills/; }
+    # Next 静态导出 RSC payload：管理看板 tab 切换（router.replace）请求
+    # /skills.txt?_rsc=...（或 /skills/index.txt），不落在 location /skills/
+    # alias 内 → 404 → Next 客户端导航失败回退整页硬导航 → 浏览器启发式缓存
+    # 的旧 index.html 被重新加载（旧 chunk 已删）→ 页面失水合、点击全失效
+    #（2026-12-11 实测「GitHub Skill tab 切不过去」即此因）。
+    # 参照 kids-catalog / task-web 同类规则，精确 rewrite 到导出目录 index.txt。
+    location = /skills.txt {
+        alias /var/www/personal/pw/skill-manager/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location = /skills/index.txt {
+        alias /var/www/personal/pw/skill-manager/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location /skills/ {
+        alias /var/www/personal/pw/skill-manager/;
+        try_files $uri $uri.html $uri/ /skills/index.html;
+        # HTML 无缓存头会被浏览器启发式缓存：部署 rm -rf 后旧 chunk 已删，
+        # 旧 index.html 引用的 JS 404 → React 不水合 → 页面点击全失效。
+        # no-cache = 每次回源校验；chunk 指纹文件名可长期缓存。
+        add_header Cache-Control "no-cache";
+    }
+
+
+    # skill-manager health：后端实际路径是 /api/health（非 /api/skills/health），
+    # 前缀 location 不做 rewrite 也到不了，故精确匹配 rewrite 到真实路径
+    location = /api/skills/health {
+        rewrite ^ /api/health break;
+        proxy_pass http://skill_manager_backend;
+        proxy_set_header Host $host;
+    }
+
+    # skill-manager API（nginx 直转后端）
+    # 注意：与 /api/funds/ 不同，这里不做 rewrite 剥前缀 ——
+    # 后端 router prefix 本身就是 /api/skills（routes.py APIRouter(prefix="/api")
+    # + 路由路径 /skills/...），前端 dev rewrite 也是原样路径，所以原样转发即可
+    location /api/skills/ {
+        proxy_pass http://skill_manager_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 300s：登记/Clone/发布会同步 clone GitHub 仓库，大仓库走代理超过
+        # 60s（ui-ux-pro-max 实测被 504，后端仍在跑）；须 ≥ git 命令超时
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # ZIP 导出目标配置：集合与单项均原样转发，避免落入前端页面代理。
+    location = /api/export-targets {
+        proxy_pass http://skill_manager_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location /api/export-targets/ {
+        proxy_pass http://skill_manager_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 列表端点 GET /api/skills 无子路径（前端 api.ts listSkills 请求无尾斜杠），
+    # 前缀 location /api/skills/ 匹配不到它，必须精确匹配否则生产 404
+    location = /api/skills {
+        proxy_pass http://skill_manager_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 与 /api/skills/ 前缀保持一致（该前缀匹配不到本精确 location）
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # index-trends 静态资源（basePath='/index-trends'）
+
+    # index-trends 页面（location 不带尾 /，参照 /macro，避免 trailingSlash redirect loop）
+    # index-trends页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /index-trends { return 301 /index-trends/; }
+    location /index-trends/ {
+        alias /var/www/personal/pw/index-trends/;
+        try_files $uri $uri.html $uri/ /index-trends/index.html;
+        # 2026-12-04：index.html 引用带 hash 的 chunk，部署换代后旧 HTML 会引用到
+        # 已删除的 chunk 导致整页无 JS（tab 点不动）。html 不缓存，chunk 自带 hash 不受影响。
+        add_header Cache-Control "no-cache";
+    }
+
+
+    # index-trends health：后端真实路径 /api/health，精确匹配改写避免被前缀 rewrite 改坏
+    location = /api/index-trends/health {
+        rewrite ^ /api/health break;
+        proxy_pass http://index_trends_backend;
+        proxy_set_header Host $host;
+    }
+
+    # index-trends API（nginx 直转后端，剥 /api/index-trends 前缀 → /api/<x>）
+    # 2026-11-29：CSI300 简况推送脚本无 basic auth 凭据，本机/LAN 免门禁。
+    # 【阶段4】以 auth_basic $index_realm 替代整组 satisfy any + allow/deny all +
+    # 固定 realm：geo $index_trusted_lan 按真实来源地址复算原白名单（内网/回环
+    # 照旧任意方法免密），外网 GET/HEAD 可凭有效手机证书或密码读数，外网写方法
+    # （POST /api/index-trends/refresh 等）仍需密码。htpasswd、rewrite、代理头保留。
+    # 精确 /api/index-trends/health 在上方独立 location，仍继承 server 级 $web_realm
+    #（GET 带 /api 前缀不在 /(m|index-trends)/ 放行集内 → personal）。
+    location /api/index-trends/ {
+        auth_basic           $index_realm;
+        auth_basic_user_file /etc/nginx/ssl/web.htpasswd;
+        rewrite ^/api/index-trends/(.*)$ /api/$1 break;
+        proxy_pass http://index_trends_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # task-web 静态资源（basePath='/tasks'）
+
+    # task-web 页面（location 不带尾 /，避免 trailingSlash redirect loop）
+    # task-web页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /tasks { return 301 /tasks/; }
+    # Next 静态导出 RSC payload：客户端导航 /tasks/runs?task_id=...、tab 切换会请求
+    # /tasks.txt?_rsc=...（或 /tasks/index.txt），均不落在 /tasks/ alias 内 → 404。
+    # 参照 kids-catalog 同类规则，精确 rewrite 到导出目录的 index.txt；no-cache。
+    location = /tasks.txt {
+        alias /var/www/personal/pw/task-web/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location = /tasks/index.txt {
+        alias /var/www/personal/pw/task-web/index.txt;
+        default_type text/plain;
+        add_header Cache-Control "no-cache";
+    }
+    location /tasks/ {
+        alias /var/www/personal/pw/task-web/;
+        try_files $uri $uri.html $uri/ /tasks/index.html;
+        # 动态详情页静态化:/tasks/runs/<runId> → runs/index.html?runId=<runId>
+        rewrite ^/tasks/runs/([^/]+)$ /tasks/runs.html?runId=$1 last;
+    }
+
+
+    # task-web health：后端真实路径 /api/health，精确匹配改写
+    location = /api/task-web/health {
+        rewrite ^ /api/health break;
+        proxy_pass http://task_web_backend;
+        proxy_set_header Host $host;
+    }
+
+    # task-web API（nginx 直转后端，剥 /api/task-web 前缀 → /api/<x>）
+    location /api/task-web/ {
+        rewrite ^/api/task-web/(.*)$ /api/$1 break;
+        proxy_pass http://task_web_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # task-web 52 worker API（fallback 拉取队列，2026-12-07）
+    # /taskweb-api/worker/claim → 后端 /api/worker/claim；Bearer token 鉴权在后端，
+    # 关掉站点级 basic auth（机器对机器，无浏览器凭据）
+    location /taskweb-api/worker/ {
+        auth_basic off;
+        rewrite ^/taskweb-api/(.*)$ /api/$1 break;
+        proxy_pass http://task_web_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 300s;   # result 回传带产物，放宽读超时
+    }
+
+    # service-manager 静态资源（basePath='/services'，proxy_pass URI 必须含完整 basePath）
+
+    # service-manager 页面（location 不带尾 /，避免 trailingSlash redirect loop）
+    # cookie Path=/api：浏览器只把会话 cookie 发给 /api/* 请求，不会带进页面资源。
+    # service-manager页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    location = /services { return 301 /services/; }
+    location /services/ {
+        alias /var/www/personal/pw/service-manager/;
+        try_files $uri $uri.html $uri/ /services/index.html;
+    }
+
+
+    # 停车 API 公开读写。车辆登记通过 NAS 命令执行。
+    location ^~ /api/parking/v1/ {
+        auth_basic off;
+        client_max_body_size 4k;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass http://family_parking_backend;
+    }
+
+    # service-manager health：后端真实路径 /api/health，精确匹配改写避免被前缀 rewrite 改坏
+    # （首页「服务管理台」卡片的状态点探测这里）
+    location = /api/services/health {
+        rewrite ^ /api/health break;
+        proxy_pass http://service_manager_backend;
+        proxy_set_header Host $http_host;
+    }
+
+    # service-manager 列表端点无尾斜杠形态（前端 api.ts 里 API 常量 + "/services"
+    # 会拼成 /api/services/services，但有人直接 fetch('/api/services') 时前缀
+    # location /api/services/ 匹配不到 → 生产 404 而 dev rewrite 能过）。
+    # 后端真实路径就是 /api/services，故精确匹配原样转发，不做 rewrite。
+    location = /api/services {
+        proxy_pass http://service_manager_backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # service-manager API（nginx 直转后端，剥 /api/services 前缀 → /api/<x>）
+    # 写操作校验 Origin：必须原样传 Host，后端据 Host 判定同源。
+    location /api/services/ {
+        rewrite ^/api/services/(.*)$ /api/$1 break;
+        proxy_pass http://service_manager_backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 备份上传 5 MiB 上限 + 检查任务同步等待余量
+        client_max_body_size 6m;
+        proxy_connect_timeout 30s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+    }
+
+    # openGym（2026-11-27）已迁独立端口 15444（opengym.conf），/gym 子路径下线
+
+    # ---------------------------------------------------------------------------
+    # daily-review（每日工作回顾）：/review 前端 + /api/review 后端直转
+    # basic auth 继承 server 级 personal 门禁，不单独放开
+    # ---------------------------------------------------------------------------
+    # daily-review 页面(2026-11-30 静态化:Next export 产物,nginx 直接 serve,原 frontend 容器已下线)
+    # 报告列表页已下线（2026-12-01，首页日历可直接翻日期看日报）；
+    # /review/reports* 兜底回首页
+    location = /review { return 301 /review/; }
+    location /review/ {
+        alias /var/www/personal/pw/daily-review/;
+        rewrite ^/review/reports.*$ /review/index.html last;
+        try_files $uri $uri.html $uri/ /review/index.html;
+    }
+
+    # daily-review health：后端真实路径 /api/review/health，精确匹配原样转发
+    location = /api/review/health {
+        proxy_pass http://daily_review_backend;
+        proxy_set_header Host $http_host;
+    }
+
+    # 静态导出后的前端 fetch 走 basePath 前缀 /review/api/*，转写为后端 /api/review/*
+    location ^~ /review/api/ {
+        rewrite ^/review/api/(.*)$ /api/review/$1 break;
+        proxy_pass http://daily_review_backend;
+        proxy_set_header Host $http_host;
+        client_max_body_size 6m;
+        proxy_connect_timeout 30s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # daily-review API（nginx 直转后端，路径同形 /api/review/* → /api/review/*）
+    # generate 是同步 LLM 调用，读超时放宽；ingest 批量上送放宽 body 上限
+    location /api/review/ {
+        proxy_pass http://daily_review_backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 6m;
+        proxy_connect_timeout 30s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # ingest 上送：机器对机器只留 X-Ingest-Token（未配 token 后端 fail closed 503），
+    # 不叠加站点级 basic auth——Windows 采集器无浏览器交互，双凭据反而难维护。
+    # 其余 /api/review/*（today/projects/reports）仍继承站点 basic auth。
+    location ^~ /api/review/ingest/ {
+        auth_basic off;
+        proxy_pass http://daily_review_backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 6m;
+        proxy_connect_timeout 30s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
+
+# =============================================================================
+# clip.duomi77.cn:9443 — clipboard-sync（NFC 剪贴板同步 + 自建 ntfy）
+# 复用 9443 端口与 *.duomi77.cn 泛域名证书，按 SNI / Host 与 web.duomi77.cn 隔离；
+# 不叠加站点 basic auth，由后端 Bearer Token 与 ntfy deny-all 独立鉴权。
+# =============================================================================
+server {
+    listen 9443 ssl;
+    server_name clip.duomi77.cn;
+
+    ssl_certificate /etc/nginx/ssl/le.crt;
+    ssl_certificate_key /etc/nginx/ssl/le.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx-logs/clip.access.log main;
+    error_log  /var/log/nginx-logs/clip.error.log  warn;
+
+    client_max_body_size 2m;
+
+    location = /health {
+        proxy_pass http://clipboard_sync_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 5s;
+        access_log off;
+    }
+
+    location /api/v1/ {
+        proxy_pass http://clipboard_sync_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 10s;
+        proxy_read_timeout 10s;
+        proxy_buffering off;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # 私有 ntfy 入口：ntfy 官方不支持子路径，挂在 clip.duomi77.cn 根下
+    # （/health 与 /api/v1/ 由上方精确/前缀规则路由到 clipboard-sync-backend，其余路径归 ntfy）
+    location / {
+        proxy_pass http://clipboard_ntfy;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $clipboard_connection_upgrade;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 3600s;
+    }
+}
