@@ -140,6 +140,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .dot.preview { background: transparent; border: 1px solid var(--text-3); }
 .dot.preview-warn { background: transparent; border: 1.5px solid var(--warn); }
 .dot.backfill { background: transparent; border: 1.5px dashed var(--text-3); }
+.dot.backfill.normal { border-color: var(--ok); }
+.dot.backfill.watch { border-color: var(--warn); }
+.dot.backfill.consider_replace { border-color: var(--bad); }
 .dot.unavailable { background: var(--text-3); }
 .fr-trend .tlabel { font-size: 10px; color: var(--text-3); margin-left: 4px; }
 .cand { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
@@ -564,7 +567,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var trend = (f.trend || []).map(function (t) {
         var cls = TREND_DOT[t.status] || 'unavailable';
         var note = (STATUS_TEXT[t.status] || t.status) + '，连续 ' + t.streak + ' 周';
-        if (t.backfill) { cls = 'backfill'; note = '回填（东财口径）' + t.week; }
+        if (t.backfill) {
+          cls = 'backfill ' + (TREND_DOT[t.status] || 'unavailable');
+          note = '回填（东财口径）：' + (STATUS_TEXT[t.status] || t.status);
+        }
         /* 预览周前瞻：正式计会落后 → 琥珀空心点，当前问题在点线上可见 */
         else if (t.status === 'preview' && typeof t.rank_pct === 'number' && t.rank_pct > 66.7 &&
                  typeof t.gap_3m_pp === 'number' && t.gap_3m_pp < 0) {
