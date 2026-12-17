@@ -58,6 +58,8 @@ class ReplacementTrendPoint(BaseModel):
     status: str
     streak: int = 0
     gap_3m_pp: Optional[float] = None
+    # 预览周前瞻：正式计会「落后」的条件（分位>66.7% 且 3月跑输），前端给空心点标警色
+    rank_pct: Optional[float] = None
     # 方案 B：回填点只做展示（东财排名+官方基准自算口径），不参与判定
     backfill: bool = False
 
@@ -162,6 +164,13 @@ def _to_row(row: dict, watchlist: dict[str, str]) -> ReplacementFundRow:
     )
 
 
+def _row_rank_pct(row: dict) -> Optional[float]:
+    rank, rank_total = row.get("rank"), row.get("rank_total")
+    if isinstance(rank, (int, float)) and isinstance(rank_total, (int, float)) and rank_total > 0:
+        return round(rank / rank_total * 100, 1)
+    return None
+
+
 def _load_long_term(codes: list[str], db) -> dict[str, LongTermStat]:
     """长窗口收益与排名：fund_performance（ret_1y/3y）+ fund_achievement_rank（雪球阶段业绩近1年/近3年）。
 
@@ -236,6 +245,7 @@ async def replacement_weekly(db=Depends(get_db)) -> ReplacementWeeklyResponse:
                     status=str(row.get("status", "unavailable")),
                     streak=int(row.get("streak") or 0),
                     gap_3m_pp=row.get("gap_3m_pp"),
+                    rank_pct=_row_rank_pct(row),
                 ),
             )
     # 方案 B 回填：东财排名+官方基准自算的历史周，只补正式证据没有的周，
@@ -252,6 +262,7 @@ async def replacement_weekly(db=Depends(get_db)) -> ReplacementWeeklyResponse:
                     week=record["week"],
                     status=str(row.get("status", "unavailable")),
                     gap_3m_pp=row.get("gap_3m_pp"),
+                    rank_pct=_row_rank_pct(row),
                     backfill=True,
                 ),
             )
