@@ -148,6 +148,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .dot.backfill.unavailable { background: var(--text-3); }
 .dot.unavailable { background: var(--text-3); }
 .fr-trend .tlabel { font-size: 10px; color: var(--text-3); margin-left: 4px; }
+.fr-axis { display: flex; justify-content: space-between; margin-top: 2px; padding: 0 1px; }
+.fr-axis span { font-size: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .cand { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
 .cand b { color: var(--text); }
 /* 榜单视图 */
@@ -570,7 +572,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     data.funds.forEach(function (f) {
       var c = f.current, lt = f.long_term || {};
       var neg = function (v) { return typeof v === 'number' && v < 0 ? ' neg' : (typeof v === 'number' && v > 0 ? ' pos' : ''); };
-      var trend = (f.trend || []).map(function (t) {
+      var trend = (f.trend || []).slice().sort(function (a, b) { return a.week < b.week ? -1 : 1; }).map(function (t) {
         var cls = TREND_DOT[t.status] || 'unavailable';
         var note = (STATUS_TEXT[t.status] || t.status) + '，连续 ' + t.streak + ' 周';
         if (t.backfill) {
@@ -599,7 +601,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '<div class="fm"><div class="v' + neg(lt.ret_1y) + '">' + fmtNum(lt.ret_1y) + '%</div><div class="k">近1年收益</div></div>' +
         '<div class="fm"><div class="v' + neg(lt.ret_3y) + '">' + fmtNum(lt.ret_3y) + '%</div><div class="k">近3年收益</div></div>' +
         '</div>' +
-        (trend ? '<div class="fr-trend"><span class="fr-dots">' + trend + '</span><span class="tlabel">近12周</span></div>' : '') +
+        (trend ? '<div class="fr-trend"><span class="fr-dots">' + trend + '</span><span class="tlabel">近12周</span></div>' +
+        (trend.length > 1 ? '<div class="fr-axis"><span>' + trend[0].week.slice(2, 7) + '</span><span>' + trend[trend.length - 1].week.slice(2, 7) + '</span></div>' : '') : '') +
         '</div>';
     });
 
