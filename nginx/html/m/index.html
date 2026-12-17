@@ -153,19 +153,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .cand { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
 .cand b { color: var(--text); }
 /* 榜单视图 */
-.br-row { border-top: 1px solid var(--border); padding: 8px 0; }
+.br-row { display: flex; gap: 10px; border-top: 1px solid var(--border); padding: 8px 0; }
 .br-row:first-of-type { border-top: 0; padding-top: 4px; }
-.br-top { display: flex; align-items: baseline; gap: 8px; }
-.br-rank { font-size: 16px; font-weight: 700; color: var(--text-2); min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-.br-name { font-size: 14px; font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-rank-col { flex-shrink: 0; width: 26px; display: flex; align-items: center; justify-content: flex-end; }
+.br-rank { font-size: 18px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.br-right { flex: 1; min-width: 0; }
+.br-name { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-code { font-size: 10px; color: var(--text-3); font-family: ui-monospace, monospace; margin-left: 6px; }
 .br-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(58,154,80,.12); color: var(--ok); margin-left: 6px; vertical-align: 1px; }
 .br-badge.held { background: rgba(74,125,189,.15); color: var(--info, #4a7dbd); }
-.br-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; margin-left: 28px; }
-.br-stat .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.br-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin-top: 5px; text-align: center; }
+.br-stat .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .br-stat .v.neg { color: var(--down); }
 .br-stat .v.pos { color: var(--up); }
-.br-stat .k { font-size: 9px; color: var(--text-3); }
+.br-stat .k { font-size: 8.5px; color: var(--text-3); }
 @media (max-width: 359px) { .br-stats { grid-template-columns: repeat(3, 1fr); } }
 .foot { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 @media (max-width: 359px) { .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
@@ -660,12 +661,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     top.forEach(function (it, i) {
       var isNew = it.consecutive_weeks !== null && it.consecutive_weeks <= 2;
       h += '<div class="br-row">' +
-        '<div class="br-top"><span class="br-rank">' + (i + 1) + '</span>' +
-        '<span class="br-name">' + it.name +
+        '<div class="br-rank-col"><span class="br-rank">' + (i + 1) + '</span></div>' +
+        '<div class="br-right">' +
+        '<div class="br-name">' + it.name +
         (isNew ? '<span class="br-badge">新</span>' : '') +
         (held[it.code] ? '<span class="br-badge held">持仓</span>' : '') +
-        '<span class="br-code">' + it.code + '</span></span>' +
-        '</div>' +
+        '<span class="br-code">' + it.code + '</span></div>' +
         '<div class="br-stats">' +
         '<div class="br-stat"><div class="v">' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '</div><div class="k">夏普</div></div>' +
         '<div class="br-stat"><div class="v">' + (typeof it.peer_3m_pct === 'number' ? it.peer_3m_pct.toFixed(1) + '%' : '—') + '</div><div class="k">近3月分位</div></div>' +
@@ -674,7 +675,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '<div class="br-stat"><div class="v' + (typeof it.ret_1y === 'number' ? (it.ret_1y < 0 ? ' neg' : ' pos') : '') + '">' + (typeof it.ret_1y === 'number' ? (it.ret_1y > 0 ? '+' : '') + it.ret_1y.toFixed(0) + '%' : '—') + '</div><div class="k">近1年</div></div>' +
         '<div class="br-stat"><div class="v' + (typeof it.ret_3y === 'number' ? (it.ret_3y < 0 ? ' neg' : ' pos') : '') + '">' + (typeof it.ret_3y === 'number' ? (it.ret_3y > 0 ? '+' : '') + it.ret_3y.toFixed(0) + '%' : '—') + '</div><div class="k">近3年</div></div>' +
         '</div>' +
-        '</div>';
+        '</div></div>';
     });
     /* 近期跌出榜：距最新榜周 0-3 周内从榜上消失的基金 */
     var dropped = data.items.filter(function (it) {
