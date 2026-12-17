@@ -187,7 +187,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
      series: [{color, width, dash?, points:[y]}]，所有系列等长、x 均匀分布；
      markers: [{i, text, at:'top'|'bottom'}] 竖虚线标注（最高/最低点等） */
   var CHART_W = 320, CHART_H = 84, CHART_MAX_POINTS = 130;
-  function drawChart(root, seriesList, firstDate, lastDate, noteHtml, markers) {
+  function drawChart(root, seriesList, firstDate, lastDate, noteHtml, markers, dates) {
     var n = seriesList[0] && seriesList[0].points ? seriesList[0].points.length : 0;
     if (!n) { el(root, 'chart').hidden = true; return; }
     var step = Math.max(1, Math.ceil(n / CHART_MAX_POINTS));
@@ -206,7 +206,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     min -= pad; max += pad;
     var x = function (i) { return (i / (n - 1)) * CHART_W; };
     var y = function (v) { return CHART_H - ((v - min) / (max - min)) * CHART_H; };
-    var svg = '<svg viewBox="0 0 ' + CHART_W + ' ' + CHART_H + '" role="img" aria-label="价格走势图">';
+    var svg = '<svg viewBox="0 0 ' + CHART_W + ' ' + (CHART_H + 12) + '" role="img" aria-label="价格走势图">';
     /* 最高/最低点标注：竖虚线 + 空心圆点 + 顶部/底部小标签 */
     (markers || []).forEach(function (m) {
       if (m.i < 0 || m.i >= n) return;
@@ -232,9 +232,19 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       svg += '<circle cx="' + x(m.i).toFixed(1) + '" cy="' + y(m.cy).toFixed(1) + '" r="2.5"' +
         ' fill="var(--card)" stroke="#4a7dbd" stroke-width="1.5"/>';
     });
+    /* 横坐标年月刻度：起止 + 中间两点，锚点防出界 */
+    if (Array.isArray(dates) && dates.length === n) {
+      for (var t = 0; t < 4; t++) {
+        var ti = Math.round(t * (n - 1) / 3);
+        var dv = dates[ti];
+        if (typeof dv !== 'string' || dv.length < 7) continue;
+        var anchor = t === 0 ? 'start' : (t === 3 ? 'end' : 'middle');
+        svg += '<text x="' + x(ti).toFixed(1) + '" y="' + (CHART_H + 10) + '"' +
+          ' font-size="8.5" text-anchor="' + anchor + '" fill="var(--text-3)">' + dv.slice(2, 7) + '</text>';
+      }
+    }
     svg += '</svg>';
     var note = '<div class="chart-note">' +
-      '<span>' + firstDate + '</span><span>' + lastDate + '</span>' +
       (noteHtml ? '<span style="float:right">' + noteHtml + '</span>' : '') + '</div>';
     var box = el(root, 'chart');
     box.hidden = false;
@@ -327,7 +337,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         { color: '#4a7dbd', width: 2, points: price }
       ], weeks[0], weeks[weeks.length - 1], '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>价格</i>' +
         (chart.extension_series ? '<i style="font-style:normal;color:var(--text-3)">（通道末端为投影）</i>' : ''),
-        hiLoMarkers(price, weeks));
+        hiLoMarkers(price, weeks), weeks);
     }
     } catch (e) { /* 图渲染失败静默隐藏，读数不受影响 */ el(root, 'chart').hidden = true; }
   }
@@ -360,7 +370,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         bars[0].date || '', last.date || '',
         '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>周收盘' +
         (last.partial ? '（本周进行中）' : '') + '</i>',
-        hiLoMarkers(closes, bars.map(function (b) { return b.date; })));
+        hiLoMarkers(closes, bars.map(function (b) { return b.date; })),
+        bars.map(function (b) { return b.date; }));
     }
     } catch (e) { /* 图渲染失败静默隐藏 */ el(root, 'chart').hidden = true; }
   }
