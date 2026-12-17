@@ -106,6 +106,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .seg { display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
 .seg button { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
 .seg button.on { background: var(--text); color: var(--bg); }
+.subseg { display: flex; gap: 6px; margin: 0 2px 8px; }
+.subseg button { flex: 1; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 6px 0; border-radius: 10px; cursor: pointer; }
+.subseg button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 /* 周检视图 */
 .sumrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sumchip { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(111,106,97,.12); color: var(--text-2); }
@@ -160,9 +163,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 <div class="topbar">
   <h1>今日速览</h1>
   <div class="seg">
-    <button type="button" data-view="index" class="on">指数</button>
-    <button type="button" data-view="fund">体检</button>
-    <button type="button" data-view="board">榜单</button>
+    <button type="button" data-view="index" class="on">宽基趋势</button>
+    <button type="button" data-view="sb">雪球三分法</button>
   </div>
 </div>
 <div class="wrap" id="view-index">
@@ -170,16 +172,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     <noscript><div class="state" style="display:block;margin-top:12px">未启用 JavaScript，无法读取数据。</div></noscript>
   </div>
 </div>
-<div class="wrap" id="view-fund" hidden>
-  <div class="card" id="fund-card">
+<div class="wrap" id="view-sb" hidden>
+  <div class="subseg">
+    <button type="button" data-sub="fund" class="on">体检</button>
+    <button type="button" data-sub="board">榜单</button>
+  </div>
+  <div id="sub-fund">
+    <div class="card" id="fund-card">
     <div class="state" id="fund-state" data-id="state" hidden></div>
     <div id="fund-body"></div>
+    </div>
   </div>
-</div>
-<div class="wrap" id="view-board" hidden>
-  <div class="card" id="board-card">
-    <div class="state" id="board-state" data-id="state" hidden></div>
-    <div id="board-body"></div>
+  <div id="sub-board" hidden>
+    <div class="card" id="board-card">
+      <div class="state" id="board-state" data-id="state" hidden></div>
+      <div id="board-body"></div>
+    </div>
   </div>
 </div>
 <script>
@@ -636,26 +644,46 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 
   /* ---- 视图切换（记住上次选择） ---- */
   var viewIndex = document.getElementById('view-index');
-  var viewFund = document.getElementById('view-fund');
-  var viewBoard = document.getElementById('view-board');
+  var viewSb = document.getElementById('view-sb');
+  var subFund = document.getElementById('sub-fund');
+  var subBoard = document.getElementById('sub-board');
   var fundLoaded = false, boardLoaded = false;
+  var sbSub = 'fund';  // 三分法内的子视图：fund | board
+  function switchSb(sub) {
+    sbSub = sub;
+    subFund.hidden = sub !== 'fund';
+    subBoard.hidden = sub !== 'board';
+    document.querySelectorAll('.subseg button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.sub === sub);
+    });
+    if (sub === 'fund' && !fundLoaded) { fundLoaded = true; loadFundView(); }
+    if (sub === 'board' && !boardLoaded) { boardLoaded = true; loadBoardView(); }
+    try { localStorage.setItem('m_sb_sub', sub); } catch (e) {}
+  }
   function switchView(name) {
-    viewIndex.hidden = name !== 'index';
-    viewFund.hidden = name !== 'fund';
-    viewBoard.hidden = name !== 'board';
+    var isIndex = name === 'index';
+    viewIndex.hidden = !isIndex;
+    viewSb.hidden = isIndex;
     document.querySelectorAll('.seg button').forEach(function (b) {
       b.classList.toggle('on', b.dataset.view === name);
     });
     try { localStorage.setItem('m_view', name); } catch (e) {}
-    if (isFund && !fundLoaded) { fundLoaded = true; loadFundView(); }
-    if (name === 'board' && !boardLoaded) { boardLoaded = true; loadBoardView(); }
+    if (!isIndex) switchSb(sbSub);
   }
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.addEventListener('click', function () { switchView(b.dataset.view); });
   });
+  document.querySelectorAll('.subseg button').forEach(function (b) {
+    b.addEventListener('click', function () { switchSb(b.dataset.sub); });
+  });
   var saved = null;
   try { saved = localStorage.getItem('m_view'); } catch (e) {}
-  if (saved === 'fund') switchView('fund');
+  if (saved === 'sb') {
+    var savedSub = null;
+    try { savedSub = localStorage.getItem('m_sb_sub'); } catch (e) {}
+    if (savedSub === 'board') switchSb('board');
+    switchView('sb');
+  }
 
   var container = document.getElementById('cards');
   CARDS.forEach(function (card) {
