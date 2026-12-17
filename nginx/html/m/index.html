@@ -295,24 +295,34 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     }
     renderValuation(root, data && data.valuation);
 
-    /* 价格 + 通道带（上/中/下轨）：x 对齐到周格，通道点每周都有，价格仅 Fit 周内有 */
+    /* 价格 + 通道带：窗口取近 3 年（fit 尾段 + 延伸投影到当前），
+       避免 10 年全窗口把近期起伏压扁 */
     if (chart && chart.fit_series && Array.isArray(chart.fit_series.weeks) && chart.fit_series.weeks.length > 1) {
-      var weeks = chart.fit_series.weeks;
+      var WINDOW_WEEKS = 156;
+      var fs = chart.fit_series;
+      var startIdx = Math.max(0, fs.weeks.length - WINDOW_WEEKS);
+      var weeks = [], mid = [], upper = [], lower = [], price = [];
+      function pushPoint(i, ext) {
+        weeks.push(ext ? ext.weeks[i] : fs.weeks[i]);
+        mid.push((ext ? ext.mid : fs.mid) ? (ext ? ext.mid : fs.mid)[i] : null);
+        upper.push((ext ? ext.upper : fs.upper) ? (ext ? ext.upper : fs.upper)[i] : null);
+        lower.push((ext ? ext.lower : fs.lower) ? (ext ? ext.lower : fs.lower)[i] : null);
+        price.push(typeof closeByWeek[weeks[weeks.length - 1]] === 'number' ? closeByWeek[weeks[weeks.length - 1]] : null);
+      }
       var closeByWeek = {};
       (chart.bars || []).forEach(function (b) { closeByWeek[b.week_start] = b.close; });
-      var mid = [], upper = [], lower = [], price = [];
-      weeks.forEach(function (w, i) {
-        mid.push(chart.fit_series.mid ? chart.fit_series.mid[i] : null);
-        upper.push(chart.fit_series.upper ? chart.fit_series.upper[i] : null);
-        lower.push(chart.fit_series.lower ? chart.fit_series.lower[i] : null);
-        price.push(typeof closeByWeek[w] === 'number' ? closeByWeek[w] : null);
-      });
+      for (var i = startIdx; i < fs.weeks.length; i++) pushPoint(i, false);
+      if (chart.extension_series && Array.isArray(chart.extension_series.weeks)) {
+        var ext = chart.extension_series;
+        for (var j = 1; j < ext.weeks.length; j++) pushPoint(j, true);  // 跳过与 fit 重叠的第一点
+      }
       drawChart(root, [
         { color: 'rgba(150,104,42,.35)', width: 1, points: upper },
         { color: 'rgba(150,104,42,.5)', width: 1.2, dash: '4 3', points: mid },
         { color: 'rgba(150,104,42,.35)', width: 1, points: lower },
         { color: '#4a7dbd', width: 2, points: price }
-      ], weeks[0], weeks[weeks.length - 1], '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>价格</i>',
+      ], weeks[0], weeks[weeks.length - 1], '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>价格</i>' +
+        (chart.extension_series ? '<i style="font-style:normal;color:var(--text-3)">（通道末端为投影）</i>' : ''),
         hiLoMarkers(price, weeks));
     }
   }
