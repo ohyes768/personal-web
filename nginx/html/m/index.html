@@ -62,7 +62,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .idx-row { display: flex; align-items: baseline; gap: 8px; }
 .close { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .close small { font-size: 11px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
-.pos-row { margin-top: 1px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pos-row { margin-top: 1px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hint {
   display: inline-block;
   margin-top: 7px;
@@ -70,6 +70,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   background: rgba(150, 104, 42, .12);
   color: var(--warn);
 }
