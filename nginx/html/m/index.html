@@ -338,6 +338,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         var ext = chart.extension_series;
         for (var j = 1; j < ext.weeks.length; j++) pushPoint(j, ext);  // 跳过与 fit 重叠的第一点
       }
+      /* 截掉尾部没有真实行情的投影周：图右边界对齐最新价格，蓝线不悬空 */
+      while (weeks.length > 1 && (price[price.length - 1] === null || !isFinite(price[price.length - 1]))) {
+        weeks.pop(); mid.pop(); upper.pop(); lower.pop(); price.pop();
+      }
       drawChart(root, [
         { color: 'rgba(150,104,42,.35)', width: 1, points: upper },
         { color: 'rgba(150,104,42,.5)', width: 1.2, dash: '4 3', points: mid },
