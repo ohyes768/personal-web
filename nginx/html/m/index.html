@@ -57,10 +57,10 @@ div.card {
 h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .date { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.idx-row { display: flex; align-items: baseline; gap: 8px; }
+.idx-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .close { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .close small { font-size: 11px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
-.pos-row { margin-top: 1px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pos-row { font-size: 14px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hint {
   display: inline-block;
   margin-top: 7px;
@@ -193,10 +193,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var step = Math.max(1, Math.ceil(n / CHART_MAX_POINTS));
     var all = [];
     seriesList.forEach(function (s) {
-      for (var i = 0; i < s.points.length; i += step) all.push(s.points[i]);
+      if (!s || !Array.isArray(s.points)) return;
+      for (var i = 0; i < s.points.length; i += step) {
+        if (s.points[i] !== null && isFinite(s.points[i])) all.push(s.points[i]);
+      }
     });
     if (!all.length) { el(root, 'chart').hidden = true; return; }
-    var min = Math.min.apply(null, all), max = Math.max.apply(null, all);
+    var min = Infinity, max = -Infinity;
+    all.forEach(function (v) { if (v < min) min = v; if (v > max) max = v; });
+    if (!isFinite(min) || !isFinite(max)) { el(root, 'chart').hidden = true; return; }
     var pad = (max - min) * 0.08 || 1;
     min -= pad; max += pad;
     var x = function (i) { return (i / (n - 1)) * CHART_W; };
@@ -293,8 +298,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     }
     renderValuation(root, data && data.valuation);
 
-    /* 价格 + 通道带：窗口取近 3 年（fit 尾段 + 延伸投影到当前），
-       避免 10 年全窗口把近期起伏压扁 */
+    /* 价格 + 通道带：窗口取近 3 年（fit 尾段 + 延伸投影到当前）。
+       整块 try/catch：图是加分项，任何数据畸形最多丢图，不影响读数。 */
+    try {
     if (chart && chart.fit_series && Array.isArray(chart.fit_series.weeks) && chart.fit_series.weeks.length > 1) {
       var WINDOW_WEEKS = 156;
       var fs = chart.fit_series;
@@ -323,6 +329,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         (chart.extension_series ? '<i style="font-style:normal;color:var(--text-3)">（通道末端为投影）</i>' : ''),
         hiLoMarkers(price, weeks));
     }
+    } catch (e) { /* 图渲染失败静默隐藏，读数不受影响 */ el(root, 'chart').hidden = true; }
   }
 
   function renderPriceCard(root, prices, val) {
@@ -372,8 +379,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       '<div class="head"><h1>' + card.name + '</h1>' +
       '<span class="date" data-id="date-line"></span></div>' +
       '<div class="idx-row">' +
-      '<span class="close" data-id="close">—</span></div>' +
-      '<div class="pos-row" data-id="pos" hidden></div>' +
+      '<span class="close" data-id="close">—</span>' +
+      '<span class="pos-row" data-id="pos" hidden></span></div>' +
       '<span class="hint" data-id="hint" hidden></span>' +
       '<div class="state" data-id="state" hidden></div>' +
       '<div class="chart" data-id="chart"></div>' +
