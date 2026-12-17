@@ -57,8 +57,51 @@ def test_pois_cache_keeps_processed_result(data_dir):
     ]}}}, mtime=1_000_000_000)
 
     first = data_loader.load_pois()
-    assert len(first["c1"]["pois"]["hospital"]) == 1  # 去重在构建阶段完成, 结果原样缓存
+    assert set(first) == {"c1"}
+    # 缓存的是分片 JSON 字符串; 去重在构建阶段完成, 解码后只剩一条
+    assert isinstance(first["c1"], str)
+    block = data_loader.poi_block(first, "c1")
+    assert len(block["pois"]["hospital"]) == 1
     assert data_loader.load_pois() is first
+
+
+def test_poi_block_missing_community_returns_empty(data_dir):
+    assert data_loader.poi_block({}, "c1") == {"pois": {}}
+    assert data_loader.poi_block({"c1": '{"pois":{}}'}, "c2") == {"pois": {}}
+
+
+def test_idle_cache_entries_are_evicted(data_dir):
+    cache = data_loader._FileVersionCache(ttl_seconds=100)
+    path = data_dir / "idle.json"
+    _write(path, {"a": 1}, mtime=1_000_000_000)
+
+    cache.get((path,), lambda: {"built": True})
+    assert len(cache._entries) == 1
+
+    # 时间前进超过 TTL 后, 下一次 get() 触发清扫, 条目被丢弃
+    real_monotonic = data_loader.time.monotonic
+    data_loader.time.monotonic = lambda: real_monotonic() + 101
+    try:
+        assert cache.get((path,), lambda: {"rebuilt": True}) == {"rebuilt": True}
+    finally:
+        data_loader.time.monotonic = real_monotonic
+    assert len(cache._entries) == 1  # 重建后的新条目
+
+
+def test_recently_used_entries_survive_sweep(data_dir):
+    cache = data_loader._FileVersionCache(ttl_seconds=100)
+    path = data_dir / "warm.json"
+    _write(path, {"a": 1}, mtime=1_000_000_000)
+
+    cache.get((path,), lambda: {"built": True})
+    real_monotonic = data_loader.time.monotonic
+    data_loader.time.monotonic = lambda: real_monotonic() + 50
+    try:
+        assert cache.get((path,), lambda: {"rebuilt": True}) == {"built": True}  # 命中且刷新时间戳
+        data_loader.time.monotonic = lambda: real_monotonic() + 120
+        assert cache.get((path,), lambda: {"rebuilt": True}) == {"built": True}  # 距上次访问 70s < TTL
+    finally:
+        data_loader.time.monotonic = real_monotonic
 
 
 def test_subway_data_tracks_both_transit_files(data_dir):

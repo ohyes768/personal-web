@@ -26,6 +26,7 @@ from src.services.data_loader import (
     load_price_snapshots,
     load_property_types,
     load_subway_data,
+    poi_block,
 )
 from src.services.scoring import DEFAULT_WEIGHTS, calculate_score, find_nearest_station, js_round
 from src.services.second_hand_overview import load_second_hand_overview
@@ -259,11 +260,12 @@ async def get_communities():
             price_snapshots[g["primaryId"]] = price_snapshots[g["fallbackId"]]
 
     def pois_of(cid):
+        # pois_data 是分片 JSON 字符串缓存, 只解码当前用到的小区, 用完即弃
         if cid in pois_data:
-            return pois_data[cid]
+            return poi_block(pois_data, cid)
         g = next((g for g in COMMUNITY_MERGE_GROUPS if g["primaryId"] == cid), None)
         if g is not None and g["fallbackId"] in pois_data:
-            return pois_data[g["fallbackId"]]
+            return poi_block(pois_data, g["fallbackId"])
         return {"pois": {}}
 
     if len(communities_list) == 0:
@@ -336,7 +338,7 @@ async def get_score(
         rec = _assemble_community(
             community,
             coordinates=coordinates,
-            pois_block=pois_data.get(cid) or {"pois": {}},
+            pois_block=poi_block(pois_data, cid),
             price_data=price_snapshots.get(cid),
             subway_stations=subway_stations,
             community_ages=community_ages,

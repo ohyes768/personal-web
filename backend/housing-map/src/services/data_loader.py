@@ -8,6 +8,7 @@ import json
 import os
 import re
 import threading
+import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -238,13 +239,20 @@ class _FileVersionCache:
 
     版本 = (inode, size, mtime_ns, ctime_ns), 文件不存在记 None; 采集任务落盘后版本
     变化, 下一次读取自动重建, 不需要显式失效。缓存对象交由调用方只读使用、不做拷贝
-    (POI 解析结果约 40 MB, 深拷贝比重新解析省不了多少); 需要原地改写结果的加载器
-    (如 load_coordinates) 不要走这里。
+    (深拷贝比重新解析省不了多少); 需要原地改写结果的加载器 (如 load_coordinates)
+    不要走这里。
+
+    访问量极低 (一天个位数请求), 大缓存条目 (如 POI) 加载后会永久常驻; 因此带闲置
+    TTL: 超过 ttl_seconds 没被读过的条目在下一次 get() 时直接丢弃, 下次要用重建。
+    ttl_seconds<=0 表示不淘汰 (测试用)。
     """
 
-    def __init__(self, capacity: int = 16):
-        self._entries: OrderedDict[tuple, tuple[tuple, object]] = OrderedDict()
+    DEFAULT_TTL_SECONDS = 24 * 3600
+
+    def __init__(self, capacity: int = 16, ttl_seconds: int = DEFAULT_TTL_SECONDS):
+        self._entries: OrderedDict[str, tuple[tuple, object, float]] = OrderedDict()
         self._capacity = capacity
+        self._ttl_seconds = ttl_seconds
         # RLock: build() 内部可能再经过本缓存 (load_subway_data -> load_transit_routes)
         self._lock = threading.RLock()
 
@@ -260,18 +268,28 @@ class _FileVersionCache:
                 versions.append((stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
         return tuple(versions)
 
+    def _sweep_idle_locked(self, now: float) -> None:
+        if self._ttl_seconds <= 0:
+            return
+        for key, entry in list(self._entries.items()):
+            if now - entry[2] > self._ttl_seconds:
+                del self._entries[key]
+
     def get(self, paths, build):
         """paths 任一文件版本变化 (或首次) 时执行 build(), 否则返回上次结果。"""
         paths = tuple(Path(p) for p in paths)
         key = tuple(str(p) for p in paths)
         with self._lock:
+            now = time.monotonic()
+            self._sweep_idle_locked(now)
             version = self._version(paths)
             hit = self._entries.get(key)
             if hit is not None and hit[0] == version:
+                self._entries[key] = (version, hit[1], now)
                 self._entries.move_to_end(key)
                 return hit[1]
             value = build()
-            self._entries[key] = (version, value)
+            self._entries[key] = (version, value, now)
             self._entries.move_to_end(key)
             while len(self._entries) > self._capacity:
                 self._entries.popitem(last=False)
@@ -399,11 +417,25 @@ def load_polygons() -> dict[str, dict]:
     return data
 
 
-def load_pois() -> dict[str, dict]:
-    return _cached("pois", _build_pois)
+def load_pois() -> dict[str, str]:
+    """community_id -> 该小区 POI 块的紧凑 JSON 字符串 (去重后), 按文件版本缓存。
+
+    解析成 Python 对象常驻约 40 MB (dict/str 开销是原始 JSON 的 5 倍), 而访问量极低;
+    改为缓存序列化好的分片字符串 (~8 MB), 接口组装时用 poi_block() 只解码当前用到
+    的小区片段, 用完即弃。重建仍走 _build_pois_fragments 的全量去重。
+    """
+    return _cached("pois", _build_pois_fragments)
 
 
-def _build_pois() -> dict[str, dict]:
+def poi_block(pois_fragments: dict[str, str], community_id) -> dict:
+    """解码单小区 POI 片段; 缺失 (含合并组 fallback 未命中) 返回 {"pois": {}}。"""
+    fragment = pois_fragments.get(community_id) if pois_fragments else None
+    if fragment is None:
+        return {"pois": {}}
+    return json.loads(fragment)
+
+
+def _build_pois_fragments() -> dict[str, str]:
     raw = load_json(get_data_paths()["pois"], {})
 
     # 对每个小区的每类 POI 进行去重
@@ -416,7 +448,10 @@ def _build_pois() -> dict[str, dict]:
     # 全局前缀归并: 兜住词表无法穷举的 "主体+科室/院系" 变体
     merge_prefix_names(result, "hospital")
     merge_prefix_names(result, "school")
-    return result
+    return {
+        community_id: json.dumps(block, ensure_ascii=False, separators=(",", ":"))
+        for community_id, block in result.items()
+    }
 
 
 # 价格槽: 当前有效签约 / 当前有效挂牌 / 过期签约历史; counts 为套数（独立采集时间）
