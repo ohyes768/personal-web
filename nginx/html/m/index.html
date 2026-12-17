@@ -602,7 +602,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '<div class="fm"><div class="v' + neg(lt.ret_3y) + '">' + fmtNum(lt.ret_3y) + '%</div><div class="k">近3年收益</div></div>' +
         '</div>' +
         (trend ? '<div class="fr-trend"><span class="fr-dots">' + trend + '</span><span class="tlabel">近12周</span></div>' +
-        (trend.length > 1 ? '<div class="fr-axis"><span>' + trend[0].week.slice(2, 7) + '</span><span>' + trend[trend.length - 1].week.slice(2, 7) + '</span></div>' : '') : '') +
+        (trend.length > 1 && trend[0] && trend[0].week && trend[trend.length - 1] && trend[trend.length - 1].week ? '<div class="fr-axis"><span>' + trend[0].week.slice(2, 7) + '</span><span>' + trend[trend.length - 1].week.slice(2, 7) + '</span></div>' : '') : '') +
         '</div>';
     });
 
