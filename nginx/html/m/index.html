@@ -553,7 +553,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   /* 排名分位 → 前/后语义：≤50% 显示「前 X%」，>50% 显示「后 Y%」（Y=100-X） */
   function fmtRankPct(v) {
     if (typeof v !== 'number' || !isFinite(v)) return '—';
-    return v <= 50 ? '前 ' + v.toFixed(1) + '%' : '后 ' + (100 - v).toFixed(1) + '%';
+    if (v <= 50) return '前 ' + v.toFixed(1) + '%';
+    /* 后段标警示色：倒数一成内红、其余琥珀 */
+    var tail = (100 - v).toFixed(1);
+    var color = v >= 90 ? 'var(--bad)' : 'var(--warn)';
+    return '<span style="color:' + color + '">后 ' + tail + '%</span>';
   }
 
   function fundState(root, msg, warn) {
@@ -664,6 +668,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '</div>' +
         '<div class="br-stats">' +
         '<div class="br-stat"><div class="v">' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '</div><div class="k">夏普</div></div>' +
+        '<div class="br-stat"><div class="v">' + (typeof it.peer_3m_pct === 'number' ? it.peer_3m_pct.toFixed(1) + '%' : '—') + '</div><div class="k">近3月分位</div></div>' +
         '<div class="br-stat"><div class="v">' + (it.consecutive_weeks !== null && it.consecutive_weeks !== undefined ? it.consecutive_weeks : '—') + '</div><div class="k">连续周</div></div>' +
         '<div class="br-stat"><div class="v">' + years(it) + '</div><div class="k">年度达标</div></div>' +
         '<div class="br-stat"><div class="v' + (typeof it.ret_1y === 'number' ? (it.ret_1y < 0 ? ' neg' : ' pos') : '') + '">' + (typeof it.ret_1y === 'number' ? (it.ret_1y > 0 ? '+' : '') + it.ret_1y.toFixed(0) + '%' : '—') + '</div><div class="k">近1年</div></div>' +
@@ -682,7 +687,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         return it.name + '（夏普 ' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '）';
       }).join('、') + '</div>';
     }
-    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；' +
+    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；近3月分位为雪球当前值（非冻结）。' +
       '完整榜单与走势见 web 端 /funds/sharpe-board。</div>';
     body.innerHTML = h;
   }

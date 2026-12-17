@@ -273,6 +273,9 @@ class SharpeBoardItemDTO(BaseModel):
     peer_years: Optional[dict] = None         # {"2023": 8.2, "2024": None, ...}
     peer_qualified_years: Optional[int] = None  # 达标年数（3 年中）
     peer_window: Optional[list[str]] = None  # 评估年度 ["2023","2024","2025"]
+    # 展示补充（4c）：近3月同类排名分位（雪球阶段业绩·近3月当前值，非冻结口径）
+    peer_3m_pct: Optional[float] = None       # 分位（%，如 37.7）
+    peer_3m_as_of: Optional[str] = None       # 排名数据日期 ISO
 
 
 class SharpeBoardSeriesDTO(BaseModel):

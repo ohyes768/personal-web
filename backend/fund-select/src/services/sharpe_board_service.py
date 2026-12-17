@@ -899,6 +899,29 @@ def aggregate_board(
         it["ret_1y"] = r1
         it["ret_3y"] = r3
 
+    # 4c) 展示补充：近3月同类排名分位（雪球阶段业绩·近3月，与持仓体检同源）。
+    #     v3 冻结口径已不含滚动分位，此字段为「当前值」展示项，不参与统计/排序。
+    page_3m: dict[str, tuple[float | None, str | None]] = {}
+    if page_codes:
+        from src.db.models import FundAchievementRank
+        from src.utils.rank import parse_peer_rank
+        rank_rows = db.execute(
+            select(FundAchievementRank.code, FundAchievementRank.peer_rank,
+                   FundAchievementRank.as_of_date)
+            .where(FundAchievementRank.code.in_(page_codes),
+                   FundAchievementRank.period_kind == "阶段业绩",
+                   FundAchievementRank.period == "近3月")
+        ).all()
+        for code, peer_rank, as_of in rank_rows:
+            parsed = parse_peer_rank(str(peer_rank)) if peer_rank else None
+            if parsed and parsed["total"] > 0:
+                page_3m[code] = (round(parsed["rank"] / parsed["total"] * 100, 1),
+                                 as_of.isoformat() if as_of else None)
+    for it in items_page:
+        p3m = page_3m.get(it["code"], (None, None))
+        it["peer_3m_pct"] = p3m[0]
+        it["peer_3m_as_of"] = p3m[1]
+
     # 5) 周历：52 周窗口内的周一序列；range 在窗口内再裁起点。
     #    364=52×7 恰为 7 的倍数，range 起点与窗口起点都天然在周一网格上，
     #    不再需要旧 365 天方案那套「对齐回周一」的修补（design §5.0）。
