@@ -230,11 +230,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       svg += '<circle cx="' + px.toFixed(1) + '" cy="' + y(m.cy).toFixed(1) + '" r="2.5"' +
         ' fill="var(--card)" stroke="#4a7dbd" stroke-width="1.5"/>';
       var tx = px, anchor = 'middle';
-      if (px < 28) { anchor = 'start'; tx = 2; }
-      else if (px > CHART_W - 28) { anchor = 'end'; tx = CHART_W - 2; }
-      var ty = m.at === 'top' ? y(m.cy) - 5 : y(m.cy) + 12;
-      if (ty < 8) ty = 8;
-      if (ty > CHART_H - 2) ty = CHART_H - 2;
+      if (px < 28) { anchor = 'start'; tx = px + 9; }
+      else if (px > CHART_W - 28) { anchor = 'end'; tx = px - 9; }
+      else { anchor = px < CHART_W / 2 ? 'start' : 'end'; tx = px < CHART_W / 2 ? px + 9 : px - 9; }
+      /* 标签与圆点同高、横向偏开：峰顶/谷底两侧是空白区，永不压线 */
+      var ty = y(m.cy) + 3;
       svg += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '"' +
         ' font-size="8.5" text-anchor="' + anchor + '" fill="var(--text-2)">' + m.text + '</text>';
     });
