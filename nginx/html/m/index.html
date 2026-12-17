@@ -620,15 +620,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       return;
     }
     var onBoard = data.items.filter(function (it) { return it.on_latest_board; })
-      .sort(function (a, b) { return (b.latest_sharpe || 0) - (a.latest_sharpe || 0); })
-      .slice(0, 10);
+      .sort(function (a, b) { return (b.latest_sharpe || 0) - (a.latest_sharpe || 0); });
+    var top = onBoard.slice(0, 10);
     if (onBoard.length === 0) { boardState('最新榜无在榜基金', true); return; }
     var chips = '<span class="sumchip">榜周 ' + (data.latest_published_week || '—') + '</span>' +
       '<span class="sumchip">在榜 ' + onBoard.length + ' 只</span>' +
       '<span class="sumchip' + (data.stale ? ' warn' : '') + '">' + (data.stale ? '本周榜未冻结' : '本周已冻结') + '</span>';
     var h = '<div class="head"><h1>夏普榜单 · 股基三分法</h1><span class="date">' + dateText + '</span></div>' +
       '<div class="sumrow">' + chips + '</div>';
-    onBoard.forEach(function (it, i) {
+    function q12(it) {
+      return (it.near_12w_qualified !== null && it.near_12w_total !== null)
+        ? it.near_12w_qualified + '/' + it.near_12w_total : '—';
+    }
+    function peer(it) { return it.peer_pct !== null && it.peer_pct !== undefined ? '前 ' + it.peer_pct + '%' : '—'; }
+    function years(it) { return it.peer_qualified_years !== null && it.peer_qualified_years !== undefined ? it.peer_qualified_years + '/3 年' : '—'; }
+    top.forEach(function (it, i) {
       var isNew = it.consecutive_weeks !== null && it.consecutive_weeks <= 2;
       h += '<div class="br-row">' +
         '<span class="br-rank">' + (i + 1) + '</span>' +
@@ -637,12 +643,24 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         '<div class="br-code">' + it.code + '</div></div>' +
         '<div class="br-stats">' +
         '<div class="br-stat"><div class="v">' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '</div><div class="k">夏普</div></div>' +
-        '<div class="br-stat"><div class="v">' + (it.consecutive_weeks !== null ? it.consecutive_weeks : '—') + '</div><div class="k">连续周</div></div>' +
-        '<div class="br-stat"><div class="v">' + (typeof it.ret_3y === 'number' ? '+' + it.ret_3y.toFixed(0) + '%' : '—') + '</div><div class="k">近3年</div></div>' +
+        '<div class="br-stat"><div class="v">' + q12(it) + '</div><div class="k">12周达标</div></div>' +
+        '<div class="br-stat"><div class="v">' + peer(it) + '</div><div class="k">同类分位</div></div>' +
+        '<div class="br-stat"><div class="v">' + years(it) + '</div><div class="k">年度达标</div></div>' +
         '</div></div>';
     });
-    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标，每周六冻结；' +
-      '完整榜单与夏普走势见 web 端 /index-trends 与 /funds/sharpe-board。</div>';
+    /* 近期跌出榜：距最新榜周 0-3 周内从榜上消失的基金 */
+    var dropped = data.items.filter(function (it) {
+      if (it.on_latest_board || !it.last_listed_week || !data.latest_published_week) return false;
+      var w = Math.round((new Date(it.last_listed_week) - new Date(data.latest_published_week)) / 604800000);
+      return w >= 0 && w <= 3;
+    }).sort(function (a, b) { return (b.latest_sharpe || 0) - (a.latest_sharpe || 0); }).slice(0, 3);
+    if (dropped.length) {
+      h += '<div class="cand"><b>近期跌出榜：</b>' + dropped.map(function (it) {
+        return it.name + '（夏普 ' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '）';
+      }).join('、') + '</div>';
+    }
+    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；' +
+      '12周达标 = 近12周夏普≥0.8 周数；完整榜单与走势见 web 端 /funds/sharpe-board。</div>';
     body.innerHTML = h;
   }
 
