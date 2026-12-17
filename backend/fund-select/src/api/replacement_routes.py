@@ -20,6 +20,7 @@ from sqlalchemy import select
 from src.db.models import FundAchievementRank, FundPerformance
 from src.db.session import get_db
 from src.scheduler.fund_replacement import EVIDENCE_NAME, WATCHLIST_NAME
+from src.scheduler.replacement_backfill import BACKFILL_NAME
 from src.scheduler.weekly_refresh import HISTORY_PATH
 from src.utils.rank import parse_peer_rank
 
@@ -57,6 +58,8 @@ class ReplacementTrendPoint(BaseModel):
     status: str
     streak: int = 0
     gap_3m_pp: Optional[float] = None
+    # 方案 B：回填点只做展示（东财排名+官方基准自算口径），不参与判定
+    backfill: bool = False
 
 
 class LongTermStat(BaseModel):
@@ -104,6 +107,22 @@ def _latest_and_history(path: Path) -> tuple[Optional[dict], list[dict]]:
                     records.append(record)
     records.sort(key=lambda r: r["week"])
     return (records[-1] if records else None), records[-TREND_WEEKS:][::-1]
+
+
+def _load_backfill(path: Path) -> list[dict]:
+    """回填记录（升序读入后按周倒序返回），文件缺失/畸形行忽略。"""
+    records: list[dict] = []
+    if path.exists():
+        with path.open(encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    record = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(record, dict) and record.get("week") and isinstance(record.get("rows"), list):
+                    records.append(record)
+    records.sort(key=lambda r: r["week"], reverse=True)
+    return records
 
 
 def _watchlist(path: Path) -> dict[str, str]:
@@ -219,6 +238,24 @@ async def replacement_weekly(db=Depends(get_db)) -> ReplacementWeeklyResponse:
                     gap_3m_pp=row.get("gap_3m_pp"),
                 ),
             )
+    # 方案 B 回填：东财排名+官方基准自算的历史周，只补正式证据没有的周，
+    # 点带 backfill=True 由前端画区分样式；不覆盖任何正式周。
+    for record in _load_backfill(evidence_path.with_name(BACKFILL_NAME)):
+        if record["week"] in history_weeks:
+            continue
+        history_weeks.append(record["week"])
+        for row in record["rows"]:
+            code_trend = trend_by_code.setdefault(str(row.get("code")), {})
+            code_trend.setdefault(
+                record["week"],
+                ReplacementTrendPoint(
+                    week=record["week"],
+                    status=str(row.get("status", "unavailable")),
+                    gap_3m_pp=row.get("gap_3m_pp"),
+                    backfill=True,
+                ),
+            )
+    history_weeks = sorted(set(history_weeks), reverse=True)[:TREND_WEEKS]
     rows = sorted(
         (_to_row(r, watchlist) for r in latest["rows"]),
         key=lambda r: (_SEVERITY.get(r.status, 9), -(r.rank_pct if r.rank_pct is not None else 0)),

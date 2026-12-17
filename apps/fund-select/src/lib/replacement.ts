@@ -37,6 +37,8 @@ export interface ReplacementTrendPoint {
   status: ReplacementStatus;
   streak: number;
   gap_3m_pp: number | null;
+  /** 方案 B 回填点：东财排名+官方基准自算口径，仅展示不参与判定 */
+  backfill: boolean;
 }
 
 export interface LongTermStat {

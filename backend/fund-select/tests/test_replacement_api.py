@@ -119,3 +119,26 @@ def test_weekly_empty_evidence(client):
     body = client.get("/api/funds/replacement/weekly").json()
     assert body["week"] == ""
     assert body["funds"] == []
+
+
+def test_weekly_merges_backfill(client):
+    """回填周只进趋势（backfill=True），不覆盖正式周、不影响 current。"""
+    from src.api import replacement_routes as mod
+    bf = mod.HISTORY_PATH.with_name("fund_replacement_backfill.jsonl")
+    bf.write_text(json.dumps({
+        "week": "2026-11-30", "preview": False, "backfill": True,
+        "rows": [
+            {"code": "012124", "name": "博道盛彦混合A", "week": "2026-11-30",
+             "status": "watch", "streak": 0, "source": "eastmoney_backfill",
+             "rank": 4200, "rank_total": 5633, "gap_3m_pp": -1.2},
+        ],
+    }, ensure_ascii=False) + "\n", encoding="utf-8")
+    body = client.get("/api/funds/replacement/weekly").json()
+    assert "2026-11-30" in body["history_weeks"]
+    row = next(f for f in body["funds"] if f["code"] == "012124")
+    bf_point = next(p for p in row["trend"] if p["week"] == "2026-11-30")
+    assert bf_point["backfill"] is True
+    assert bf_point["status"] == "watch"
+    d14 = next(p for p in row["trend"] if p["week"] == "2026-12-14")
+    assert d14["backfill"] is False
+    assert body["funds"][0]["current"]["status"] == "preview"

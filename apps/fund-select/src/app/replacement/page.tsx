@@ -42,6 +42,8 @@ const DOT: Record<string, string> = {
   // 预览周不计分：空心圆与正式周区分，仍清晰可见
   preview: 'border border-ink-muted bg-transparent',
   unavailable: 'bg-gray-400',
+  // 回填点（东财口径，仅展示）：实心但带虚线描边，与正式点区分
+  backfill: 'bg-emerald-400 ring-1 ring-dashed ring-ink-muted',
 };
 
 function fmt(value: number | null | undefined, digits = 2, suffix = ''): string {
@@ -165,8 +167,8 @@ function TrendTimeline({ fund }: { fund: ReplacementFund }) {
         {[...fund.trend].sort((a, b) => a.week.localeCompare(b.week)).map(point => (
           <span
             key={point.week}
-            className={`inline-block w-2.5 h-2.5 rounded-full ${DOT[point.status] ?? 'bg-gray-300'}`}
-            title={`${point.week}：${STATUS_LABEL[point.status] ?? point.status}，连续 ${point.streak} 周`}
+            className={`inline-block w-2.5 h-2.5 rounded-full ${DOT[point.status] ?? 'bg-gray-300'}${point.backfill ? ' opacity-70' : ''}`}
+            title={`${point.week}：${point.backfill ? '回填·东财口径，' : ''}${STATUS_LABEL[point.status] ?? point.status}，连续 ${point.streak} 周`}
           />
         ))}
       </div>
