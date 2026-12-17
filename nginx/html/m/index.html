@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf9f6">
+<title>今日速览</title>
+<link rel="manifest" href="/m/manifest.json" crossorigin="use-credentials">
+<style>
+:root {
+  --bg: #faf9f6;
+  --card: #ffffff;
+  --border: #e8e5df;
+  --text: #2b2926;
+  --text-2: #6f6a61;
+  --text-3: #9b958b;
+  --bad: #c0453e;
+  --warn: #96682a;
+  --ok: #3a9a50;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1b19;
+    --card: #262522;
+    --border: #363430;
+    --text: #e9e6df;
+    --text-2: #b3ada2;
+    --text-3: #807a70;
+    --bad: #e07a6b;
+    --warn: #d3a45c;
+    --ok: #66c17e;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+/* 竖屏优先：整卡布局，360–412px 无横向滚动 */
+.wrap { width: 100%; max-width: 412px; }
+a.card {
+  display: block;
+  padding: 20px 20px 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+a.card:active { opacity: .85; }
+h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.date { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.idx-row { display: flex; align-items: baseline; gap: 8px; }
+.idx-name { font-size: 13px; color: var(--text-2); }
+.close { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.close small { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.pos-row { margin-top: 2px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hint {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(150, 104, 42, .12);
+  color: var(--warn);
+}
+.hint[data-level="low"] { background: rgba(58, 154, 80, .12); color: var(--ok); }
+.hint[data-level="high"] { background: rgba(192, 69, 62, .12); color: var(--bad); }
+.hint[data-level="neutral"] { background: rgba(111, 106, 97, .12); color: var(--text-2); }
+/* 降级信息：不填零、不伪造 */
+.state {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: rgba(192, 69, 62, .08);
+  color: var(--bad);
+}
+.state.warn { background: rgba(150, 104, 42, .1); color: var(--warn); }
+.metrics { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 8px; }
+.metric { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.metric .k { font-size: 13px; color: var(--text-2); }
+.metric .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric .v.na { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.asof { margin-top: 12px; font-size: 11px; color: var(--text-3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="card" href="/index-trends/">
+    <div class="head">
+      <h1>今日速览</h1>
+      <span class="date" id="date-line"></span>
+    </div>
+    <div class="idx-row">
+      <span class="idx-name">沪深300</span>
+      <span class="close" id="close">—</span>
+    </div>
+    <div class="pos-row" id="pos" hidden></div>
+    <!-- 通道提示：仅行情有效且区域已知时显示 -->
+    <span class="hint" id="hint" hidden></span>
+    <!-- 降级原因/状态文案（登录失败与无数据分开） -->
+    <div class="state" id="state" hidden></div>
+    <div class="metrics">
+      <div class="metric"><span class="k">PB 分位（近10年）</span><span class="v" id="pb">—</span></div>
+      <div class="metric"><span class="k">PE-TTM 分位（近10年）</span><span class="v" id="pe">—</span></div>
+      <div class="metric"><span class="k">行情日期</span><span class="v" id="price-asof">—</span></div>
+      <div class="metric"><span class="k">估值日期</span><span class="v" id="val-asof">—</span></div>
+    </div>
+  </a>
+  <noscript><div class="state" style="display:block;margin-top:12px">未启用 JavaScript，无法读取数据。</div></noscript>
+</div>
+<script>
+(function () {
+  'use strict';
+  var FETCH_TIMEOUT = 8000;
+  var URL = '/api/index-trends/indices/000300/status?model=trailing_10y_weekly';
+
+  /* design.md 区域表：region → [区域名, 通道提示, 提示级别] */
+  var REGION = {
+    below_channel: ['通道下方', '偏低，可关注', 'low'],
+    lower:         ['低位',     '偏低，可关注', 'low'],
+    middle:        ['中部',     '中性',        'neutral'],
+    upper:         ['高位',     '偏高，谨慎',   'high'],
+    above_channel: ['通道上方', '偏高，谨慎',   'high']
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  function showState(msg, warn) {
+    var s = el('state');
+    s.hidden = false;
+    s.textContent = msg;
+    s.classList.toggle('warn', !!warn);
+  }
+
+  function setNa(id, text) {
+    var v = el(id);
+    v.textContent = text || '暂无';
+    v.classList.add('na');
+  }
+
+  function fmtPct(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return null;
+    return v.toFixed(1) + '%';
+  }
+
+  /* 估值指标降级：stale 标注过期；empty/error/disabled 标注不可用；缺项单独标注 */
+  function metricInfo(m) {
+    if (!m || typeof m !== 'object') return { text: '数据缺失' };
+    var pct = fmtPct(m.percentile_pct);
+    if (pct !== null) {
+      if (m.state === 'stale') return { text: pct + '（已过期）', warn: true };
+      return { text: pct };
+    }
+    if (m.state === 'stale') return { text: '已过期，暂无分位' };
+    if (m.state === 'disabled') return { text: '估值服务未启用' };
+    if (m.state === 'error') return { text: '估值获取失败' };
+    if (m.state === 'empty') return { text: '暂无估值数据' };
+    return { text: '暂无分位' };
+  }
+
+  function renderMetric(id, m) {
+    var info = metricInfo(m);
+    var v = el(id);
+    v.textContent = info.text;
+    v.classList.toggle('na', info.text.indexOf('%') === -1);
+    v.style.color = info.warn ? 'var(--warn)' : '';
+  }
+
+  function render(data) {
+    // ---- 通道部分：available=false 或行情无效时不输出提示，只给原因 ----
+    if (!data || data.available !== true) {
+      var why = data && data.reason === 'model_not_ready' ? '通道模型尚未就绪'
+        : data && data.reason === 'no_daily_data' ? '暂无行情数据'
+        : data && data.reason === 'invalid_channel' ? '通道数据无效'
+        : '暂无通道数据';
+      showState('速览暂不可用：' + why, true);
+    } else if (data.data_status && data.data_status.state !== 'ok') {
+      // 行情存在但周线数据状态异常：stale 仍显示读数但不给通道判断
+      var ds = data.data_status;
+      var dsMsg = ds.state === 'stale' ? '行情数据已过期'
+        : ds.state === 'empty' ? '暂无行情数据'
+        : ds.state === 'error' ? '行情采集异常' + (ds.reason ? '（' + ds.reason + '）' : '')
+        : '行情数据状态异常';
+      if (ds.state === 'stale') {
+        showState(dsMsg + '，以下读数仅供参考，不作通道判断', true);
+      } else {
+        showState('速览暂不可用：' + dsMsg, true);
+      }
+    }
+    // stale 时显示读数但无提示；error/empty/available=false 时不显示通道读数
+    var chOk = data && data.available === true &&
+      (!data.data_status || data.data_status.state === 'ok' || data.data_status.state === 'stale');
+    if (chOk) {
+      if (typeof data.close === 'number' && isFinite(data.close)) {
+        el('close').innerHTML = data.close.toFixed(2) + '<small>点</small>';
+      }
+      var pos = el('pos');
+      if (typeof data.position_pct === 'number' && isFinite(data.position_pct)) {
+        // 保留原始范围：可 <0 或 >100
+        pos.hidden = false;
+        pos.textContent = '通道位置 ' + data.position_pct.toFixed(1) + '%';
+      }
+      var region = REGION[data.region];
+      // data_status 缺失时不抛 TypeError，仅不放行通道提示
+      if (region && (data.data_status ? data.data_status.state : undefined) === 'ok') {
+        var hint = el('hint');
+        hint.hidden = false;
+        hint.textContent = region[0] + ' · ' + region[1];
+        hint.dataset.level = region[2];
+      } else if (!region) {
+        showState('通道区域未知，暂不给出提示', true);
+      }
+    }
+    if (data && typeof data.price_as_of === 'string') {
+      el('price-asof').textContent = data.price_as_of;
+      el('price-asof').classList.remove('na');
+    } else {
+      setNa('price-asof', '行情日期未知');
+    }
+
+    // ---- 估值部分：单独降级，缺项不填零 ----
+    var val = data && data.valuation;
+    if (!val || typeof val !== 'object') {
+      setNa('pb', '估值不可用');
+      setNa('pe', '估值不可用');
+      setNa('val-asof', '估值日期未知');
+    } else {
+      renderMetric('pb', val.metrics && val.metrics.pb_mcw);
+      renderMetric('pe', val.metrics && val.metrics.pe_ttm_mcw);
+      // 估值日期按 design.md 用顶层 valuation.as_of（PE 主口径快照），缺失回退 pb_mcw.as_of
+      var valAsOf = typeof val.as_of === 'string' ? val.as_of
+        : (val.metrics && val.metrics.pb_mcw && typeof val.metrics.pb_mcw.as_of === 'string' ? val.metrics.pb_mcw.as_of : null);
+      if (valAsOf !== null) {
+        el('val-asof').textContent = valAsOf;
+        el('val-asof').classList.remove('na');
+        if (val.state === 'stale' || (val.metrics.pb_mcw && val.metrics.pb_mcw.state === 'stale')) {
+          el('val-asof').style.color = 'var(--warn)';
+        }
+      } else {
+        setNa('val-asof', '估值日期未知');
+      }
+    }
+  }
+
+  (function () {
+    var d = new Date();
+    var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+    el('date-line').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
+  })();
+
+  /* 每次打开仅一次请求 */
+  fetch(URL, { cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+    .then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        throw { auth: true, message: '登录失败：需要账号密码或有效证书' };
+      }
+      if (!res.ok) throw { message: '请求失败（HTTP ' + res.status + '）' };
+      return res.json();
+    })
+    .then(render)
+    .catch(function (err) {
+      if (err && err.name === 'TimeoutError') {
+        showState('读取超时，请稍后重开页面', true);
+      } else if (err && err.auth) {
+        showState(err.message, true);   // 登录失败单独显示
+      } else if (err instanceof SyntaxError) {
+        showState('数据格式异常，暂不可读', true);
+      } else if (err && err.message) {
+        showState(err.message, true);   // HTTP 500/502 等按原始信息显示
+      } else {
+        showState('网络不可用，暂无法读取数据', true);
+      }
+    });
+})();
+</script>
+</body>
+</html>
