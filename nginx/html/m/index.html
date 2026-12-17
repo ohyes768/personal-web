@@ -93,9 +93,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .metric .v.na { font-size: 11px; font-weight: 500; color: var(--text-3); }
 .chart { margin-top: 8px; }
 .chart svg { display: block; width: 100%; height: auto; }
-.chart-note { margin-top: 2px; font-size: 10px; color: var(--text-3); }
-.chart-note span + span { margin-left: 10px; }
-.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 .asof { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 
 @media (max-width: 359px) { .metrics.grid2 { grid-template-columns: 1fr; } }
@@ -252,12 +249,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
           ' font-size="8.5" text-anchor="' + anchor + '" fill="var(--text-3)">' + dv.slice(2, 7) + '</text>';
       }
     }
+    /* 图例：图内右上角小字 */
+    if (noteHtml) {
+      svg += '<text x="' + (CHART_W - 2) + '" y="8" font-size="8.5" text-anchor="end" fill="var(--text-3)">' + noteHtml + '</text>';
+    }
     svg += '</svg>';
-    var note = '<div class="chart-note">' +
-      (noteHtml ? '<span style="float:right">' + noteHtml + '</span>' : '') + '</div>';
     var box = el(root, 'chart');
     box.hidden = false;
-    box.innerHTML = svg + note;
+    box.innerHTML = svg;
   }
 
   /* 最高/最低点标注：在价格序列上找极值，标签带缩写日期（YY-MM） */
@@ -344,7 +343,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         { color: 'rgba(150,104,42,.5)', width: 1.2, dash: '4 3', points: mid },
         { color: 'rgba(150,104,42,.35)', width: 1, points: lower },
         { color: '#4a7dbd', width: 2, points: price }
-      ], weeks[0], weeks[weeks.length - 1], '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>价格</i>' +
+      ], weeks[0], weeks[weeks.length - 1], '价格（通道末端为投影）' +
         (chart.extension_series ? '<i style="font-style:normal;color:var(--text-3)">（通道末端为投影）</i>' : ''),
         hiLoMarkers(price, weeks), weeks);
     }
@@ -377,8 +376,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       drawChart(root,
         [{ color: '#4a7dbd', width: 2, points: closes }],
         bars[0].date || '', last.date || '',
-        '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>周收盘' +
-        (last.partial ? '（本周进行中）' : '') + '</i>',
+        '周收盘' + (last.partial ? '（本周进行中）' : ''),
         hiLoMarkers(closes, bars.map(function (b) { return b.date; })),
         bars.map(function (b) { return b.date; }));
     }
