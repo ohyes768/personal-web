@@ -15,6 +15,8 @@
   --text-2: #6f6a61;
   --text-3: #9b958b;
   --bad: #c0453e;
+  --up: #c0453e;
+  --down: #3a9a50;
   --warn: #96682a;
   --ok: #3a9a50;
 }
@@ -27,6 +29,8 @@
     --text-2: #b3ada2;
     --text-3: #807a70;
     --bad: #e07a6b;
+    --up: #e07a6b;
+    --down: #66c17e;
     --warn: #d3a45c;
     --ok: #66c17e;
   }
@@ -370,7 +374,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var chg = (last.close - prev.close) / prev.close * 100;
       pos.hidden = false;
       pos.textContent = '本周 ' + (chg > 0 ? '+' : '') + chg.toFixed(2) + '%';
-      pos.style.color = chg > 0 ? 'var(--ok)' : (chg < 0 ? 'var(--bad)' : '');
+      pos.style.color = chg > 0 ? 'var(--up)' : (chg < 0 ? 'var(--down)' : '');
     }
     renderValuation(root, val);
     /* 纯价格 sparkline（无通道指数）——同样只加分不添乱 */
