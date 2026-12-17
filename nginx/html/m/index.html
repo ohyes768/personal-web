@@ -343,8 +343,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         { color: 'rgba(150,104,42,.5)', width: 1.2, dash: '4 3', points: mid },
         { color: 'rgba(150,104,42,.35)', width: 1, points: lower },
         { color: '#4a7dbd', width: 2, points: price }
-      ], weeks[0], weeks[weeks.length - 1], '价格（通道末端为投影）' +
-        (chart.extension_series ? '<i style="font-style:normal;color:var(--text-3)">（通道末端为投影）</i>' : ''),
+      ], weeks[0], weeks[weeks.length - 1], '价格' +
+        (chart.extension_series ? '（通道末端为投影）' : ''),
         hiLoMarkers(price, weeks), weeks);
     }
     } catch (e) { /* 图渲染失败静默隐藏，读数不受影响 */ el(root, 'chart').hidden = true; }
