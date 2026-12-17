@@ -251,16 +251,14 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       if (typeof data.close === 'number' && isFinite(data.close)) {
         el(root, 'close').innerHTML = data.close.toFixed(2) + '<small>点</small>';
       }
-      var pos = el(root, 'pos');
-      if (typeof data.position_pct === 'number' && isFinite(data.position_pct)) {
-        pos.hidden = false;
-        pos.textContent = '通道位置 ' + data.position_pct.toFixed(1) + '%';
-      }
       var region = REGION[data.region];
+      /* 通道位置与提示合并为一个胶囊，省一行高度 */
       if (region && (data.data_status ? data.data_status.state : undefined) === 'ok') {
         var hint = el(root, 'hint');
         hint.hidden = false;
-        hint.textContent = region[0] + ' · ' + region[1];
+        hint.textContent = typeof data.position_pct === 'number' && isFinite(data.position_pct)
+          ? '通道位置 ' + data.position_pct.toFixed(1) + '% · ' + region[1]
+          : region[0] + ' · ' + region[1];
         hint.dataset.level = region[2];
       } else if (!region) {
         showState(root, '通道区域未知，暂不给出提示', true);
