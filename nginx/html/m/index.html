@@ -62,7 +62,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .date { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .idx-row { display: flex; align-items: baseline; gap: 8px; }
-.idx-name { font-size: 13px; color: var(--text-2); }
 .close { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .close small { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
 .pos-row { margin-top: 2px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -95,6 +94,12 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
 .metric .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .metric .v.na { font-size: 12px; font-weight: 500; color: var(--text-3); }
 .asof { margin-top: 12px; font-size: 11px; color: var(--text-3); }
+/* 迷你曲线图：SVG 自绘，无图表库 */
+.chart { margin-top: 12px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart-note { margin-top: 4px; font-size: 10px; color: var(--text-3); }
+.chart-note span + span { margin-left: 10px; }
+.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 </style>
 <body>
 <div class="wrap" id="cards">
@@ -165,8 +170,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     v.style.color = info.warn ? 'var(--warn)' : '';
   }
 
-  function renderValuation(root, val) {
-    if (!val || typeof val !== 'object') {
+  function renderValuation(root, val) {    if (!val || typeof val !== 'object') {
       setNa(root, 'pb', '估值不可用');
       setNa(root, 'pe', '估值不可用');
       setNa(root, 'val-asof', '估值日期未知');
@@ -187,7 +191,44 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     }
   }
 
-  function renderChannelCard(root, data) {
+  /* ---- 迷你曲线图：纯 SVG，无图表库 ----
+     series: [{color, width, dash?, points:[y]}]，所有系列等长、x 均匀分布 */
+  var CHART_W = 320, CHART_H = 110, CHART_MAX_POINTS = 130;
+  function drawChart(root, seriesList, firstDate, lastDate, noteHtml) {
+    var n = seriesList[0] && seriesList[0].points ? seriesList[0].points.length : 0;
+    if (!n) { el(root, 'chart').hidden = true; return; }
+    var step = Math.max(1, Math.ceil(n / CHART_MAX_POINTS));
+    var all = [];
+    seriesList.forEach(function (s) {
+      for (var i = 0; i < s.points.length; i += step) all.push(s.points[i]);
+    });
+    if (!all.length) { el(root, 'chart').hidden = true; return; }
+    var min = Math.min.apply(null, all), max = Math.max.apply(null, all);
+    var pad = (max - min) * 0.08 || 1;
+    min -= pad; max += pad;
+    var x = function (i) { return (i / (n - 1)) * CHART_W; };
+    var y = function (v) { return CHART_H - ((v - min) / (max - min)) * CHART_H; };
+    var svg = '<svg viewBox="0 0 ' + CHART_W + ' ' + CHART_H + '" role="img" aria-label="价格走势图">';
+    seriesList.forEach(function (s) {
+      var pts = [];
+      for (var i = 0; i < s.points.length; i += step) {
+        if (s.points[i] === null || !isFinite(s.points[i])) continue;
+        pts.push(x(i).toFixed(1) + ',' + y(s.points[i]).toFixed(1));
+      }
+      if (pts.length < 2) return;
+      svg += '<polyline fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 1.5) + '"' +
+        (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + ' points="' + pts.join(' ') + '"/>';
+    });
+    svg += '</svg>';
+    var note = '<div class="chart-note">' +
+      '<span>' + firstDate + '</span><span>' + lastDate + '</span>' +
+      (noteHtml ? '<span style="float:right">' + noteHtml + '</span>' : '') + '</div>';
+    var box = el(root, 'chart');
+    box.hidden = false;
+    box.innerHTML = svg + note;
+  }
+
+  function renderChannelCard(root, data, chart) {
     if (!data || data.available !== true) {
       var why = data && data.reason === 'model_not_ready' ? '通道模型尚未就绪'
         : data && data.reason === 'no_daily_data' ? '暂无行情数据'
@@ -234,6 +275,26 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       setNa(root, 'price-asof', '行情日期未知');
     }
     renderValuation(root, data && data.valuation);
+
+    /* 价格 + 通道带（上/中/下轨）：x 对齐到周格，通道点每周都有，价格仅 Fit 周内有 */
+    if (chart && chart.fit_series && Array.isArray(chart.fit_series.weeks) && chart.fit_series.weeks.length > 1) {
+      var weeks = chart.fit_series.weeks;
+      var closeByWeek = {};
+      (chart.bars || []).forEach(function (b) { closeByWeek[b.week_start] = b.close; });
+      var mid = [], upper = [], lower = [], price = [];
+      weeks.forEach(function (w, i) {
+        mid.push(chart.fit_series.mid ? chart.fit_series.mid[i] : null);
+        upper.push(chart.fit_series.upper ? chart.fit_series.upper[i] : null);
+        lower.push(chart.fit_series.lower ? chart.fit_series.lower[i] : null);
+        price.push(typeof closeByWeek[w] === 'number' ? closeByWeek[w] : null);
+      });
+      drawChart(root, [
+        { color: 'rgba(150,104,42,.35)', width: 1, points: upper },
+        { color: 'rgba(150,104,42,.5)', width: 1.2, dash: '4 3', points: mid },
+        { color: 'rgba(150,104,42,.35)', width: 1, points: lower },
+        { color: '#4a7dbd', width: 2, points: price }
+      ], weeks[0], weeks[weeks.length - 1], '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>价格</i>');
+    }
   }
 
   function renderPriceCard(root, prices, val) {
@@ -262,6 +323,14 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
       setNa(root, 'price-asof', '行情日期未知');
     }
     renderValuation(root, val);
+    /* 纯价格 sparkline（无通道指数） */
+    if (bars.length > 1) {
+      var closes = bars.map(function (b) { return typeof b.close === 'number' ? b.close : null; });
+      drawChart(root,
+        [{ color: '#4a7dbd', width: 2, points: closes }],
+        bars[0].date || '', last.date || '',
+        '<i style="font-style:normal"><span class="legend-dot" style="background:#4a7dbd"></span>周收盘</i>');
+    }
   }
 
   function fetchJson(url) {
@@ -279,11 +348,12 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     return '<a class="card" href="/index-trends/">' +
       '<div class="head"><h1>' + card.name + '</h1>' +
       '<span class="date" data-id="date-line"></span></div>' +
-      '<div class="idx-row"><span class="idx-name">' + card.name + '</span>' +
+      '<div class="idx-row">' +
       '<span class="close" data-id="close">—</span></div>' +
       '<div class="pos-row" data-id="pos" hidden></div>' +
       '<span class="hint" data-id="hint" hidden></span>' +
       '<div class="state" data-id="state" hidden></div>' +
+      '<div class="chart" data-id="chart"></div>' +
       '<div class="metrics">' +
       '<div class="metric"><span class="k">PB 分位（近10年）</span><span class="v" data-id="pb">—</span></div>' +
       '<div class="metric"><span class="k">PE-TTM 分位（近10年）</span><span class="v" data-id="pe">—</span></div>' +
@@ -319,11 +389,15 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .5px; }
     el(node, 'date-line').textContent = dateText;
 
     if (card.channel) {
-      fetchJson(card.url).then(function (data) { renderChannelCard(node, data); })
+      Promise.all([
+        fetchJson(card.url),
+        fetchJson('/api/index-trends/indices/' + card.code + '/chart?model=kind:trailing_10y_weekly')
+          .catch(function () { return null; })  /* 图是加分项：拿不到不影响读数 */
+      ]).then(function (r) { renderChannelCard(node, r[0], r[1]); })
         .catch(function (err) { handleErr(node, err); });
     } else {
       Promise.all([
-        fetchJson('/api/index-trends/indices/' + card.code + '/prices?weeks=20'),
+        fetchJson('/api/index-trends/indices/' + card.code + '/prices?weeks=52'),
         fetchJson('/api/index-trends/indices/' + card.code + '/valuation')
       ]).then(function (r) { renderPriceCard(node, r[0], r[1]); })
         .catch(function (err) { handleErr(node, err); });
