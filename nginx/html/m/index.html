@@ -986,14 +986,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       priceVal.classList.add('na');
       priceSub.textContent = '暂无该月有效价格样本';
     }
-    /* 独立均价走势图：整段显示与否跟随数据点数，副注说明口径 */
+    /* 独立均价走势图：只看最近两年（24 个月），整段显示与否跟随数据点数 */
+    var chartPoints = sum.priceTrend.slice(-24);
     var chartSec = document.getElementById('house-chart-sec');
     var chartTitle = document.getElementById('house-chart-title');
-    drawPriceChart(document.getElementById('house-chart'), document.getElementById('house-chart-axis'), sum.priceTrend);
+    drawPriceChart(document.getElementById('house-chart'), document.getElementById('house-chart-axis'), chartPoints);
     var hasChart = !document.getElementById('house-chart').hasAttribute('hidden');
     chartSec.hidden = !hasChart;
-    if (hasChart && sum.priceTrend.length) {
-      chartTitle.textContent = '滨江区样本均价走势（' + sum.priceTrend[0].month.slice(0, 4) + ' 年起 · 趋势参考，样本逐月变化）';
+    if (hasChart && chartPoints.length) {
+      chartTitle.textContent = '滨江区样本均价走势（近两年 · 趋势参考，样本逐月变化）';
     }
 
     /* 四街道两行并列，不按涨跌排名 */
