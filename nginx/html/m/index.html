@@ -183,6 +183,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-cell .k { font-size: 11px; color: var(--text-2); }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .house-cell .v.na { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.house-cell-sub { font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .house-note { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 .house-retry { display: block; width: 100%; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 0; border-radius: 10px; cursor: pointer; }
 </style>
@@ -810,7 +811,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }
     }
 
-    /* 四街道：固定顺序按名匹配，月与 data.month 相同且值有效才展示；缺价处显示「—」 */
+    /* 四街道：固定顺序按名匹配，月与 data.month 相同且值有效才展示；缺价处显示「—」。
+       环比与签约套数为服务端已算好的汇总（固定样本环比、采集月窗口套数），缺省不补零 */
     var streets = Array.isArray(d.streets) ? d.streets : [];
     for (var s = 0; s < HOUSE_STREETS.length; s++) {
       var name = HOUSE_STREETS[s], found = null;
@@ -818,11 +820,18 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         var st = streets[j];
         if (st && st.name === name && st.month === month &&
             st.current && typeof st.current === 'object' && fmtMoney(st.current.avg_price) !== null) {
-          found = { price: st.current.avg_price };
+          found = {
+            price: st.current.avg_price,
+            mom: typeof st.mom_percent === 'number' && isFinite(st.mom_percent) ? st.mom_percent : null,
+            deals: typeof st.current.deal_count === 'number' && st.current.deal_count >= 0 ? st.current.deal_count : null
+          };
           break;
         }
       }
-      out.streets.push({ name: name, price: found ? found.price : null });
+      out.streets.push({ name: name,
+        price: found ? found.price : null,
+        mom: found ? found.mom : null,
+        deals: found ? found.deals : null });
     }
     return out;
   }
@@ -882,6 +891,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       cell.appendChild(k);
       cell.appendChild(document.createElement('br'));
       cell.appendChild(v);
+      /* 副行：环比（固定样本，服务端已算）与近 30 日签约套数；缺失项省略 */
+      var bits = [];
+      if (st.mom !== null) {
+        var arrow = st.mom > 0 ? '↑' : (st.mom < 0 ? '↓' : '');
+        bits.push(arrow === '' ? '环比持平' : '环比 ' + arrow + Math.abs(st.mom).toFixed(1) + '%');
+      }
+      if (st.deals !== null) bits.push('签约 ' + st.deals + ' 套');
+      if (bits.length) {
+        var sub = document.createElement('span');
+        sub.className = 'house-cell-sub';
+        sub.textContent = bits.join(' · ');
+        cell.appendChild(document.createElement('br'));
+        cell.appendChild(sub);
+      }
       grid.appendChild(cell);
     });
   }
