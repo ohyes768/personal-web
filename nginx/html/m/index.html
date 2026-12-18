@@ -575,7 +575,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var FUND_URL = '/api/funds/replacement/weekly';  // nginx /funds/api/funds/ 原样转发后端
 
   var STATUS_TEXT = { normal: '正常', watch: '落后', consider_replace: '考虑换出',
-                      preview: '预览', unavailable: '无数据' };
+                      preview: '实时', unavailable: '无数据' };
   var STATUS_COLOR = { normal: 'var(--ok)', watch: 'var(--warn)', consider_replace: 'var(--bad)',
                        preview: 'var(--text-3)', unavailable: 'var(--text-3)' };
   var TREND_DOT = { normal: 'normal', watch: 'watch', consider_replace: 'consider_replace',
@@ -607,7 +607,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (!data || !data.week) { fundState(document.getElementById('fund-card'), '暂无周检数据', true); return; }
     var body = document.getElementById('fund-body');
     var chips = '<span class="sumchip' + (data.preview ? ' warn' : ' good') + '">' +
-      (data.preview ? '周中预览（不计量）' : '正式计周') + '</span>' +
+      (data.preview ? '本周实时 · 周六正式记账' : '周六已正式记账') + '</span>' +
       '<span class="sumchip">' + data.total + ' 只持仓</span>' +
       (data.failed ? '<span class="sumchip warn">' + data.failed + ' 只取数失败</span>' : '') +
       (data.new_candidates ? '<span class="sumchip bad">新候选 ' + data.new_candidates + '</span>' : '');
@@ -628,7 +628,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         else if (t.status === 'preview' && typeof t.rank_pct === 'number' && t.rank_pct > 66.7 &&
                  typeof t.gap_3m_pp === 'number' && t.gap_3m_pp < 0) {
           cls = 'preview-warn';
-          note = '预览（正式计将落后）';
+          note = '实时：按正式规则本周将记落后';
         }
         return '<span class="dot ' + cls + '" title="' + t.week + '：' + note + '"></span>';
       }).join('');
@@ -652,7 +652,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     });
 
     h += '<div class="foot">落后 = 近3月同类分位后1/3 且 3月跑输基准；连续4周落后且近半年也跑输才记「考虑换出」' +
-      '；预览周不计量。近1年/近3年为长窗口选基参考。计分由服务端每周六 11:45 执行。</div>';
+      '。实时快照只看现状，连续周只在每周六 11:45 正式记账。近1年/近3年为长窗口选基参考。</div>';
     body.innerHTML = h;
   }
 

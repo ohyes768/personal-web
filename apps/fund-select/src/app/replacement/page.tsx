@@ -67,7 +67,7 @@ function rankPct(value: number | null | undefined): { text: string; tone: string
 function OverviewCard({ data }: { data: ReplacementWeekly }) {
   const items = [
     { label: '快照周', value: data.week || '—' },
-    { label: '快照类型', value: data.preview ? '周中预览（不计量）' : '正式计周' },
+    { label: '快照类型', value: data.preview ? '本周实时 · 周六正式记账' : '周六已正式记账' },
     { label: '检查持仓', value: `${data.total} 只` },
     { label: '取数失败', value: `${data.failed} 只` },
     { label: '新候选', value: data.new_candidates > 0 ? `${data.new_candidates} 只` : '无' },
@@ -331,7 +331,7 @@ export default function ReplacementPage() {
               <CandidateTable candidates={displayCandidates} />
             </Section>
             <p className="mt-4 text-xs text-ink-muted">
-              计分由服务端定时任务每周六 11:45（北京时间）执行；预览周不计量、不延续连续周数。
+              你打开页面看到的是实时快照；「连续落后」只在每周六 11:45（北京时间）正式记账，实时快照不记账。
               连续 4 周落后且近半年跑输基准才记「考虑换出」。本页为只读展示，不构成交易建议。
             </p>
           </>
