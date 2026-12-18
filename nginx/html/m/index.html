@@ -231,6 +231,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 #house-chart .dot { fill: #4a7dbd; }
 #house-chart .grid { stroke: var(--border); stroke-width: 1; }
 #house-chart text { font-size: 9px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.house-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.house-badge { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-badge.down { color: #1d9a6c; }
+.house-badge.up { color: #c0564a; }
 .house-axis { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .house-chart-note { margin-top: 4px; font-size: 10px; color: var(--text-3); }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
@@ -290,7 +294,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       <div class="house-streets" id="house-streets"></div>
     </div>
     <div class="house-sec" id="house-chart-sec" hidden>
-      <div class="house-lab" id="house-chart-title">滨江区样本均价走势</div>
+      <div class="house-chart-head"><span class="house-lab" id="house-chart-title">滨江区样本均价走势</span><span class="house-badge" id="house-chart-badge" hidden></span></div>
       <svg id="house-chart" hidden aria-hidden="true"></svg>
       <div class="house-axis" id="house-chart-axis"></div>
     </div>
@@ -925,7 +929,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     return out;
   }
 
-  /* 滨江区均价走势：卡片下方独立 SVG 图，带纵轴参考线与横轴时间标签。
+  /* 滨江区均价走势：卡片下方独立 SVG 图，带横轴时间标签与区间涨跌徽章。
      注意 SVGElement 不是 HTMLElement，.hidden 属性无效，必须用 attribute 操作 */
   function drawPriceChart(svg, axisDiv, points) {
     svg.textContent = '';
@@ -948,20 +952,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     });
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.setAttribute('preserveAspectRatio', 'none');
-    /* 纵轴参考线：min / max 两档，右端标数值 */
-    function refLine(y, label) {
-      var ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('class', 'grid');
-      ln.setAttribute('x1', PAD_L); ln.setAttribute('x2', W - PAD_R);
-      ln.setAttribute('y1', y); ln.setAttribute('y2', y);
-      svg.appendChild(ln);
-      var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', W - PAD_R + 4); tx.setAttribute('y', y + 3);
-      tx.textContent = (Math.round(label / 100) / 10).toFixed(1) + 'k';
-      svg.appendChild(tx);
-    }
-    refLine(PAD_T, max);
-    refLine(H - PAD_B, min);
     /* 面积 + 折线 + 末点 */
     var area = document.createElementNS(NS, 'polygon');
     var base = (H - PAD_B).toFixed(1);
@@ -1036,15 +1026,28 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       priceVal.classList.add('na');
       priceSub.textContent = '暂无该月有效价格样本';
     }
-    /* 独立均价走势图：只看最近两年（24 个月），整段显示与否跟随数据点数 */
+    /* 独立均价走势图：只看最近两年（24 个月），整段显示与否跟随数据点数；
+       区间涨跌徽章 = 两年窗口首→末的变化，一眼看出这段时间是涨是跌 */
     var chartPoints = sum.priceTrend.slice(-24);
     var chartSec = document.getElementById('house-chart-sec');
     var chartTitle = document.getElementById('house-chart-title');
+    var badge = document.getElementById('house-chart-badge');
     drawPriceChart(document.getElementById('house-chart'), document.getElementById('house-chart-axis'), chartPoints);
     var hasChart = !document.getElementById('house-chart').hasAttribute('hidden');
     chartSec.hidden = !hasChart;
-    if (hasChart && chartPoints.length) {
-      chartTitle.textContent = '滨江区样本均价走势（近两年 · 趋势参考，样本逐月变化）';
+    badge.setAttribute('hidden', '');
+    badge.className = 'house-badge';
+    if (hasChart && chartPoints.length >= 2) {
+      chartTitle.textContent = '滨江区样本均价走势（近两年 · 趋势参考）';
+      var first = chartPoints[0].price, lastP = chartPoints[chartPoints.length - 1].price;
+      if (first > 0 && isFinite(first) && isFinite(lastP)) {
+        var chg = (lastP / first - 1) * 100;
+        var arrow = chg > 0.05 ? '↑' : (chg < -0.05 ? '↓' : '→');
+        badge.textContent = '近两年 ' + arrow + Math.abs(chg).toFixed(1) + '%';
+        if (chg < -0.05) badge.classList.add('down');
+        else if (chg > 0.05) badge.classList.add('up');
+        badge.removeAttribute('hidden');
+      }
     }
 
     /* 四街道两行并列，不按涨跌排名 */
