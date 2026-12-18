@@ -137,13 +137,6 @@ class ReceiveService : Service() {
         return START_STICKY
     }
 
-    /** Android 15+ caps dataSync foreground services; the system calls this when the cap is hit. */
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        DiagLog.log("auto-receive", "foreground service timed out")
-        ReceiveState.set(ReceiveStatus.Stopped)
-        stopSelf()
-    }
-
     override fun onDestroy() {
         if (loop != null) {
             loop = null
@@ -176,7 +169,7 @@ class ReceiveService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
