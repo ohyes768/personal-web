@@ -5,7 +5,7 @@ import math
 import re
 from collections import defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from src.services import price_policy
 from src.services.community_admission import community_views
@@ -179,6 +179,16 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                 if previous:
                     street_previous[row['street']].append(previous[1])
 
+    # 区域租售比汇总：有当月价 + 有效租金的小区取中位数（月数）。
+    # 只做服务端汇总，前端速览不得从 rows 明细重算。rent_stale 只计数不剔除：
+    # 中位数对个别过期样本不敏感，剔除反而会悄悄改变样本口径。
+    rent_ratios = sorted(row['rent_to_sale_ratio'] for row in rows
+                         if row['rent_to_sale_ratio'] and _positive(row['rent_to_sale_ratio']))
+    rent_summary = None
+    if rent_ratios:
+        rent_summary = {'median_ratio': median(rent_ratios), 'sample_count': len(rent_ratios),
+                        'stale_count': sum(1 for row in rows if row.get('rent_stale'))}
+
     # Signed-count aggregation runs BEFORE the card loop: street_counts feeds the
     # cards' 当月/上月 columns. Month keys are CAPTURE months (30-day-window
     # snapshots; the deal month is unknown to us), aligned with latest_signings.
@@ -270,6 +280,6 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                 street_trends[street].append({'month': m, 'avg_price': int(mean(values)),
                                               'community_count': len(values)})
     return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly,
-            'signings_trend': signings_trend,
+            'signings_trend': signings_trend, 'rent_summary': rent_summary,
             'region_trend': region_trend,
             'street_trends': [{'name': s, 'points': street_trends[s]} for s in STREETS]}

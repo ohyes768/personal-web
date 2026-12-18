@@ -258,6 +258,8 @@ def test_rental_ratio_reuses_only_matching_fresh_qualified_samples(overview):
         assert rows[cid]['rent_sample_count'] == count
         assert rows[cid]['rent_captured_at'] == captured
         assert rows[cid]['rent_stale'] is stale
+    # 区域汇总：只有有租售比的小区进中位数，过期样本计入但只体现在 stale_count
+    assert data['rent_summary'] == {'median_ratio': 800, 'sample_count': 2, 'stale_count': 1}
 
 
 def test_monthly_totals_group_by_capture_month_and_compute_mom(overview):
@@ -320,6 +322,6 @@ def test_empty_directory_keeps_four_empty_cards(overview):
         {'name': street, 'month': None, 'previous_month': None,
          'current': dict(empty_month), 'previous': dict(empty_month), 'mom_percent': None}
         for street in ('西兴', '长河', '浦沿', '滨盛')
-    ], 'latest_signings': None, 'signings_trend': [], 'region_trend': [], 'street_trends': [
+    ], 'latest_signings': None, 'signings_trend': [], 'rent_summary': None, 'region_trend': [], 'street_trends': [
         {'name': street, 'points': []} for street in ('西兴', '长河', '浦沿', '滨盛')
     ]}

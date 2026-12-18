@@ -225,7 +225,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-sec { margin-top: 6px; }
 .house-lab { font-size: 11px; color: var(--text-2); }
 .house-sub { margin-top: 2px; font-size: 11px; color: var(--text-3); }
-#house-chart { width: 100%; height: 96px; display: block; margin-top: 8px; }
+#house-chart { width: 100%; height: 104px; display: block; margin-top: 8px; }
 #house-chart .line { fill: none; stroke: #4a7dbd; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 #house-chart .area { fill: rgba(74, 125, 189, .10); }
 #house-chart .dot { fill: #4a7dbd; }
@@ -235,6 +235,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-badge { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .house-badge.down { color: #1d9a6c; }
 .house-badge.up { color: #c0564a; }
+.house-rent-yield { font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.peak-dot { fill: #c0564a; }
+.valley-dot { fill: #1d9a6c; }
+.peak-label, .valley-label { font-size: 8px; }
 .house-axis { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .house-chart-note { margin-top: 4px; font-size: 10px; color: var(--text-3); }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
@@ -297,6 +301,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       <div class="house-chart-head"><span class="house-lab" id="house-chart-title">滨江区样本均价走势</span><span class="house-badge" id="house-chart-badge" hidden></span></div>
       <svg id="house-chart" hidden aria-hidden="true"></svg>
       <div class="house-axis" id="house-chart-axis"></div>
+    </div>
+    <div class="house-sec" id="house-rent-sec" hidden>
+      <div class="house-lab">区域租售比中位数</div>
+      <div class="idx-row"><span class="close" id="house-rent-ratio">—</span><span class="house-rent-yield" id="house-rent-yield"></span></div>
+      <div class="house-sub" id="house-rent-sub">未读取</div>
     </div>
     <div class="state" id="house-state" hidden></div>
     <div class="house-note">透明售房网 · 收录小区样本，非官方全区成交数据</div>
@@ -872,7 +881,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (!data || data.success !== true || !data.data || typeof data.data !== 'object') return null;
     var d = data.data;
     var month = typeof d.month === 'string' ? d.month : null;
-    var out = { month: month, sign: null, region: null, streets: [], priceTrend: [], signTrend: [] };
+    var out = { month: month, sign: null, region: null, streets: [], priceTrend: [], signTrend: [], rent: null };
 
     /* 近 30 日签约：直接用接口合计，不用街道套数求和替代；0 是有效观察 */
     var ls = d.latest_signings && typeof d.latest_signings === 'object' ? d.latest_signings : null;
@@ -902,6 +911,13 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
           out.signTrend.push({ month: sp.month, total: sp.total });
         }
       }
+    }
+
+    /* 区域租售比汇总：服务端已算好的中位数（月数）与样本数，不从明细重算 */
+    var rs = d.rent_summary && typeof d.rent_summary === 'object' ? d.rent_summary : null;
+    if (rs && typeof rs.median_ratio === 'number' && isFinite(rs.median_ratio) && rs.median_ratio > 0 &&
+        typeof rs.sample_count === 'number' && rs.sample_count > 0) {
+      out.rent = { median: rs.median_ratio, count: rs.sample_count };
     }
 
     /* 四街道：固定顺序按名匹配，月与 data.month 相同且值有效才展示；缺价处显示「—」。
@@ -940,7 +956,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       return;
     }
     var NS = 'http://www.w3.org/2000/svg';
-    var W = 440, H = 96, PAD_L = 4, PAD_R = 34, PAD_T = 8, PAD_B = 6;
+    var W = 440, H = 104, PAD_L = 4, PAD_R = 34, PAD_T = 14, PAD_B = 12;
     var values = points.map(function (p) { return p.price; });
     var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
     if (max - min < 100) { max = min + 100; }  /* 防止噪声放大：跨度不足 100 时撑开 */
@@ -964,7 +980,32 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     pl.setAttribute('class', 'line');
     pl.setAttribute('points', coords.map(function (c) { return c[0] + ',' + c[1]; }).join(' '));
     svg.appendChild(pl);
-    var last = coords[coords.length - 1];
+    /* 峰谷标注：两年窗口内的最高/最低点，红=峰、绿=谷，带月份小标签；
+       峰/谷与末点重合时不重复画 */
+    function markPoint(idx, cls) {
+      var c = coords[idx];
+      var cd = document.createElementNS(NS, 'circle');
+      cd.setAttribute('class', cls);
+      cd.setAttribute('cx', c[0]); cd.setAttribute('cy', c[1]); cd.setAttribute('r', 2.4);
+      svg.appendChild(cd);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('class', cls + '-label');
+      var above = cls === 'peak-dot';
+      tx.setAttribute('x', Math.min(Math.max(c[0], 18), W - PAD_R - 18));
+      tx.setAttribute('y', above ? Math.max(c[1] - 4, 8) : Math.min(c[1] + 10, H - 2));
+      tx.setAttribute('text-anchor', 'middle');
+      tx.textContent = points[idx].month.slice(2, 4) + '.' + points[idx].month.slice(5, 7);
+      svg.appendChild(tx);
+    }
+    var peakIdx = 0, valleyIdx = 0;
+    for (var vi = 1; vi < values.length; vi++) {
+      if (values[vi] > values[peakIdx]) peakIdx = vi;
+      if (values[vi] < values[valleyIdx]) valleyIdx = vi;
+    }
+    var lastIdx = points.length - 1;
+    if (peakIdx !== lastIdx) markPoint(peakIdx, 'peak-dot');
+    if (valleyIdx !== lastIdx && valleyIdx !== peakIdx) markPoint(valleyIdx, 'valley-dot');
+    var last = coords[lastIdx];
     var dot = document.createElementNS(NS, 'circle');
     dot.setAttribute('class', 'dot');
     dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); dot.setAttribute('r', 2.4);
@@ -1048,6 +1089,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         else if (chg > 0.05) badge.classList.add('up');
         badge.removeAttribute('hidden');
       }
+    }
+
+    /* 区域租售比中位数：主值月数，旁标年租金回报换算（12 ÷ 月数）；缺数据整段隐藏 */
+    var rentSec = document.getElementById('house-rent-sec');
+    if (sum.rent) {
+      document.getElementById('house-rent-ratio').textContent = fmtCount(sum.rent.median) + ' 个月';
+      var yieldPct = 12 / sum.rent.median * 100;
+      document.getElementById('house-rent-yield').textContent =
+        isFinite(yieldPct) && yieldPct > 0 ? '≈ 年租金回报 ' + yieldPct.toFixed(1) + '%' : '';
+      var rentBits = ['统计 ' + fmtCount(sum.rent.count) + ' 个有租小区'];
+      rentBits.push('中位数口径 · 回本越短回报越高');
+      document.getElementById('house-rent-sub').textContent = rentBits.join(' · ');
+      rentSec.hidden = false;
+    } else {
+      rentSec.hidden = true;
     }
 
     /* 四街道两行并列，不按涨跌排名 */
