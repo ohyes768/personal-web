@@ -1,6 +1,6 @@
 {
-  "name": "今日速览",
-  "short_name": "今日速览",
+  "name": "一眼财经",
+  "short_name": "一眼财经",
   "description": "沪深300 通道与估值速览卡片",
   "start_url": "/m/",
   "scope": "/m/",
