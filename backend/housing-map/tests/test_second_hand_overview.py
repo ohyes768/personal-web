@@ -276,6 +276,11 @@ def test_monthly_totals_group_by_capture_month_and_compute_mom(overview):
     assert data['latest_signings'] == {'month': '2026-11', 'total': 3,
                                        'mom_percent': pytest.approx((3 / 8 - 1) * 100),
                                        'captured_date': '2026-11-11'}
+    # 签约趋势按采集月升序; 同月多次采集取最新窗口值, 0 套是真实观测保留
+    assert data['signings_trend'] == [
+        {'month': '2026-10', 'total': 8, 'captured_date': '2026-10-20'},
+        {'month': '2026-11', 'total': 3, 'captured_date': '2026-11-11'},
+    ]
 
 
 def test_monthly_totals_retained_counts_and_gap_months(overview):
@@ -294,6 +299,11 @@ def test_monthly_totals_retained_counts_and_gap_months(overview):
     # 只有最新观测月出现在 latest_signings; 9 月只作为环比基数(此处无相邻观测, 环比为空)
     assert data['latest_signings'] == {'month': '2026-11', 'total': 4, 'mom_percent': None,
                                        'captured_date': '2026-11-20'}
+    # 缺月(10 月无观测)不补零, 趋势里跳过
+    assert data['signings_trend'] == [
+        {'month': '2026-09', 'total': 12, 'captured_date': '2026-09-20'},
+        {'month': '2026-11', 'total': 4, 'captured_date': '2026-11-20'},
+    ]
 
 
 def test_empty_directory_has_no_latest_signings(overview):
@@ -310,6 +320,6 @@ def test_empty_directory_keeps_four_empty_cards(overview):
         {'name': street, 'month': None, 'previous_month': None,
          'current': dict(empty_month), 'previous': dict(empty_month), 'mom_percent': None}
         for street in ('西兴', '长河', '浦沿', '滨盛')
-    ], 'latest_signings': None, 'region_trend': [], 'street_trends': [
+    ], 'latest_signings': None, 'signings_trend': [], 'region_trend': [], 'street_trends': [
         {'name': street, 'points': []} for street in ('西兴', '长河', '浦沿', '滨盛')
     ]}

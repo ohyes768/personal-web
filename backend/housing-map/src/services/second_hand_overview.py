@@ -239,6 +239,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             entry['mom_percent'] = None
         streets.append(entry)
     monthly = None
+    signings_trend = []
     if month_totals:
         latest_month = max(month_totals)
         total = month_totals[latest_month]
@@ -247,6 +248,13 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         captures = month_captures[latest_month]
         monthly = {'month': latest_month, 'total': total, 'mom_percent': mom,
                    'captured_date': max(captures)[:10] if captures else None}
+        # Full capture-month window totals, oldest first: raw 30-day-window counts
+        # per month. These are snapshots of a rolling window (deal months unknown),
+        # so consumers must treat the series as an activity trend reference only.
+        for m in sorted(month_totals):
+            caps = month_captures[m]
+            signings_trend.append({'month': m, 'total': month_totals[m],
+                                   'captured_date': max(caps)[:10] if caps else None})
     # Region-level monthly average: equal-weight mean of communities priced in that
     # month, split per street for the four-line chart and overall for the summary.
     # Membership varies month to month (crawls and deal activity differ), so the
@@ -262,5 +270,6 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
                 street_trends[street].append({'month': m, 'avg_price': int(mean(values)),
                                               'community_count': len(values)})
     return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly,
+            'signings_trend': signings_trend,
             'region_trend': region_trend,
             'street_trends': [{'name': s, 'points': street_trends[s]} for s in STREETS]}
