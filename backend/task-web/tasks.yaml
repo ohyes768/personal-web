@@ -1179,3 +1179,28 @@ tasks:
     command: python hermes_trigger.py
     skills: [stock-four-level-valuation]
     timeout: 3600
+  # 知乎收藏每日摘要：本地 zhihu-toolkit 导出库增量 diff → RSS 中转频道 zhihu
+  # （2026-12-15 上线；日常不碰知乎 API，--refresh 需手动刷新 cookie 后在宿主机跑）
+  - id: zhihu-favorites-sync
+    name: 知乎收藏每日摘要（RSS）
+    group: script
+    description: 本地知乎收藏导出库增量 → Markdown 摘要 → RSS 中转（channel=zhihu）
+    targets: [rss]
+    engine: docker
+    image: stock-info:latest
+    command: python zhihu_favorites_sync.py
+    enabled: true
+    cwd: /app
+    env:
+      ZHIHU_LOCAL_ROOT: /mnt/zhihu-downloads/collections
+      RSS_RELAY_SKILL_DIR: /opt/rss-relay-publish
+      RSS_RELAY_URL: https://web.duomi77.cn:9443/rss
+      HOME: /tmp
+    network: nginx_nginx-bridge
+    user: "1000:1000"
+    volumes:
+      - "/home/ohyes768/stock-info-dingding:/app"
+      - "/home/ohyes768/.zhihu-cli/downloads/collections:/mnt/zhihu-downloads/collections:ro"
+      - "/home/ohyes768/skills/knowledge/rss-relay-publish:/opt/rss-relay-publish:ro"
+    cron: "30 9 * * *"
+    timeout: 1800
