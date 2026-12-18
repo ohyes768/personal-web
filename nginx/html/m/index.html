@@ -877,7 +877,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       k.textContent = st.name;
       var v = document.createElement('span');
       var price = fmtMoney(st.price);
-      if (price !== null) { v.className = 'v'; v.textContent = price; }
+      if (price !== null) { v.className = 'v'; v.textContent = price + ' 元/㎡'; }
       else { v.className = 'v na'; v.textContent = '—'; }
       cell.appendChild(k);
       cell.appendChild(document.createElement('br'));
