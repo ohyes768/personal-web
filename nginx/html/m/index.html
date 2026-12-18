@@ -917,7 +917,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var rs = d.rent_summary && typeof d.rent_summary === 'object' ? d.rent_summary : null;
     if (rs && typeof rs.median_ratio === 'number' && isFinite(rs.median_ratio) && rs.median_ratio > 0 &&
         typeof rs.sample_count === 'number' && rs.sample_count > 0) {
-      out.rent = { median: rs.median_ratio, count: rs.sample_count };
+      out.rent = { median: rs.median_ratio, count: rs.sample_count,
+                   stale: typeof rs.stale_count === 'number' && rs.stale_count >= 0 ? rs.stale_count : null };
     }
 
     /* 四街道：固定顺序按名匹配，月与 data.month 相同且值有效才展示；缺价处显示「—」。
@@ -1098,8 +1099,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var yieldPct = 12 / sum.rent.median * 100;
       document.getElementById('house-rent-yield').textContent =
         isFinite(yieldPct) && yieldPct > 0 ? '≈ 年租金回报 ' + yieldPct.toFixed(1) + '%' : '';
-      var rentBits = ['统计 ' + fmtCount(sum.rent.count) + ' 个有租小区'];
-      rentBits.push('中位数口径 · 回本越短回报越高');
+      var rentBits = ['统计 ' + fmtCount(sum.rent.count) + ' 个有租小区 · 中位数口径 · 回本越短回报越高'];
+      /* 租金样本过期比例高时明示，避免年回报数字显得过于可信 */
+      if (sum.rent.stale !== null && sum.rent.stale > sum.rent.count / 2) {
+        rentBits.push('注意：' + fmtCount(sum.rent.stale) + ' 个小区租金超 30 天未更新');
+      }
       document.getElementById('house-rent-sub').textContent = rentBits.join(' · ');
       rentSec.hidden = false;
     } else {
