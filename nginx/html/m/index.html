@@ -179,9 +179,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-sec { margin-top: 6px; }
 .house-lab { font-size: 11px; color: var(--text-2); }
 .house-sub { margin-top: 2px; font-size: 11px; color: var(--text-3); }
-.house-spark { flex: 1 1 auto; height: 18px; min-width: 40px; margin: 0 4px; }
-.house-spark polyline { fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.house-spark .dot { fill: var(--text-2); }
+#house-chart { width: 100%; height: 96px; display: block; margin-top: 8px; }
+#house-chart .line { fill: none; stroke: #4a7dbd; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#house-chart .area { fill: rgba(74, 125, 189, .10); }
+#house-chart .dot { fill: #4a7dbd; }
+#house-chart .grid { stroke: var(--border); stroke-width: 1; }
+#house-chart text { font-size: 9px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.house-axis { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.house-chart-note { margin-top: 4px; font-size: 10px; color: var(--text-3); }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .house-cell .k { font-size: 11px; color: var(--text-2); }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -226,13 +231,18 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <div class="card" id="house-card">
     <div class="head"><h1>滨江二手房</h1><span class="date">透明售房网</span></div>
     <div class="house-sec">
-      <div class="idx-row"><span class="house-lab">近 30 日签约</span><svg class="house-spark" id="house-sign-spark" hidden aria-hidden="true"></svg><span class="close" id="house-sign-total">—</span></div>
+      <div class="idx-row"><span class="house-lab">近 30 日签约</span><span class="close" id="house-sign-total">—</span></div>
       <div class="house-sub" id="house-sign-sub">未读取</div>
     </div>
     <div class="house-sec">
-      <div class="idx-row"><span class="house-lab" id="house-price-label">样本均价</span><svg class="house-spark" id="house-price-spark" hidden aria-hidden="true"></svg><span class="close" id="house-region-price">—</span></div>
+      <div class="idx-row"><span class="house-lab" id="house-price-label">样本均价</span><span class="close" id="house-region-price">—</span></div>
       <div class="house-sub" id="house-price-sub">未读取</div>
       <div class="house-streets" id="house-streets"></div>
+    </div>
+    <div class="house-sec" id="house-chart-sec" hidden>
+      <div class="house-lab" id="house-chart-title">滨江区样本均价走势</div>
+      <svg id="house-chart" hidden aria-hidden="true"></svg>
+      <div class="house-axis" id="house-chart-axis"></div>
     </div>
     <div class="state" id="house-state" hidden></div>
     <div class="house-note">透明售房网 · 收录小区样本，非官方全区成交数据</div>
@@ -865,31 +875,76 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     return out;
   }
 
-  /* 迷你趋势线：内联 SVG 折线，只为趋势参考，不做坐标轴。
+  /* 滨江区均价走势：卡片下方独立 SVG 图，带纵轴参考线与横轴时间标签。
      注意 SVGElement 不是 HTMLElement，.hidden 属性无效，必须用 attribute 操作 */
-  function drawSpark(svg, points, valueKey) {
+  function drawPriceChart(svg, axisDiv, points) {
     svg.textContent = '';
-    if (!points || points.length < 2) { svg.setAttribute('hidden', ''); return; }
+    axisDiv.textContent = '';
+    if (!points || points.length < 2) {
+      svg.setAttribute('hidden', '');
+      axisDiv.style.display = 'none';
+      return;
+    }
     var NS = 'http://www.w3.org/2000/svg';
-    var W = 100, H = 30, PAD = 2;
-    var values = points.map(function (p) { return p[valueKey]; });
+    var W = 440, H = 96, PAD_L = 4, PAD_R = 34, PAD_T = 8, PAD_B = 6;
+    var values = points.map(function (p) { return p.price; });
     var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
-    var span = max - min;
+    if (max - min < 100) { max = min + 100; }  /* 防止噪声放大：跨度不足 100 时撑开 */
+    var iw = W - PAD_L - PAD_R, ih = H - PAD_T - PAD_B;
     var coords = points.map(function (p, i) {
-      var x = points.length === 1 ? W / 2 : PAD + (W - 2 * PAD) * i / (points.length - 1);
-      var y = span === 0 ? H / 2 : H - PAD - (H - 2 * PAD) * (p[valueKey] - min) / span;
+      var x = PAD_L + iw * i / (points.length - 1);
+      var y = PAD_T + ih * (1 - (p.price - min) / (max - min));
       return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
     });
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.setAttribute('preserveAspectRatio', 'none');
+    /* 纵轴参考线：min / max 两档，右端标数值 */
+    function refLine(y, label) {
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('class', 'grid');
+      ln.setAttribute('x1', PAD_L); ln.setAttribute('x2', W - PAD_R);
+      ln.setAttribute('y1', y); ln.setAttribute('y2', y);
+      svg.appendChild(ln);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', W - PAD_R + 4); tx.setAttribute('y', y + 3);
+      tx.textContent = (Math.round(label / 100) / 10).toFixed(1) + 'k';
+      svg.appendChild(tx);
+    }
+    refLine(PAD_T, max);
+    refLine(H - PAD_B, min);
+    /* 面积 + 折线 + 末点 */
+    var area = document.createElementNS(NS, 'polygon');
+    var base = (H - PAD_B).toFixed(1);
+    area.setAttribute('class', 'area');
+    area.setAttribute('points',
+      coords.map(function (c) { return c[0] + ',' + c[1]; }).join(' ') +
+      ' ' + coords[coords.length - 1][0] + ',' + base + ' ' + coords[0][0] + ',' + base);
+    svg.appendChild(area);
     var pl = document.createElementNS(NS, 'polyline');
+    pl.setAttribute('class', 'line');
     pl.setAttribute('points', coords.map(function (c) { return c[0] + ',' + c[1]; }).join(' '));
     svg.appendChild(pl);
     var last = coords[coords.length - 1];
     var dot = document.createElementNS(NS, 'circle');
     dot.setAttribute('class', 'dot');
-    dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); dot.setAttribute('r', 2.2);
+    dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); dot.setAttribute('r', 2.4);
     svg.appendChild(dot);
+    /* 横轴时间标签：首、尾必标，中间每 ~10 个点取一个，文字节点渲染 */
+    var labelIdx = [0];
+    var step = Math.max(1, Math.ceil(points.length / 6));
+    for (var i = step; i < points.length - 1; i += step) labelIdx.push(i);
+    labelIdx.push(points.length - 1);
+    labelIdx.forEach(function (idx, n) {
+      var m = points[idx].month;  /* 'YYYY-MM' → 'YY.MM' */
+      var span = document.createElement('span');
+      span.textContent = m.slice(2, 4) + '.' + m.slice(5, 7);
+      if (n === 0) span.style.textAlign = 'left';
+      else if (n === labelIdx.length - 1) span.style.textAlign = 'right';
+      else span.style.flex = '1';
+      span.style.textAlign = span.style.textAlign || 'center';
+      axisDiv.appendChild(span);
+    });
+    axisDiv.style.display = '';
     svg.removeAttribute('hidden');
   }
 
@@ -911,7 +966,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       signTotal.classList.add('na');
       signSub.textContent = '暂无签约数据';
     }
-    drawSpark(document.getElementById('house-sign-spark'), sum.signTrend, 'total');
 
     /* 价格栏：区域均价 + 成交月份 + 有价小区数；缺当月价不借挂牌价或其他月份 */
     var priceLabel = document.getElementById('house-price-label');
@@ -925,14 +979,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       if (sum.month) sub.push('成交月份 ' + sum.month);
       var cnt = fmtCount(sum.region.count);
       if (cnt !== null) sub.push('统计 ' + cnt + ' 个有价小区 · 小区等权');
-      priceSub.textContent = sub.join(' · ') + (sub.length ? ' · ' : '') + '趋势为参考（样本逐月变化）';
+      priceSub.textContent = sub.join(' · ');
     } else {
       priceLabel.textContent = sum.month ? sum.month.slice(5, 7) + ' 月样本均价' : '样本均价';
       priceVal.textContent = '—';
       priceVal.classList.add('na');
       priceSub.textContent = '暂无该月有效价格样本';
     }
-    drawSpark(document.getElementById('house-price-spark'), sum.priceTrend, 'price');
+    /* 独立均价走势图：整段显示与否跟随数据点数，副注说明口径 */
+    var chartSec = document.getElementById('house-chart-sec');
+    var chartTitle = document.getElementById('house-chart-title');
+    drawPriceChart(document.getElementById('house-chart'), document.getElementById('house-chart-axis'), sum.priceTrend);
+    var hasChart = !document.getElementById('house-chart').hasAttribute('hidden');
+    chartSec.hidden = !hasChart;
+    if (hasChart && sum.priceTrend.length) {
+      chartTitle.textContent = '滨江区样本均价走势（' + sum.priceTrend[0].month.slice(0, 4) + ' 年起 · 趋势参考，样本逐月变化）';
+    }
 
     /* 四街道两行并列，不按涨跌排名 */
     var grid = document.getElementById('house-streets');
