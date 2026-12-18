@@ -49,7 +49,7 @@ body {
 }
 /* 三卡一屏：紧凑布局 */
 .wrap { width: 100%; max-width: 480px; display: grid; gap: 8px; margin: 0 auto; }
-div.card {
+.card {
   padding: 12px 14px;
   background: var(--card);
   border: 1px solid var(--border);
@@ -58,12 +58,15 @@ div.card {
   color: inherit;
   -webkit-tap-highlight-color: transparent;
 }
+/* 购房卡是整卡链接：与其余 div 卡片观感一致；键盘操作时给清晰焦点 */
+a.card:focus-visible { outline: 2px solid #4a7dbd; outline-offset: 2px; }
 h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .date { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .idx-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .close { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .close small { font-size: 11px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.close.na { font-size: 14px; font-weight: 500; color: var(--text-3); }
 .pos-row { font-size: 14px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hint {
   display: inline-block;
@@ -172,6 +175,18 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 @media (max-width: 359px) { .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
 
 @media (max-width: 359px) { .metrics.grid2 { grid-template-columns: 1fr; } .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
+
+/* 购房概览视图（12-18-mobile-glance-housing） */
+.house-sec { margin-top: 6px; }
+.house-lab { font-size: 11px; color: var(--text-2); }
+.house-sub { margin-top: 2px; font-size: 11px; color: var(--text-3); }
+.house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.house-cell .k { font-size: 11px; color: var(--text-2); }
+.house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.house-cell .v.na { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.house-note { margin-top: 8px; font-size: 10px; color: var(--text-3); }
+.house-open { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.house-retry { display: block; width: 100%; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 0; border-radius: 10px; cursor: pointer; }
 </style>
 <body>
 <div class="topbar">
@@ -179,6 +194,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <div class="seg">
     <button type="button" data-view="index" class="on">宽基趋势</button>
     <button type="button" data-view="sb">雪球三分法</button>
+    <button type="button" data-view="housing">购房</button>
   </div>
 </div>
 <div class="wrap" id="view-index">
@@ -203,6 +219,24 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       <div id="board-body"></div>
     </div>
   </div>
+</div>
+<div class="wrap" id="view-housing" hidden>
+  <a class="card" id="house-card" href="/map/">
+    <div class="head"><h1>滨江二手房</h1><span class="date">透明售房网</span></div>
+    <div class="house-sec">
+      <div class="idx-row"><span class="house-lab">近 30 日签约</span><span class="close" id="house-sign-total">—</span></div>
+      <div class="house-sub" id="house-sign-sub">未读取</div>
+    </div>
+    <div class="house-sec">
+      <div class="idx-row"><span class="house-lab" id="house-price-label">样本均价</span><span class="close" id="house-region-price">—</span></div>
+      <div class="house-sub" id="house-price-sub">未读取</div>
+      <div class="house-streets" id="house-streets"></div>
+    </div>
+    <div class="state" id="house-state" hidden></div>
+    <div class="house-note">透明售房网 · 收录小区样本，非官方全区成交数据</div>
+    <div class="house-open">打开购房地图 ›</div>
+  </a>
+  <button type="button" class="house-retry" id="house-retry" hidden>重新读取</button>
 </div>
 <script>
 (function () {
@@ -704,9 +738,197 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       .catch(function (err) { handleErr(document.getElementById('board-card'), err); });
   }
 
+  /* ---- 购房概览视图（12-18-mobile-glance-housing） ----
+     只复用 GET /api/map/second-hand-overview 完整响应；解析后仅保留汇总字段，
+     rows（小区明细）与 street_trends 不提取、不渲染、不存储、不写日志。 */
+  var HOUSING_URL = '/api/map/second-hand-overview';
+  var HOUSE_STREETS = ['西兴', '长河', '浦沿', '滨盛'];
+  var housingState = 'idle';  // idle | loading | ok | error
+
+  function houseStateShow(msg, warn) {
+    var s = document.getElementById('house-state');
+    s.hidden = false;
+    s.textContent = msg;
+    s.classList.toggle('warn', !!warn);
+  }
+
+  /* 价格只接受有限正数，四舍五入到元，千分位 */
+  function fmtMoney(v) {
+    if (typeof v !== 'number' || !isFinite(v) || v <= 0) return null;
+    return Math.round(v).toLocaleString('en-US');
+  }
+
+  function fmtCount(v) {
+    if (typeof v !== 'number' || !isFinite(v) || v < 0) return null;
+    return Math.round(v).toLocaleString('en-US');
+  }
+
+  /* 接口已给百分数，带正负号，保留一位小数；0 显示持平，空值省略 */
+  function fmtMom(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return null;
+    if (Math.round(v * 10) === 0) return '较上月窗口 持平';
+    return '较上月窗口 ' + (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  }
+
+  /* captured_date：有日 → 「12 月 16 日采集」，只有月 → 「采集月 YYYY-MM」；
+     快照距上海当前日超过 30 天标历史快照并保留原日期 */
+  function fmtCaptured(captured) {
+    if (typeof captured !== 'string' || !captured) return null;
+    /* 统一钉上海时区：日期粒度不固定时区时按 UTC 解析，UTC+8 以西设备会偏一天 */
+    var d = new Date(captured.length >= 10 ? captured + 'T00:00:00+08:00' : captured + '-01T00:00:00+08:00');
+    var text;
+    if (!isNaN(d.getTime()) && captured.length >= 10) {
+      text = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日采集';
+    } else {
+      text = '采集月 ' + captured;
+    }
+    if (!isNaN(d.getTime())) {
+      var now = new Date();
+      var shNow = now.getTime() + now.getTimezoneOffset() * 60000 + 8 * 3600000;
+      if (shNow - d.getTime() > 30 * 86400000) text = '历史快照 · ' + text;
+    }
+    return text;
+  }
+
+  function extractHousingSummary(data) {
+    if (!data || data.success !== true || !data.data || typeof data.data !== 'object') return null;
+    var d = data.data;
+    var month = typeof d.month === 'string' ? d.month : null;
+    var out = { month: month, sign: null, region: null, streets: [] };
+
+    /* 近 30 日签约：直接用接口合计，不用街道套数求和替代；0 是有效观察 */
+    var ls = d.latest_signings && typeof d.latest_signings === 'object' ? d.latest_signings : null;
+    if (ls && typeof ls.total === 'number' && isFinite(ls.total) && ls.total >= 0) {
+      out.sign = { total: ls.total, captured: ls.captured_date, mom: ls.mom_percent };
+    }
+
+    /* 区域样本均价：取服务端共同统计月（data.month）对应趋势点，不从历史趋势补价 */
+    if (month && Array.isArray(d.region_trend)) {
+      for (var i = 0; i < d.region_trend.length; i++) {
+        var pt = d.region_trend[i];
+        if (pt && pt.month === month && fmtMoney(pt.avg_price) !== null) {
+          out.region = { price: pt.avg_price, count: pt.community_count };
+          break;
+        }
+      }
+    }
+
+    /* 四街道：固定顺序按名匹配，月与 data.month 相同且值有效才展示；缺价处显示「—」 */
+    var streets = Array.isArray(d.streets) ? d.streets : [];
+    for (var s = 0; s < HOUSE_STREETS.length; s++) {
+      var name = HOUSE_STREETS[s], found = null;
+      for (var j = 0; j < streets.length; j++) {
+        var st = streets[j];
+        if (st && st.name === name && st.month === month &&
+            st.current && typeof st.current === 'object' && fmtMoney(st.current.avg_price) !== null) {
+          found = { price: st.current.avg_price };
+          break;
+        }
+      }
+      out.streets.push({ name: name, price: found ? found.price : null });
+    }
+    return out;
+  }
+
+  function renderHousing(sum) {
+    /* 签约栏：有套数就展示，真实 0 保留，缺失不补零 */
+    var signTotal = document.getElementById('house-sign-total');
+    var signSub = document.getElementById('house-sign-sub');
+    if (sum.sign) {
+      signTotal.textContent = fmtCount(sum.sign.total) + ' 套';
+      signTotal.classList.remove('na');
+      var parts = [];
+      var cap = fmtCaptured(sum.sign.captured);
+      if (cap) parts.push(cap);
+      var mom = fmtMom(sum.sign.mom);
+      if (mom) parts.push(mom);
+      signSub.textContent = parts.length ? parts.join(' · ') : '未标注采集时间';
+    } else {
+      signTotal.textContent = '—';
+      signTotal.classList.add('na');
+      signSub.textContent = '暂无签约数据';
+    }
+
+    /* 价格栏：区域均价 + 成交月份 + 有价小区数；缺当月价不借挂牌价或其他月份 */
+    var priceLabel = document.getElementById('house-price-label');
+    var priceVal = document.getElementById('house-region-price');
+    var priceSub = document.getElementById('house-price-sub');
+    if (sum.region) {
+      priceLabel.textContent = sum.month ? sum.month.slice(5, 7) + ' 月样本均价' : '样本均价';
+      priceVal.textContent = fmtMoney(sum.region.price) + ' 元/㎡';
+      priceVal.classList.remove('na');
+      var sub = [];
+      if (sum.month) sub.push('成交月份 ' + sum.month);
+      var cnt = fmtCount(sum.region.count);
+      if (cnt !== null) sub.push('统计 ' + cnt + ' 个有价小区 · 小区等权');
+      priceSub.textContent = sub.join(' · ');
+    } else {
+      priceLabel.textContent = sum.month ? sum.month.slice(5, 7) + ' 月样本均价' : '样本均价';
+      priceVal.textContent = '—';
+      priceVal.classList.add('na');
+      priceSub.textContent = '暂无该月有效价格样本';
+    }
+
+    /* 四街道两行并列，不按涨跌排名 */
+    var grid = document.getElementById('house-streets');
+    grid.textContent = '';
+    sum.streets.forEach(function (st) {
+      var cell = document.createElement('div');
+      cell.className = 'house-cell';
+      var k = document.createElement('span');
+      k.className = 'k';
+      k.textContent = st.name;
+      var v = document.createElement('span');
+      var price = fmtMoney(st.price);
+      if (price !== null) { v.className = 'v'; v.textContent = price; }
+      else { v.className = 'v na'; v.textContent = '—'; }
+      cell.appendChild(k);
+      cell.appendChild(document.createElement('br'));
+      cell.appendChild(v);
+      grid.appendChild(cell);
+    });
+  }
+
+  /* 一次页面会话按需加载一次：共用进行中的请求，已成功不重发；
+     失败（error）后重进页签不自动重发，仅点重试按钮（force）触发 */
+  function loadHousing(force) {
+    if (housingState === 'loading' || housingState === 'ok') return;
+    if (housingState === 'error' && !force) return;
+    housingState = 'loading';
+    document.getElementById('house-state').hidden = true;
+    document.getElementById('house-retry').hidden = true;
+    fetchJson(HOUSING_URL).then(function (data) {
+      var sum = extractHousingSummary(data);
+      if (!sum) {
+        housingState = 'error';
+        houseStateShow('数据格式异常，可点击下方按钮重试', true);
+        document.getElementById('house-retry').hidden = false;
+        return;
+      }
+      housingState = 'ok';
+      renderHousing(sum);
+      if (!sum.sign && !sum.region && sum.streets.every(function (st) { return st.price === null; })) {
+        houseStateShow('暂无滨江二手房概览数据', true);
+      }
+    }).catch(function (err) {
+      housingState = 'error';  /* 失败后不自动重发：仅手动重试或重开页面触发 */
+      if (err && err.name === 'TimeoutError') houseStateShow('读取超时，可点击下方按钮重试', true);
+      else if (err && err.auth) houseStateShow(err.message, true);
+      else if (err instanceof SyntaxError) houseStateShow('数据格式异常，可点击下方按钮重试', true);
+      else if (err && err.message) houseStateShow(err.message + '，可点击下方按钮重试', true);
+      else houseStateShow('网络不可用，可点击下方按钮重试', true);
+      document.getElementById('house-retry').hidden = false;
+    });
+  }
+
+  document.getElementById('house-retry').addEventListener('click', function () {
+    loadHousing(true);
+  });
+
   /* ---- 视图切换（记住上次选择） ---- */
   var viewIndex = document.getElementById('view-index');
   var viewSb = document.getElementById('view-sb');
+  var viewHousing = document.getElementById('view-housing');
   var subFund = document.getElementById('sub-fund');
   var subBoard = document.getElementById('sub-board');
   var fundLoaded = false, boardLoaded = false;
@@ -724,13 +946,16 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   }
   function switchView(name) {
     var isIndex = name === 'index';
+    var isHousing = name === 'housing';
     viewIndex.hidden = !isIndex;
-    viewSb.hidden = isIndex;
+    viewSb.hidden = isIndex || isHousing;
+    viewHousing.hidden = !isHousing;
     document.querySelectorAll('.seg button').forEach(function (b) {
       b.classList.toggle('on', b.dataset.view === name);
     });
     try { localStorage.setItem('m_view', name); } catch (e) {}
-    if (!isIndex) switchSb(sbSub);
+    if (name === 'sb') switchSb(sbSub);
+    if (isHousing) loadHousing();
   }
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.addEventListener('click', function () { switchView(b.dataset.view); });
@@ -746,6 +971,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (savedSub === 'board') switchSb('board');
     switchView('sb');
   }
+  if (saved === 'housing') switchView('housing');
 
   var container = document.getElementById('cards');
   CARDS.forEach(function (card) {
