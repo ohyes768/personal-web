@@ -102,12 +102,58 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .asof { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 
 
-/* 顶栏 + 视图切换 */
+/* 视图切换：顶栏触发器 + 底部抽屉 */
 .topbar { display: flex; align-items: center; justify-content: space-between; max-width: 480px; margin: 0 auto 8px; padding: 0 2px; }
 .topbar h1 { font-size: 16px; }
-.seg { display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
-.seg button { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
-.seg button.on { background: var(--text); color: var(--bg); }
+.viewbtn {
+  display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px; font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.viewbtn .chev { font-size: 10px; color: var(--text-3); transition: transform .2s; }
+.viewbtn.open .chev { transform: rotate(180deg); }
+.sheet-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.35);
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s;
+  z-index: 10;
+}
+.sheet-overlay.show { opacity: 1; pointer-events: auto; }
+.view-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: var(--card);
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid var(--border);
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  transform: translateY(100%);
+  transition: transform .26s cubic-bezier(.32,.72,.35,1);
+  z-index: 11;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.view-sheet.show { transform: translateY(0); }
+.sheet-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 4px auto 10px; }
+.sheet-title { font-size: 12px; color: var(--text-3); margin: 0 0 4px 2px; }
+.sheet-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 11px 10px;
+  border-radius: 10px;
+  font-size: 14px; font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet-item:active { background: var(--bg); }
+.sheet-item.on { background: rgba(150,104,42,.1); }
+.sheet-item .check { color: var(--warn); font-weight: 700; visibility: hidden; }
+.sheet-item.on .check { visibility: visible; }
 .subseg { display: flex; gap: 6px; margin: 0 2px 8px; }
 .subseg button { flex: 1; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 6px 0; border-radius: 10px; cursor: pointer; }
 .subseg button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
@@ -198,11 +244,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 <body>
 <div class="topbar">
   <h1>一眼财经</h1>
-  <div class="seg">
-    <button type="button" data-view="index" class="on">宽基趋势</button>
-    <button type="button" data-view="sb">雪球三分法</button>
-    <button type="button" data-view="housing">购房</button>
-  </div>
+  <button type="button" class="viewbtn" id="viewbtn" aria-haspopup="true" aria-expanded="false">
+    <span id="view-cur">宽基趋势</span><span class="chev">▼</span>
+  </button>
+</div>
+<div class="sheet-overlay" id="sheet-overlay"></div>
+<div class="view-sheet" id="view-sheet" role="dialog" aria-label="切换视图">
+  <div class="sheet-grab"></div>
+  <div class="sheet-title">切换视图</div>
+  <div id="sheet-items"></div>
 </div>
 <div class="wrap" id="view-index">
   <div id="cards">
@@ -1067,7 +1117,41 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     loadHousing(true);
   });
 
-  /* ---- 视图切换（记住上次选择） ---- */
+  /* ---- 视图切换：顶栏触发器 + 底部抽屉（记住上次选择，支持 #hash 直达） ---- */
+  var VIEW_NAMES = { index: '宽基趋势', sb: '雪球三分法', housing: '购房' };
+  var sheetEl = document.getElementById('view-sheet');
+  var sheetOverlay = document.getElementById('sheet-overlay');
+  var viewBtn = document.getElementById('viewbtn');
+  var sheetOpen = false;
+  function renderSheet() {
+    var html = '';
+    Object.keys(VIEW_NAMES).forEach(function (name) {
+      html += '<div class="sheet-item" data-view="' + name + '" role="button" tabindex="0">' +
+        '<span>' + VIEW_NAMES[name] + '</span><span class="check">✓</span></div>';
+    });
+    var list = document.getElementById('sheet-items');
+    list.innerHTML = html;
+    list.querySelectorAll('.sheet-item').forEach(function (el) {
+      el.addEventListener('click', function () { switchView(el.dataset.view); closeSheet(); });
+    });
+  }
+  function openSheet() {
+    renderSheet();
+    sheetEl.classList.add('show');
+    sheetOverlay.classList.add('show');
+    viewBtn.classList.add('open');
+    viewBtn.setAttribute('aria-expanded', 'true');
+    sheetOpen = true;
+  }
+  function closeSheet() {
+    sheetEl.classList.remove('show');
+    sheetOverlay.classList.remove('show');
+    viewBtn.classList.remove('open');
+    viewBtn.setAttribute('aria-expanded', 'false');
+    sheetOpen = false;
+  }
+  viewBtn.addEventListener('click', function () { sheetOpen ? closeSheet() : openSheet(); });
+  sheetOverlay.addEventListener('click', closeSheet);
   var viewIndex = document.getElementById('view-index');
   var viewSb = document.getElementById('view-sb');
   var viewHousing = document.getElementById('view-housing');
@@ -1092,21 +1176,23 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     viewIndex.hidden = !isIndex;
     viewSb.hidden = isIndex || isHousing;
     viewHousing.hidden = !isHousing;
-    document.querySelectorAll('.seg button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.view === name);
-    });
-    try { localStorage.setItem('m_view', name); } catch (e) {}
+    document.getElementById('view-cur').textContent = VIEW_NAMES[name] || name;
+    try {
+      localStorage.setItem('m_view', name);
+      var wantHash = '#' + name;
+      if (location.hash !== wantHash) history.replaceState(null, '', wantHash);
+    } catch (e) {}
     if (name === 'sb') switchSb(sbSub);
     if (isHousing) loadHousing();
   }
-  document.querySelectorAll('.seg button').forEach(function (b) {
-    b.addEventListener('click', function () { switchView(b.dataset.view); });
-  });
   document.querySelectorAll('.subseg button').forEach(function (b) {
     b.addEventListener('click', function () { switchSb(b.dataset.sub); });
   });
   var saved = null;
   try { saved = localStorage.getItem('m_view'); } catch (e) {}
+  /* #hash 直达优先：/m/#housing、/m/#sb 直开对应视图 */
+  var hashView = (location.hash || '').replace('#', '');
+  if (hashView === 'index' || hashView === 'sb' || hashView === 'housing') saved = hashView;
   if (saved === 'sb') {
     var savedSub = null;
     try { savedSub = localStorage.getItem('m_sb_sub'); } catch (e) {}
