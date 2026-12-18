@@ -59,7 +59,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 /* 购房卡是整卡链接：与其余 div 卡片观感一致；键盘操作时给清晰焦点 */
-a.card:focus-visible { outline: 2px solid #4a7dbd; outline-offset: 2px; }
 h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .date { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
@@ -185,7 +184,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .house-cell .v.na { font-size: 13px; font-weight: 500; color: var(--text-3); }
 .house-note { margin-top: 8px; font-size: 10px; color: var(--text-3); }
-.house-open { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .house-retry { display: block; width: 100%; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 0; border-radius: 10px; cursor: pointer; }
 </style>
 <body>
@@ -221,7 +219,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   </div>
 </div>
 <div class="wrap" id="view-housing" hidden>
-  <a class="card" id="house-card" href="/map/">
+  <div class="card" id="house-card">
     <div class="head"><h1>滨江二手房</h1><span class="date">透明售房网</span></div>
     <div class="house-sec">
       <div class="idx-row"><span class="house-lab">近 30 日签约</span><span class="close" id="house-sign-total">—</span></div>
@@ -234,8 +232,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     </div>
     <div class="state" id="house-state" hidden></div>
     <div class="house-note">透明售房网 · 收录小区样本，非官方全区成交数据</div>
-    <div class="house-open">打开购房地图 ›</div>
-  </a>
+  </div>
   <button type="button" class="house-retry" id="house-retry" hidden>重新读取</button>
 </div>
 <script>
