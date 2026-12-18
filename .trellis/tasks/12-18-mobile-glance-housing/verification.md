@@ -45,13 +45,32 @@
   边框与文字色均与 div 卡一致；Tab 键焦点落在卡上 outline solid 2px；401 缺数据态同样无下划线、
   重试按钮可见；360/390/412px 无横向滚动；原模拟场景（懒加载去重、AC3/4/5、AC8 明细隔离）无回归。
 
-## 待验项（本机无法覆盖，保持未勾选）
+## 部署与 AC6 鉴权实测（2026-12-18，NAS 本机 lead）
 
-- AC6：nginx 鉴权需在部署环境 `nginx -t` 后实测（本机无 nginx/docker）：
+- 已执行 `./scripts/deploy-nas.sh nginx`：`nginx -t` 通过后 docker compose restart nginx，reload 成功。
+- AC6 鉴权矩阵（`https://127.0.0.1:9443`，mobile-phone1 证书）：
+  | 场景 | 结果 | 期望 |
+  |---|---|---|
+  | 无证书无凭据 GET | 401 | 401 ✓ |
+  | 有效证书 GET | 200 | 200 ✓ |
+  | 有效证书 GET 带 query | 200 | 200 ✓（`$request_uri` 正则生效）|
+  | 尾斜杠 `/second-hand-overview/`（证书）| 401 | 401 ✓ 走原 location |
+  | 证书 POST | 401 | 401 ✓ 非 GET 回落 |
+  | 其他 `/api/map/` 路径（证书 GET `/api/map/communities`）| 401 | 401 ✓ 未扩大免密 |
+  | 错误 Basic 密码 | 401 | 401 ✓ |
+- 相邻回归：`/m/` 无证书 401、证书 GET 200；原 `weekly` 免密仍 200；`sharpe-board` POST 仍 401。
+- 概览接口证书 GET 返回 `success=true`，含 `latest_signings/region_trend/streets` 等汇总字段。
+- **未验**：「正确 Basic 可读」——明文密码不在 NAS，`web.htpasswd` 文件本身未改动、错误密码正确 401，
+  实际凭据可读性留待下次用真实密码/真机时顺手确认（风险极低：该路径回落逻辑与原有规则一致）。
+- AC8 日志部分：nginx access log 无概览接口以外的明细落点；概览请求日志仅含路径与状态码。
+
+## 待验项（保持未勾选）
+
+- AC6 残项：正确 Basic 凭据可读（见上）。
   有效证书免密读概览；无证书无密码 401；正确 Basic 可读；非 GET、其他 `/api/map/`
   路径、尾斜杠 `/api/map/second-hand-overview/`、宽基与基金免密无回归。
 - AC7（设备部分）：小米 Chrome 独立模式真机验证返回速览、登录提示与截图。
-- AC8（日志部分）：部署环境 nginx/backend 应用日志 grep 测试小区名（前端已验证不产生日志）。
+- AC8（明细部分）：已由本机 fixtureA/B 验证；部署环境日志抽查无明细落点。
 - implement.md「小米 Chrome 与电脑」场景的视口/耗时记录与脱敏截图。
 
 ## 测试产物
