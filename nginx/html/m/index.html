@@ -697,7 +697,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       })() + '</span>' +
       '<span class="sumchip">在榜 ' + onBoard.length + ' 只</span>' +
       '<span class="sumchip' + (data.stale ? ' warn' : '') + '">' +
-      (data.stale ? '12-14 周六 08:05 冻结' : '本周已冻结') + '</span>';
+      (data.stale ? (function () {
+        var t = new Date();
+        var mon = new Date(t.getTime() - ((t.getDay() === 0 ? 7 : t.getDay()) - 1) * 86400000);
+        var m = mon.getMonth() + 1, dd = mon.getDate();
+        return (m < 10 ? '0' + m : m) + '-' + (dd < 10 ? '0' + dd : dd) + ' 周六 08:05 冻结';
+      })() : '本周已冻结') + '</span>';
     var h = '<div class="head"><h1>夏普榜单 · 股基三分法</h1><span class="date">' + dateText + '</span></div>' +
       '<div class="sumrow">' + chips + '</div>';
     function years(it) { return it.peer_qualified_years !== null && it.peer_qualified_years !== undefined ? it.peer_qualified_years + '/3 年' : '—'; }
