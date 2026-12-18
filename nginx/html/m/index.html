@@ -179,6 +179,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .house-sec { margin-top: 6px; }
 .house-lab { font-size: 11px; color: var(--text-2); }
 .house-sub { margin-top: 2px; font-size: 11px; color: var(--text-3); }
+.house-spark { flex: 1 1 auto; height: 18px; min-width: 40px; margin: 0 4px; }
+.house-spark polyline { fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.house-spark .dot { fill: var(--text-2); }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .house-cell .k { font-size: 11px; color: var(--text-2); }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -223,11 +226,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <div class="card" id="house-card">
     <div class="head"><h1>滨江二手房</h1><span class="date">透明售房网</span></div>
     <div class="house-sec">
-      <div class="idx-row"><span class="house-lab">近 30 日签约</span><span class="close" id="house-sign-total">—</span></div>
+      <div class="idx-row"><span class="house-lab">近 30 日签约</span><svg class="house-spark" id="house-sign-spark" hidden aria-hidden="true"></svg><span class="close" id="house-sign-total">—</span></div>
       <div class="house-sub" id="house-sign-sub">未读取</div>
     </div>
     <div class="house-sec">
-      <div class="idx-row"><span class="house-lab" id="house-price-label">样本均价</span><span class="close" id="house-region-price">—</span></div>
+      <div class="idx-row"><span class="house-lab" id="house-price-label">样本均价</span><svg class="house-spark" id="house-price-spark" hidden aria-hidden="true"></svg><span class="close" id="house-region-price">—</span></div>
       <div class="house-sub" id="house-price-sub">未读取</div>
       <div class="house-streets" id="house-streets"></div>
     </div>
@@ -684,9 +687,17 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       .sort(function (a, b) { return (b.latest_sharpe || 0) - (a.latest_sharpe || 0); });
     var top = onBoard.slice(0, 10);
     if (onBoard.length === 0) { boardState('最新榜无在榜基金', true); return; }
-    var chips = '<span class="sumchip">榜周 ' + (data.latest_published_week || '—') + '</span>' +
+    var chips = '<span class="sumchip" title="榜单统计的是该周一至周五的完整交易周">' +
+      (function () {
+        var ws = data.latest_published_week;
+        if (!ws) return '榜周 —';
+        var s = new Date(ws), e = new Date(s.getTime() + 4 * 86400000);
+        function md(d) { var m = d.getMonth() + 1, day = d.getDate(); return (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day); }
+        return '数据 ' + md(s) + ' ~ ' + md(e);
+      })() + '</span>' +
       '<span class="sumchip">在榜 ' + onBoard.length + ' 只</span>' +
-      '<span class="sumchip' + (data.stale ? ' warn' : '') + '">' + (data.stale ? '本周榜未冻结' : '本周已冻结') + '</span>';
+      '<span class="sumchip' + (data.stale ? ' warn' : '') + '">' +
+      (data.stale ? '12-14 周六 08:05 冻结' : '本周已冻结') + '</span>';
     var h = '<div class="head"><h1>夏普榜单 · 股基三分法</h1><span class="date">' + dateText + '</span></div>' +
       '<div class="sumrow">' + chips + '</div>';
     function years(it) { return it.peer_qualified_years !== null && it.peer_qualified_years !== undefined ? it.peer_qualified_years + '/3 年' : '—'; }
@@ -792,7 +803,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (!data || data.success !== true || !data.data || typeof data.data !== 'object') return null;
     var d = data.data;
     var month = typeof d.month === 'string' ? d.month : null;
-    var out = { month: month, sign: null, region: null, streets: [] };
+    var out = { month: month, sign: null, region: null, streets: [], priceTrend: [], signTrend: [] };
 
     /* 近 30 日签约：直接用接口合计，不用街道套数求和替代；0 是有效观察 */
     var ls = d.latest_signings && typeof d.latest_signings === 'object' ? d.latest_signings : null;
@@ -804,9 +815,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (month && Array.isArray(d.region_trend)) {
       for (var i = 0; i < d.region_trend.length; i++) {
         var pt = d.region_trend[i];
-        if (pt && pt.month === month && fmtMoney(pt.avg_price) !== null) {
-          out.region = { price: pt.avg_price, count: pt.community_count };
-          break;
+        if (pt && typeof pt.avg_price === 'number' && isFinite(pt.avg_price) && pt.avg_price > 0) {
+          out.priceTrend.push({ month: pt.month, price: pt.avg_price });
+          if (pt.month === month && fmtMoney(pt.avg_price) !== null) {
+            out.region = { price: pt.avg_price, count: pt.community_count };
+          }
+        }
+      }
+    }
+
+    /* 签约趋势：采集月窗口总套数序列，活动度趋势参考；缺月不补零 */
+    if (Array.isArray(d.signings_trend)) {
+      for (var t = 0; t < d.signings_trend.length; t++) {
+        var sp = d.signings_trend[t];
+        if (sp && typeof sp.month === 'string' &&
+            typeof sp.total === 'number' && isFinite(sp.total) && sp.total >= 0) {
+          out.signTrend.push({ month: sp.month, total: sp.total });
         }
       }
     }
@@ -836,6 +860,34 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     return out;
   }
 
+  /* 迷你趋势线：内联 SVG 折线，只为趋势参考，不做坐标轴。
+     注意 SVGElement 不是 HTMLElement，.hidden 属性无效，必须用 attribute 操作 */
+  function drawSpark(svg, points, valueKey) {
+    svg.textContent = '';
+    if (!points || points.length < 2) { svg.setAttribute('hidden', ''); return; }
+    var NS = 'http://www.w3.org/2000/svg';
+    var W = 100, H = 30, PAD = 2;
+    var values = points.map(function (p) { return p[valueKey]; });
+    var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+    var span = max - min;
+    var coords = points.map(function (p, i) {
+      var x = points.length === 1 ? W / 2 : PAD + (W - 2 * PAD) * i / (points.length - 1);
+      var y = span === 0 ? H / 2 : H - PAD - (H - 2 * PAD) * (p[valueKey] - min) / span;
+      return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    });
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    var pl = document.createElementNS(NS, 'polyline');
+    pl.setAttribute('points', coords.map(function (c) { return c[0] + ',' + c[1]; }).join(' '));
+    svg.appendChild(pl);
+    var last = coords[coords.length - 1];
+    var dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('class', 'dot');
+    dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); dot.setAttribute('r', 2.2);
+    svg.appendChild(dot);
+    svg.removeAttribute('hidden');
+  }
+
   function renderHousing(sum) {
     /* 签约栏：有套数就展示，真实 0 保留，缺失不补零 */
     var signTotal = document.getElementById('house-sign-total');
@@ -854,6 +906,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       signTotal.classList.add('na');
       signSub.textContent = '暂无签约数据';
     }
+    drawSpark(document.getElementById('house-sign-spark'), sum.signTrend, 'total');
 
     /* 价格栏：区域均价 + 成交月份 + 有价小区数；缺当月价不借挂牌价或其他月份 */
     var priceLabel = document.getElementById('house-price-label');
@@ -867,13 +920,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       if (sum.month) sub.push('成交月份 ' + sum.month);
       var cnt = fmtCount(sum.region.count);
       if (cnt !== null) sub.push('统计 ' + cnt + ' 个有价小区 · 小区等权');
-      priceSub.textContent = sub.join(' · ');
+      priceSub.textContent = sub.join(' · ') + (sub.length ? ' · ' : '') + '趋势为参考（样本逐月变化）';
     } else {
       priceLabel.textContent = sum.month ? sum.month.slice(5, 7) + ' 月样本均价' : '样本均价';
       priceVal.textContent = '—';
       priceVal.classList.add('na');
       priceSub.textContent = '暂无该月有效价格样本';
     }
+    drawSpark(document.getElementById('house-price-spark'), sum.priceTrend, 'price');
 
     /* 四街道两行并列，不按涨跌排名 */
     var grid = document.getElementById('house-streets');
