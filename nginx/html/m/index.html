@@ -256,7 +256,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-track .seg { position: absolute; top: 5px; height: 4px; }
 .div-track .tick { position: absolute; top: 2px; width: 1px; height: 10px; background: var(--border); }
 .div-track .pt { position: absolute; top: 3.5px; width: 7px; height: 7px; border-radius: 50%; background: #4a7dbd; transform: translateX(-50%); }
-.div-tag { width: 44px; font-size: 10px; text-align: right; flex-shrink: 0; color: var(--text-3); }
+.div-tag { width: 52px; font-size: 10px; text-align: right; flex-shrink: 0; color: var(--text-3); white-space: nowrap; }
 .div-row.alert-buy .div-tag { color: #1d9a6c; font-weight: 700; }
 .div-row.alert-sell .div-tag { color: #c0564a; font-weight: 700; }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
@@ -1215,10 +1215,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var DIV_ALERTS_URL = '/api/dividend/favorites/alerts/status';
   var DIV_M120_URL = '/api/dividend/m120?min_yield=0';
   var DIV_LEVELS = [
-    { key: 'heavy_position', label: '可买', color: '#1d9a6c' },
-    { key: 'add_position',   label: '加仓', color: '#d4a017' },
-    { key: 'reduce_position',label: '减仓', color: '#d97b29' },
-    { key: 'full_exit',      label: '全卖', color: '#c0564a' }
+    { key: 'heavy_position', label: '可买', short: '重', color: '#1d9a6c' },
+    { key: 'add_position',   label: '加仓', short: '加', color: '#d4a017' },
+    { key: 'reduce_position',label: '减仓', short: '减', color: '#d97b29' },
+    { key: 'full_exit',      label: '全卖', short: '卖', color: '#c0564a' }
   ];
   var dividendState = 'idle';
   var dividendPromise = null;
@@ -1239,7 +1239,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var pts = [];
     DIV_LEVELS.forEach(function (lv) {
       var v = levels[lv.key] && levels[lv.key].price;
-      if (v && isFinite(v) && v > 0) pts.push({ price: v, label: lv.label, color: lv.color });
+      if (v && isFinite(v) && v > 0) pts.push({ price: v, label: lv.label, short: lv.short, color: lv.color });
     });
     if (pts.length < 1) return null;
     pts.sort(function (a, b) { return a.price - b.price; });
@@ -1252,15 +1252,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (price > viewHi) viewHi = price;
     var vspan = viewHi - viewLo || 1;
     var pct = function (v) { return Math.max(0, Math.min(100, (v - viewLo) / vspan * 100)); };
-    /* 档位判断：低于最低档=可买；高于最高档=该卖；否则显示所处带 */
+    /* 档位判断：低于最低档=可买；高于最高档=该卖；否则显示所处带（短词防折行） */
     var tag = '', cls = '';
     if (price < lo) { tag = '可买↓'; cls = 'alert-buy'; }
     else if (price > hi) { tag = '该卖↑'; cls = 'alert-sell'; }
     else {
       for (var i = 0; i < pts.length - 1; i++) {
-        if (price >= pts[i].price && price <= pts[i + 1].price) { tag = pts[i].label + '·' + pts[i + 1].label; break; }
+        if (price >= pts[i].price && price <= pts[i + 1].price) { tag = pts[i].short + pts[i + 1].short + '区'; break; }
       }
-      if (!tag) tag = price === lo ? pts[0].label : pts[pts.length - 1].label;
+      if (!tag) tag = price === lo ? pts[0].short + '线' : pts[pts.length - 1].short + '线';
     }
     var row = document.createElement('div');
     row.className = 'div-row' + (cls ? ' ' + cls : '');
