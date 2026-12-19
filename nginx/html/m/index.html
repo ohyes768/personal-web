@@ -260,6 +260,33 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-row.alert-buy .div-tag { color: #1d9a6c; font-weight: 700; }
 .div-row.alert-sell .div-tag { color: #c0564a; font-weight: 700; }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
+/* 报告阅读覆盖层 */
+.report-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
+.report-topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--card); flex-shrink: 0; }
+.report-back { border: none; background: none; font-size: 15px; font-weight: 600; color: #4a7dbd; padding: 4px 6px 4px 0; cursor: pointer; }
+.report-title { flex: 1 1 auto; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.report-tabs { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+.report-tabs button { border: none; background: var(--card); font-size: 12px; font-weight: 600; color: var(--text-2); padding: 5px 10px; cursor: pointer; }
+.report-tabs button.on { background: #2b2b28; color: #f4f2ec; }
+.report-meta { padding: 8px 14px 0; font-size: 11px; color: var(--text-3); flex-shrink: 0; }
+.report-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 14px 24px; font-size: 13px; line-height: 1.65; color: var(--text); -webkit-overflow-scrolling: touch; }
+.report-body h1 { font-size: 17px; margin: 14px 0 8px; line-height: 1.4; }
+.report-body h2 { font-size: 15px; margin: 16px 0 6px; }
+.report-body h3 { font-size: 13.5px; margin: 12px 0 4px; }
+.report-body p { margin: 6px 0; }
+.report-body ul, .report-body ol { margin: 6px 0; padding-left: 20px; }
+.report-body li { margin: 3px 0; }
+.report-body strong { font-weight: 700; }
+.report-body hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.report-body table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 12px; }
+.report-body th, .report-body td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+.report-body th { background: var(--card); font-weight: 600; }
+.report-body blockquote { margin: 8px 0; padding: 4px 10px; border-left: 3px solid var(--border); color: var(--text-2); }
+.report-body code { font-size: 12px; background: rgba(0,0,0,.05); padding: 1px 4px; border-radius: 4px; }
+.report-body .rpt-stars { color: #d4a017; letter-spacing: 1px; }
+.report-empty { color: var(--text-3); font-size: 12px; text-align: center; padding: 32px 0; }
+.report-nav { display: flex; gap: 8px; margin: 18px 0 4px; }
+.report-nav button { flex: 1; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 8px; cursor: pointer; }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .house-cell .k { font-size: 11px; color: var(--text-2); }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -340,6 +367,18 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     <div class="house-note" id="div-legend"></div>
   </div>
   <button type="button" class="house-retry" id="div-retry" hidden>重新读取</button>
+</div>
+<div class="report-overlay" id="report-overlay" hidden role="dialog" aria-modal="true" aria-label="报告阅读">
+  <div class="report-topbar">
+    <button type="button" class="report-back" id="report-back">‹ 返回</button>
+    <span class="report-title" id="report-title">报告</span>
+    <div class="report-tabs" id="report-tabs">
+      <button type="button" data-rt="quality" class="on">基本面</button>
+      <button type="button" data-rt="valuation">四档位</button>
+    </div>
+  </div>
+  <div class="report-meta" id="report-meta"></div>
+  <div class="report-body" id="report-body"></div>
 </div>
 <script>
 (function () {
@@ -1298,6 +1337,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     tagEl.className = 'div-tag';
     tagEl.textContent = tag;
     row.appendChild(name); row.appendChild(pv); row.appendChild(track); row.appendChild(tagEl);
+    row.style.cursor = 'pointer';
+    row.addEventListener('click', function () { reportOpen(fav.code, 'quality'); });
     return { row: row, cls: cls };
   }
   function renderDividend(alerts, m120Items) {
@@ -1386,6 +1427,241 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   document.getElementById('div-retry').addEventListener('click', function () {
     loadDividend(true);
   });
+
+  /* ---- 报告阅读覆盖层（方案 B：report_md 内嵌渲染）----
+     渲染器逐行解析、先转义再构建 DOM，不拼 innerHTML，天然防注入。
+     支持：#/##/### 标题、表格、有序/无序列表、**加粗**、`code`、引用、分隔线。
+     报告数据与档位卡共用请求缓存（dividendReports）。 */
+  /* 只转义 < > "：& 保留原样（报告里可能含合法实体如 &amp;，textNode 插入本身安全） */
+  function mdEscape(s) {
+    return s.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function mdRestore(s) {
+    return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+  }
+  function mdInline(parent, text) {
+    /* **bold** 与 `code` 的行内解析：先整段转义，再按标记切段构建 */
+    var esc = mdEscape(text);
+    var re = /(\*\*([^*]+)\*\*|`([^`]+)`)/g;
+    var last = 0, m;
+    while ((m = re.exec(esc)) !== null) {
+      if (m.index > last) parent.appendChild(document.createTextNode(esc.slice(last, m.index)));
+      if (m[2] !== undefined) {
+        var st = document.createElement('strong'); st.textContent = mdRestore(m[2]); parent.appendChild(st);
+      } else {
+        var c = document.createElement('code'); c.textContent = mdRestore(m[3]); parent.appendChild(c);
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < esc.length) parent.appendChild(document.createTextNode(esc.slice(last)));
+  }
+  function renderMarkdown(container, md) {
+    container.textContent = '';
+    if (!md) {
+      var empty = document.createElement('div');
+      empty.className = 'report-empty';
+      empty.textContent = '该股票暂无此类型报告';
+      container.appendChild(empty);
+      return;
+    }
+    var lines = md.replace(/\r\n/g, '\n').split('\n');
+    var i = 0;
+    /* 行内星号评级：⭐ 或 ★ 序列高亮 */
+    var starsRe = /[⭐★]{2,}/;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      /* 表格：| a | b | 块 */
+      if (/^\s*\|.*\|\s*$/.test(line)) {
+        var rows = [];
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(lines[i]); i++; }
+        if (rows.length >= 2 && /^\s*\|[\s:|-]+\|\s*$/.test(rows[1])) {
+          var table = document.createElement('table');
+          var thead = document.createElement('thead'); var trh = document.createElement('tr');
+          rows[0].trim().replace(/^\||\|$/g, '').split('|').forEach(function (cell) {
+            var th = document.createElement('th'); mdInline(th, cell.trim()); trh.appendChild(th);
+          });
+          thead.appendChild(trh); table.appendChild(thead);
+          var tbody = document.createElement('tbody');
+          for (var r = 2; r < rows.length; r++) {
+            var tr = document.createElement('tr');
+            rows[r].trim().replace(/^\||\|$/g, '').split('|').forEach(function (cell) {
+              var td = document.createElement('td'); mdInline(td, cell.trim()); tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          }
+          table.appendChild(tbody); container.appendChild(table);
+        } else {
+          rows.forEach(function (row) { var p = document.createElement('p'); mdInline(p, row.trim().replace(/^\||\|$/g, '').replace(/\|/g, ' | ')); container.appendChild(p); });
+        }
+        continue;
+      }
+      var h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        var hv = document.createElement('h' + Math.min(h[1].length, 4));
+        mdInline(hv, h[2]);
+        container.appendChild(hv);
+        i++; continue;
+      }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { container.appendChild(document.createElement('hr')); i++; continue; }
+      if (/^\s*>\s?/.test(line)) {
+        var bq = document.createElement('blockquote');
+        var buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+        mdInline(bq, buf.join(' '));
+        container.appendChild(bq); continue;
+      }
+      var olm = line.match(/^\s*\d+[.、)]\s+(.*)$/);
+      var ulm = line.match(/^\s*[-*•]\s+(.*)$/);
+      if (olm || ulm) {
+        var isOl = !!olm;
+        var list = document.createElement(isOl ? 'ol' : 'ul');
+        while (i < lines.length) {
+          var lm = isOl ? lines[i].match(/^\s*\d+[.、)]\s+(.*)$/) : lines[i].match(/^\s*[-*•]\s+(.*)$/);
+          if (!lm) break;
+          var li = document.createElement('li'); mdInline(li, lm[1]); list.appendChild(li);
+          i++;
+        }
+        container.appendChild(list); continue;
+      }
+      var p2 = document.createElement('p');
+      var txt = line.trim();
+      if (starsRe.test(txt)) {
+        var span = document.createElement('span'); span.className = 'rpt-stars';
+        /* 星级单独着色：拆出星号段 */
+        var segRe = /([⭐★]+)/g, l2 = 0, sm;
+        while ((sm = segRe.exec(txt)) !== null) {
+          if (sm.index > l2) mdInline(p2, txt.slice(l2, sm.index));
+          span.appendChild(document.createTextNode(txt.slice(sm.index, sm.index + sm[0].length)));
+          p2.appendChild(span);
+          l2 = sm.index + sm[0].length;
+        }
+        if (l2 < txt.length) mdInline(p2, txt.slice(l2));
+      } else {
+        mdInline(p2, txt);
+      }
+      container.appendChild(p2);
+      i++;
+    }
+  }
+
+  /* 报告数据缓存：与档位卡共用，避免重复拉 417KB */
+  var dividendReports = { quality: null, valuation: null };
+  var reportState = { open: false, code: null, type: 'quality' };
+  function reportClose() {
+    reportState.open = false;
+    document.getElementById('report-overlay').hidden = true;
+    document.body.style.overflow = '';
+  }
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? m[1] + '-' + m[2] + '-' + m[3] : iso.slice(0, 10);
+  }
+  function reportRender() {
+    var type = reportState.type, code = reportState.code;
+    var data = dividendReports[type];
+    var title = document.getElementById('report-title');
+    var meta = document.getElementById('report-meta');
+    var body = document.getElementById('report-body');
+    if (!data) {
+      title.textContent = '报告';
+      meta.textContent = '';
+      body.textContent = '';
+      var st = document.createElement('div');
+      st.className = 'report-empty'; st.textContent = '正在加载报告数据…';
+      body.appendChild(st);
+      return;
+    }
+    var rec = data[code];
+    var name = (rec && rec.name) || (dividendReports._names && dividendReports._names[code]) || code;
+    if (type === 'quality') {
+      title.textContent = name + ' · 基本面评级';
+      var stars = rec && rec.stars ? '★'.repeat(rec.stars) + '☆'.repeat(5 - rec.stars) : '';
+      meta.textContent = [
+        stars ? '评级 ' + stars + '（' + rec.stars + '/5）' : '',
+        rec && rec.weighted_score != null ? '加权 ' + rec.weighted_score : '',
+        rec && rec.scored_at ? '评估 ' + fmtDate(rec.scored_at) : ''
+      ].filter(Boolean).join(' · ');
+      renderMarkdown(body, rec && rec.report_md);
+    } else {
+      title.textContent = name + ' · 四档位估值';
+      var lv = rec && rec.levels;
+      var lvText = lv ? Object.keys(lv).map(function (k) {
+        return { heavy_position: '重', add_position: '加', reduce_position: '减', full_exit: '卖' }[k] + ' ' + lv[k].price;
+      }).join(' / ') : '';
+      var conf = rec && rec.confidence;
+      var confText = typeof conf === 'string' ? conf : (conf && conf.level) || '';
+      meta.textContent = [
+        rec && rec.as_of ? '截止 ' + fmtDate(rec.as_of) : '',
+        confText ? '信心 ' + confText : '',
+        lvText
+      ].filter(Boolean).join(' · ');
+      renderMarkdown(body, rec && rec.report_md);
+    }
+    /* 上/下一只导航 */
+    var codes = Object.keys(data).sort(function (a, b) {
+      return (data[a].name || a).localeCompare(data[b].name || b, 'zh');
+    });
+    if (codes.length > 1 && codes.indexOf(code) >= 0) {
+      var nav = document.createElement('div');
+      nav.className = 'report-nav';
+      var idx = codes.indexOf(code);
+      var prev = document.createElement('button'); prev.textContent = '‹ 上一只';
+      prev.addEventListener('click', function () { reportState.code = codes[(idx - 1 + codes.length) % codes.length]; reportRender(); body.scrollTop = 0; });
+      var next = document.createElement('button'); next.textContent = '下一只 ›';
+      next.addEventListener('click', function () { reportState.code = codes[(idx + 1) % codes.length]; reportRender(); body.scrollTop = 0; });
+      nav.appendChild(prev); nav.appendChild(next);
+      body.appendChild(nav);
+    }
+  }
+  function reportOpen(code, type) {
+    reportState.open = true;
+    reportState.code = code;
+    reportState.type = type || 'quality';
+    document.getElementById('report-overlay').hidden = false;
+    document.body.style.overflow = 'hidden';  /* 锁定底层滚动 */
+    document.getElementById('report-tabs').querySelectorAll('button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.rt === reportState.type);
+    });
+    reportRender();
+    ensureReports().then(function () { if (reportState.open) reportRender(); })
+      .catch(function (err) {
+        if (!reportState.open) return;
+        var body = document.getElementById('report-body');
+        body.textContent = '';
+        var st = document.createElement('div');
+        st.className = 'report-empty';
+        st.textContent = (err && err.message ? err.message : '报告加载失败') + '，返回后重试';
+        body.appendChild(st);
+      });
+  }
+  document.getElementById('report-back').addEventListener('click', reportClose);
+  document.getElementById('report-tabs').querySelectorAll('button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      reportState.type = b.dataset.rt;
+      document.getElementById('report-tabs').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      reportRender();
+      if (reportState.open && !dividendReports[reportState.type]) {
+        ensureReports().then(function () { if (reportState.open) reportRender(); });
+      }
+    });
+  });
+  /* 两个报告接口拉取（懒加载，首次打开报告时） */
+  function ensureReports() {
+    var need = [];
+    if (!dividendReports.quality) need.push(
+      fetchJson('/api/dividend/quality').then(function (d) { dividendReports.quality = d.scores || {}; })
+    );
+    if (!dividendReports.valuation) need.push(
+      fetchJson('/api/dividend/valuation').then(function (d) { dividendReports.valuation = d.reports || {}; })
+    );
+    if (!dividendReports._names) {
+      /* 名称兜底：alerts/status 已有缓存则复用 */
+      dividendReports._names = {};
+    }
+    return Promise.all(need);
+  }
 
   /* ---- 视图切换：顶栏触发器 + 底部抽屉（记住上次选择，支持 #hash 直达） ---- */
   var VIEW_NAMES = { index: '宽基趋势', sb: '雪球三分法', housing: '购房', dividend: '股息率档位' };
