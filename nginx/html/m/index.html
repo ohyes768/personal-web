@@ -262,6 +262,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
 /* 报告阅读覆盖层 */
 .report-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
+#stock-overlay { z-index: 55; }  /* 详情在下，报告在上（详情点「看报告」时报告覆盖详情） */
 .report-topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--card); flex-shrink: 0; }
 .report-back { border: none; background: none; font-size: 15px; font-weight: 600; color: #4a7dbd; padding: 4px 6px 4px 0; cursor: pointer; }
 .report-title { flex: 1 1 auto; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -287,6 +288,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .report-empty { color: var(--text-3); font-size: 12px; text-align: center; padding: 32px 0; }
 .report-nav { display: flex; gap: 8px; margin: 18px 0 4px; }
 .report-nav button { flex: 1; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 8px; cursor: pointer; }
+/* 股票详情面板 */
+.sd-sec { margin: 10px 0 2px; }
+.sd-title { font-size: 11px; color: var(--text-3); font-weight: 600; margin-bottom: 4px; }
+.sd-kv { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.sd-kv .k { color: var(--text-2); }
+.sd-kv .v { font-weight: 600; }
+.sd-kv .v.dim { color: var(--text-3); font-weight: 500; }
+.sd-dims { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.sd-dim { font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sd-dim b { color: var(--text); margin-left: 4px; }
+.sd-note { font-size: 10px; color: var(--text-3); margin-top: 4px; }
+.sd-actions { display: flex; gap: 8px; margin-top: 14px; }
+.sd-actions button { flex: 1; border: 1px solid var(--border); background: var(--card); color: #4a7dbd; font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 8px; cursor: pointer; }
+/* 列表行第二行：速览指标小字 */
+.div-sub { width: 100%; font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; padding-left: 72px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.div-row { flex-wrap: wrap; }
 .house-streets { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .house-cell .k { font-size: 11px; color: var(--text-2); }
 .house-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -379,6 +396,13 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   </div>
   <div class="report-meta" id="report-meta"></div>
   <div class="report-body" id="report-body"></div>
+</div>
+<div class="report-overlay" id="stock-overlay" hidden role="dialog" aria-modal="true" aria-label="股票详情">
+  <div class="report-topbar">
+    <button type="button" class="report-back" id="stock-back">‹ 返回</button>
+    <span class="report-title" id="stock-title">详情</span>
+  </div>
+  <div class="report-body" id="stock-body"></div>
 </div>
 <script>
 (function () {
@@ -1337,12 +1361,43 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     tagEl.className = 'div-tag';
     tagEl.textContent = tag;
     row.appendChild(name); row.appendChild(pv); row.appendChild(track); row.appendChild(tagEl);
-    row.style.cursor = 'pointer';
+    /* 第二行速览指标：TTM 股息率 · PE · PB · 评级星级（m120+quality 现成缓存，缺失项省略） */
+    var subBits = [];
+    if (m && m.yield_ttm && isFinite(m.yield_ttm) && m.yield_ttm > 0) subBits.push('股息 ' + m.yield_ttm.toFixed(1) + '%');
+    if (m && m.pe && isFinite(m.pe) && m.pe > 0) subBits.push('PE ' + m.pe.toFixed(1));
+    if (m && m.pb && isFinite(m.pb) && m.pb > 0) subBits.push('PB ' + m.pb.toFixed(2));
+    var qs = dividendReports.quality && dividendReports.quality[fav.code];
+    if (qs && qs.stars) subBits.push('<stars/>');
+    if (subBits.length) {
+      var sub = document.createElement('span');
+      sub.className = 'div-sub';
+      subBits.forEach(function (bit) {
+        if (bit === '<stars/>') {
+          var sv = document.createElement('span');
+          sv.className = 'rpt-stars';
+          sv.textContent = '★'.repeat(qs.stars) + '☆'.repeat(5 - qs.stars);
+          sub.appendChild(sv);
+        } else {
+          sub.appendChild(document.createTextNode(bit));
+        }
+        sub.appendChild(document.createTextNode(' · '));
+      });
+      sub.removeChild(sub.lastChild);
+      row.appendChild(sub);
+    }
+    /* 点股票名看详情（ROE/成长/股息三年），点行其余部分看报告 */
+    name.style.cursor = 'pointer';
+    name.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openStockDetail(fav.code);
+    });
     row.addEventListener('click', function () { reportOpen(fav.code, 'quality'); });
     return { row: row, cls: cls };
   }
   function renderDividend(alerts, m120Items) {
     var m120Map = new Map(m120Items.map(function (it) { return [it.code, it]; }));
+    dividendReports._m120 = m120Map;  /* 详情面板复用现价/PE/PB */
+    dividendReports._last = { alerts: alerts, m120: m120Items };  /* 星级加载后重渲用 */
     var rowsEl = document.getElementById('div-rows');
     rowsEl.textContent = '';
     var rendered = [], missing = 0;
@@ -1380,6 +1435,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       note.className = 'house-note';
       note.textContent = missing + ' 只缺现价或档位，未展示';
       rowsEl.appendChild(note);
+    }
+    /* 评级数据懒加载：到位后重渲一次列表补上星级 */
+    if (!dividendReports.quality) {
+      ensureReports().then(function () {
+        if (dividendState === 'ok' && dividendReports._last && !reportState.open && !stockState.open) {
+          renderDividend(dividendReports._last.alerts, dividendReports._last.m120);
+        }
+      }).catch(function () {});
     }
     var now = new Date();
     document.getElementById('div-updated').textContent =
@@ -1427,6 +1490,144 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   document.getElementById('div-retry').addEventListener('click', function () {
     loadDividend(true);
   });
+
+  /* ---- 股票详情面板（点股票名）：数据 GET /stocks/{code}（股息率三年）+ quality/valuation 缓存 ---- */
+  var stockDetailCache = {};
+  var stockState = { open: false, code: null };
+  function sdRow(parent, k, v, dim) {
+    var kv = document.createElement('div');
+    kv.className = 'sd-kv';
+    var kk = document.createElement('span'); kk.className = 'k'; kk.textContent = k;
+    var vv = document.createElement('span'); vv.className = 'v' + (dim ? ' dim' : '');
+    vv.textContent = v;
+    kv.appendChild(kk); kv.appendChild(vv);
+    parent.appendChild(kv);
+  }
+  function showStockDetail(code) {
+    stockState.open = true;
+    stockState.code = code;
+    var m = (dividendReports && dividendReports._m120 && dividendReports._m120.get(code)) || null;
+    var q = dividendReports.quality && dividendReports.quality[code];
+    var v = dividendReports.valuation && dividendReports.valuation[code];
+    var cached = stockDetailCache[code];
+    var title = document.getElementById('stock-title');
+    var body = document.getElementById('stock-body');
+    document.getElementById('stock-overlay').hidden = false;
+    document.body.style.overflow = 'hidden';
+    var name = (cached && cached.name) || (q && q.name) || (v && v.name) || (m && m.name) || code;
+    title.textContent = name + ' · 详情';
+    body.textContent = '';
+    body.scrollTop = 0;
+    if (!cached) {
+      var loading = document.createElement('div');
+      loading.className = 'report-empty'; loading.textContent = '正在读取详情…';
+      body.appendChild(loading);
+    }
+    /* 已有部分（评级/估值/速览）先渲染，详情接口回来后补全量重渲 */
+    function renderAll(detail) {
+      body.textContent = '';
+      var ind = detail && (detail.sw_level1 || detail.industry_board);
+      if (ind || (detail && detail.source_index)) {
+        var sub0 = document.createElement('div');
+        sub0.className = 'sd-note';
+        sub0.textContent = [detail.source_index, ind].filter(Boolean).join(' · ');
+        body.appendChild(sub0);
+      }
+      /* 股息率 */
+      var sec1 = document.createElement('div'); sec1.className = 'sd-sec';
+      var t1 = document.createElement('div'); t1.className = 'sd-title'; t1.textContent = '股息率'; sec1.appendChild(t1);
+      if (m && m.yield_ttm && isFinite(m.yield_ttm) && m.yield_ttm > 0) sdRow(sec1, 'TTM（滚动）', m.yield_ttm.toFixed(2) + '%');
+      var y25 = detail && detail.yield_2025;
+      sdRow(sec1, '2025 年', y25 ? y25.toFixed(2) + '%' : '—', !y25);
+      var y3 = detail && detail.avg_yield_3y;
+      sdRow(sec1, '3 年平均', y3 ? y3.toFixed(2) + '%' : '—', !y3);
+      if (m && m.yield_ttm && y3) {
+        var diff = m.yield_ttm - y3;
+        var hint = document.createElement('div'); hint.className = 'sd-note';
+        hint.textContent = diff >= 0 ? '当前高于 3 年平均 ' + diff.toFixed(2) + ' 个百分点（股息视角偏便宜）'
+                                     : '当前低于 3 年平均 ' + Math.abs(diff).toFixed(2) + ' 个百分点（股息视角偏贵）';
+        sec1.appendChild(hint);
+      }
+      body.appendChild(sec1);
+      /* 基本面评级 */
+      if (q) {
+        var sec2 = document.createElement('div'); sec2.className = 'sd-sec';
+        var t2 = document.createElement('div'); t2.className = 'sd-title'; t2.textContent = '基本面评级'; sec2.appendChild(t2);
+        var starEl = document.createElement('div'); starEl.className = 'rpt-stars';
+        starEl.textContent = '★'.repeat(q.stars) + '☆'.repeat(5 - q.stars) + '（加权 ' + q.weighted_score + '）';
+        sec2.appendChild(starEl);
+        var dims = q.dimensions || {};
+        var names = { business: '业务', moat: '护城河', industry: '行业', management: '管理层', financial: '财务' };
+        var row = document.createElement('div'); row.className = 'sd-dims';
+        Object.keys(names).forEach(function (k) {
+          if (dims[k] == null) return;
+          var d = document.createElement('span'); d.className = 'sd-dim';
+          d.textContent = names[k];
+          var b = document.createElement('b'); b.textContent = dims[k];
+          d.appendChild(b);
+          row.appendChild(d);
+        });
+        sec2.appendChild(row);
+        if (q.boundary) { var bn = document.createElement('div'); bn.className = 'sd-note'; bn.textContent = q.boundary; sec2.appendChild(bn); }
+        body.appendChild(sec2);
+      }
+      /* ROE 与成长：仅指数成分股有值，缺失如实标注 */
+      var sec3 = document.createElement('div'); sec3.className = 'sd-sec';
+      var t3 = document.createElement('div'); t3.className = 'sd-title'; t3.textContent = '盈利与成长'; sec3.appendChild(t3);
+      var roe = detail && detail.roe, roe3 = detail && detail.roe_avg_3y;
+      sdRow(sec3, 'ROE（加权）', roe != null ? roe.toFixed(1) + '%（' + (detail.roe_year || '') + '）' : '数据未覆盖', roe == null);
+      sdRow(sec3, 'ROE 3 年平均', roe3 != null ? roe3.toFixed(1) + '%' : '—', roe3 == null);
+      var cagr = detail && detail.net_profit_cagr_3y;
+      sdRow(sec3, '扣非净利 3 年复合', cagr != null ? (cagr >= 0 ? '+' : '') + cagr.toFixed(1) + '%' : '—', cagr == null);
+      var qyoy = detail && detail.latest_quarter_yoy_pct;
+      var qlabel = detail && detail.latest_quarter_label;
+      sdRow(sec3, '最新单季扣非同比', qyoy != null ? (qyoy >= 0 ? '+' : '') + qyoy.toFixed(1) + '%（' + (qlabel || '') + '）' : '—', qyoy == null);
+      var payout = detail && detail.payout_ratio;
+      sdRow(sec3, '分红比例', payout != null ? payout.toFixed(0) + '%' : '—', payout == null);
+      if (roe == null) {
+        var nn = document.createElement('div'); nn.className = 'sd-note';
+        nn.textContent = '该股不在中证红利成分股清单内，ROE/成长类字段数据源未覆盖';
+        sec3.appendChild(nn);
+      }
+      body.appendChild(sec3);
+      /* 跳报告 */
+      var act = document.createElement('div'); act.className = 'sd-actions';
+      var b1 = document.createElement('button'); b1.textContent = '看评级报告';
+      b1.addEventListener('click', function () { reportOpen(code, 'quality'); });
+      var b2 = document.createElement('button'); b2.textContent = '看估值报告';
+      b2.addEventListener('click', function () { reportOpen(code, 'valuation'); });
+      act.appendChild(b1); act.appendChild(b2);
+      body.appendChild(act);
+    }
+    renderAll(cached || null);
+    if (!cached) {
+      fetchJson('/api/dividend/stocks/' + code).then(function (d) {
+        stockDetailCache[code] = d.data;
+        if (stockState.open && stockState.code === code) renderAll(d.data);
+      }).catch(function (err) {
+        if (stockState.open && stockState.code === code) {
+          var f = document.createElement('div');
+          f.className = 'sd-note';
+          f.textContent = '详情数据读取失败：' + (err && err.message ? err.message : '网络错误');
+          body.appendChild(f);
+        }
+      });
+    }
+  }
+  function closeStockNoHistory() {
+    stockState.open = false;
+    document.getElementById('stock-overlay').hidden = true;
+    if (!reportState.open) document.body.style.overflow = '';
+  }
+  document.getElementById('stock-back').addEventListener('click', function () {
+    if (history.state && history.state.stock) history.back();
+    else closeStockNoHistory();
+  });
+  function openStockDetail(code) {
+    stockState.open = true;
+    try { history.pushState({ stock: code }, ''); } catch (e) {}
+    showStockDetail(code);
+  }
 
   /* ---- 报告阅读覆盖层（方案 B：report_md 内嵌渲染）----
      渲染器逐行解析、先转义再构建 DOM，不拼 innerHTML，天然防注入。
@@ -1620,6 +1821,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     reportState.open = true;
     reportState.code = code;
     reportState.type = type || 'quality';
+    /* 从详情跳报告：详情先隐藏（栈里保留，报告关闭后 popstate 恢复详情） */
+    if (stockState.open) {
+      stockState.open = false;
+      document.getElementById('stock-overlay').hidden = true;
+    }
     document.getElementById('report-overlay').hidden = false;
     document.body.style.overflow = 'hidden';  /* 锁定底层滚动 */
     document.getElementById('report-tabs').querySelectorAll('button').forEach(function (b) {
@@ -1652,12 +1858,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }
     });
   });
-  /* popstate：返回手势/返回键统一还原——报告层 state 优先，否则按视图 state 切换 */
+  /* popstate：返回手势/返回键统一还原——报告层 → 详情层 → 视图，逐层出栈 */
   window.addEventListener('popstate', function (e) {
     var st = e.state;
     if (st && st.rpt) {
       /* 栈里还是报告层：换回报告（如用户在报告层连退多层） */
       if (!reportState.open) {
+        stockState.open = false;
+        document.getElementById('stock-overlay').hidden = true;
         reportState.open = true;
         reportState.code = st.code;
         reportState.type = st.type || 'quality';
@@ -1671,7 +1879,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }
       return;
     }
+    if (st && st.stock) {
+      /* 回到详情层：关报告，显详情 */
+      if (reportState.open) closeReportNoHistory();
+      showStockDetail(st.stock);
+      return;
+    }
     if (reportState.open) closeReportNoHistory();
+    if (stockState.open) closeStockNoHistory();
     applyViewFromState(st && st.view ? st.view : 'index');
   });
   /* 两个报告接口拉取（懒加载，首次打开报告时） */
