@@ -1549,9 +1549,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var dividendReports = { quality: null, valuation: null };
   var reportState = { open: false, code: null, type: 'quality' };
   function reportClose() {
-    reportState.open = false;
-    document.getElementById('report-overlay').hidden = true;
-    document.body.style.overflow = '';
+    /* 「‹ 返回」按钮：走 history.back() 让返回手势/返回键/按钮三者同一条栈，
+       popstate 统一执行 closeReportNoHistory 关层 */
+    if (reportState.open && history.state && history.state.rpt) history.back();
+    else closeReportNoHistory();
   }
   function fmtDate(iso) {
     if (!iso) return '';
@@ -1624,6 +1625,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     document.getElementById('report-tabs').querySelectorAll('button').forEach(function (b) {
       b.classList.toggle('on', b.dataset.rt === reportState.type);
     });
+    /* 报告层进 history：系统返回手势/返回键成为「关报告」而非退出应用 */
+    try { history.pushState({ rpt: true, code: code, type: reportState.type }, ''); } catch (e) {}
     reportRender();
     ensureReports().then(function () { if (reportState.open) reportRender(); })
       .catch(function (err) {
@@ -1641,11 +1644,35 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     b.addEventListener('click', function () {
       reportState.type = b.dataset.rt;
       document.getElementById('report-tabs').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      /* tab 切换只改当前栈顶，不叠历史 */
+      try { if (history.state && history.state.rpt) history.replaceState({ rpt: true, code: reportState.code, type: reportState.type }, ''); } catch (e) {}
       reportRender();
       if (reportState.open && !dividendReports[reportState.type]) {
         ensureReports().then(function () { if (reportState.open) reportRender(); });
       }
     });
+  });
+  /* popstate：返回手势/返回键统一还原——报告层 state 优先，否则按视图 state 切换 */
+  window.addEventListener('popstate', function (e) {
+    var st = e.state;
+    if (st && st.rpt) {
+      /* 栈里还是报告层：换回报告（如用户在报告层连退多层） */
+      if (!reportState.open) {
+        reportState.open = true;
+        reportState.code = st.code;
+        reportState.type = st.type || 'quality';
+        document.getElementById('report-overlay').hidden = false;
+        document.body.style.overflow = 'hidden';
+        document.getElementById('report-tabs').querySelectorAll('button').forEach(function (b) {
+          b.classList.toggle('on', b.dataset.rt === reportState.type);
+        });
+        reportRender();
+        ensureReports().then(function () { if (reportState.open) reportRender(); });
+      }
+      return;
+    }
+    if (reportState.open) closeReportNoHistory();
+    applyViewFromState(st && st.view ? st.view : 'index');
   });
   /* 两个报告接口拉取（懒加载，首次打开报告时） */
   function ensureReports() {
@@ -1717,7 +1744,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (sub === 'board' && !boardLoaded) { boardLoaded = true; loadBoardView(); }
     try { localStorage.setItem('m_sb_sub', sub); } catch (e) {}
   }
-  function switchView(name) {
+  /* 视图切换 + 报告层接进 history：系统返回手势/返回键优先「关报告 → 回上个视图」，
+     没有历史才退出应用。pushState 进栈，popstate 统一按 state 还原（含报告层）。 */
+  var initialNavDone = false;
+  function applyViewFromState(name) {
     var isIndex = name === 'index';
     var isHousing = name === 'housing';
     var isDividend = name === 'dividend';
@@ -1726,14 +1756,28 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     viewHousing.hidden = !isHousing;
     viewDividend.hidden = !isDividend;
     document.getElementById('view-cur').textContent = VIEW_NAMES[name] || name;
-    try {
-      localStorage.setItem('m_view', name);
-      var wantHash = '#' + name;
-      if (location.hash !== wantHash) history.replaceState(null, '', wantHash);
-    } catch (e) {}
+    try { localStorage.setItem('m_view', name); } catch (e) {}
     if (name === 'sb') switchSb(sbSub);
     if (isHousing) loadHousing();
     if (isDividend) loadDividend();
+  }
+  function closeReportNoHistory() {
+    reportState.open = false;
+    document.getElementById('report-overlay').hidden = true;
+    document.body.style.overflow = '';
+  }
+  function switchView(name) {
+    applyViewFromState(name);
+    if (reportState.open) closeReportNoHistory();
+    try {
+      var wantHash = '#' + name;
+      if (initialNavDone && (history.state == null || history.state.view !== name)) {
+        history.pushState({ view: name }, '', wantHash);
+      } else {
+        history.replaceState({ view: name }, '', wantHash);
+      }
+    } catch (e) {}
+    initialNavDone = true;
   }
   document.querySelectorAll('.subseg button').forEach(function (b) {
     b.addEventListener('click', function () { switchSb(b.dataset.sub); });
