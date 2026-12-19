@@ -246,9 +246,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-summary.warn { color: #c0564a; font-weight: 600; }
 .div-summary.ok { color: #1d9a6c; }
 .div-rows { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
-.div-row { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.div-row.alert-buy { background: rgba(29, 154, 108, .10); border-radius: 8px; padding: 4px 6px; margin: -4px -6px; }
-.div-row.alert-sell { background: rgba(192, 86, 74, .10); border-radius: 8px; padding: 4px 6px; margin: -4px -6px; }
+.div-row { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums;
+  padding: 4px 6px; margin: -4px -6px; border-radius: 8px; }  /* 全行统一占位，触发行只换背景色，行高一致 */
+.div-row.alert-buy { background: rgba(29, 154, 108, .10); }
+.div-row.alert-sell { background: rgba(192, 86, 74, .10); }
 .div-name { width: 64px; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .div-price { width: 52px; font-size: 12px; font-weight: 600; text-align: right; flex-shrink: 0; }
 .div-track { flex: 1 1 auto; position: relative; height: 14px; min-width: 60px; }
@@ -1305,6 +1306,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     rowsEl.textContent = '';
     var rendered = [], missing = 0;
     alerts.items.forEach(function (fav) {
+      /* alerts/status 的 name 常为 null（后端 name_map 未命中），回退到 m120 的名称 */
+      if (!fav.name) { var mm = m120Map.get(fav.code); if (mm && mm.name) fav.name = mm.name; }
       var r = renderDivRow(fav, m120Map);
       if (r) rendered.push(r); else missing++;
     });
