@@ -1395,6 +1395,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     return { row: row, cls: cls };
   }
   function renderDividend(alerts, m120Items) {
+    divAlertsCache = alerts;  /* 对比应用区读取生效挡位 */
     var m120Map = new Map(m120Items.map(function (it) { return [it.code, it]; }));
     dividendReports._m120 = m120Map;  /* 详情面板复用现价/PE/PB */
     dividendReports._last = { alerts: alerts, m120: m120Items };  /* 星级加载后重渲用 */
@@ -1816,6 +1817,153 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       nav.appendChild(prev); nav.appendChild(next);
       body.appendChild(nav);
     }
+    /* 四档位报告：对比并应用区（报告比生效挡位新时显示对照与按钮） */
+    if (type === 'valuation') renderApplySection(body, code);
+  }
+
+  /* ---- 评估发起 / 对比应用 ----
+     写操作（analyze/apply）走 Basic 密码（nginx 不放行写），证书只用于只读。
+     生效挡位来自 favorites/alerts/status 缓存；报告比生效新（evaluated_at 更晚）→ 待应用。 */
+  var divAlertsCache = null;  // favorites/alerts/status 响应缓存（renderDividend 时写入）
+  function fmtLevelPrice(v) {
+    return v != null && isFinite(v) ? Number(v).toFixed(2) : '—';
+  }
+  function parseTs(ts) {
+    var t = ts ? Date.parse(ts) : NaN;
+    return isFinite(t) ? t : 0;
+  }
+  function renderApplySection(body, code) {
+    var rec = dividendReports.valuation && dividendReports.valuation[code];
+    var alertsItem = divAlertsCache && (divAlertsCache.items || []).filter(function (i) { return i.code === code; })[0];
+    var sec = document.createElement('div');
+    sec.className = 'sd-sec';
+    var t = document.createElement('div'); t.className = 'sd-title'; t.textContent = '挡位对比与应用'; sec.appendChild(t);
+    var pending = rec && rec.status === 'ready' && alertsItem &&
+                  parseTs(rec.evaluated_at) > parseTs(alertsItem.updated_at);
+    if (!rec) {
+      var e0 = document.createElement('div'); e0.className = 'sd-note';
+      e0.textContent = '该股暂无已落盘的估值报告';
+      sec.appendChild(e0);
+    } else if (!pending) {
+      var ok = document.createElement('div'); ok.className = 'sd-note';
+      ok.textContent = rec.evaluated_at && alertsItem.updated_at && parseTs(rec.evaluated_at) <= parseTs(alertsItem.updated_at)
+        ? '生效挡位已是最新（' + fmtDate(alertsItem.updated_at) + ' 应用），无需操作'
+        : '暂无待应用的新报告';
+      sec.appendChild(ok);
+    } else {
+      /* 对照表：生效挡位 vs 报告建议 */
+      var eff = (alertsItem.levels || {});
+      var rep = rec.levels || {};
+      var keys = ['heavy_position', 'add_position', 'reduce_position', 'full_exit'];
+      var names = { heavy_position: '🟢 重仓', add_position: '🟡 加仓', reduce_position: '🟠 减仓', full_exit: '🔴 全卖' };
+      var tbl = document.createElement('table');
+      tbl.style.width = '100%';
+      var thead = document.createElement('thead');
+      var trh = document.createElement('tr');
+      ['档位', '生效中', '报告建议', '变化'].forEach(function (h) {
+        var th = document.createElement('th'); th.textContent = h; trh.appendChild(th);
+      });
+      thead.appendChild(trh); tbl.appendChild(thead);
+      var tbody = document.createElement('tbody');
+      var changed = 0;
+      keys.forEach(function (k) {
+        var a = eff[k] && eff[k].price, b = rep[k] && rep[k].price;
+        var diff = (a != null && b != null) ? (b - a) : null;
+        if (diff != null && Math.abs(diff) >= 0.01) changed++;
+        var tr = document.createElement('tr');
+        [names[k], fmtLevelPrice(a), fmtLevelPrice(b), diff == null ? '—' : (diff >= 0 ? '+' : '') + diff.toFixed(2)].forEach(function (cell, i) {
+          var td = document.createElement('td');
+          if (i === 1 || i === 2) td.style.textAlign = 'right';
+          if (i === 3) { td.style.textAlign = 'right'; if (diff != null && Math.abs(diff) >= 0.01) { td.style.fontWeight = '700'; td.style.color = diff > 0 ? '#c0564a' : '#1d9a6c'; } }
+          td.textContent = cell;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody); sec.appendChild(tbl);
+      var note = document.createElement('div'); note.className = 'sd-note';
+      note.textContent = '报告评估于 ' + fmtDate(rec.evaluated_at) + ' · ' +
+        (changed ? changed + ' 个档位有变化' : '四档与生效值一致') +
+        ' · 应用后立即生效（旧挡位被覆盖）';
+      sec.appendChild(note);
+      var btnRow = document.createElement('div'); btnRow.className = 'report-nav';
+      var applyBtn = document.createElement('button');
+      applyBtn.textContent = '应用这份挡位';
+      applyBtn.style.color = '#c0564a'; applyBtn.style.fontWeight = '700';
+      applyBtn.addEventListener('click', function () {
+        if (!confirm('确认把「' + (rec.name || code) + '」的四挡位改为报告建议值？旧挡位会被覆盖。')) return;
+        applyBtn.disabled = true; applyBtn.textContent = '应用中…';
+        fetch('/api/dividend/valuation/' + code + '/apply', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ evaluated_at: rec.evaluated_at })
+        }).then(function (res) {
+          if (res.status === 409) throw { message: '报告已过期（期间有新报告或挡位已变动），请刷新后再试' };
+          if (res.status === 401 || res.status === 403) throw { message: '需要账号密码（浏览器应弹出输入框，取消则无法应用）' };
+          if (!res.ok) throw { message: '应用失败（HTTP ' + res.status + '）' };
+          return res.json();
+        }).then(function () {
+          applyBtn.textContent = '已应用 ✓';
+          divAlertsCache = null;  // 失效缓存：回列表后重拉生效挡位
+          dividendPromise = null;  // 让档位卡重新发起全部请求（旧 promise 缓存的是应用前的挡位）
+          dividendState = 'idle';
+          loadDividend(true);
+        }).catch(function (err) {
+          applyBtn.disabled = false; applyBtn.textContent = '应用这份挡位';
+          var em = document.createElement('div'); em.className = 'sd-note'; em.style.color = '#c0564a';
+          em.textContent = (err && err.message) || '应用失败';
+          sec.appendChild(em);
+        });
+      });
+      btnRow.appendChild(applyBtn);
+      sec.appendChild(btnRow);
+    }
+    /* 发起重新评估 */
+    var act = document.createElement('div'); act.className = 'sd-actions';
+    var anaBtn = document.createElement('button');
+    var pc = dividendReports._perCode && dividendReports._perCode[code];
+    anaBtn.textContent = '发起重新评估';
+    anaBtn.addEventListener('click', function () {
+      if (!confirm('对「' + (rec && rec.name || code) + '」发起新一轮估值分析？将排队由 Hermes 执行，通常需数分钟。')) return;
+      anaBtn.disabled = true; anaBtn.textContent = '提交中…';
+      fetch('/api/dividend/valuation/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codes: [code] })
+      }).then(function (res) {
+        if (res.status === 401 || res.status === 403) throw { message: '需要账号密码' };
+        if (!res.ok) throw { message: '提交失败（HTTP ' + res.status + '）' };
+        return res.json();
+      }).then(function (job) {
+        pollValuationState(code, anaBtn);
+      }).catch(function (err) {
+        anaBtn.disabled = false; anaBtn.textContent = '发起重新评估';
+        var em = document.createElement('div'); em.className = 'sd-note'; em.style.color = '#c0564a';
+        em.textContent = (err && err.message) || '提交失败';
+        sec.appendChild(em);
+      });
+    });
+    if (pc && (pc.state === 'queued' || pc.state === 'running')) {
+      anaBtn.disabled = true;
+      anaBtn.textContent = pc.state === 'queued' ? '排队中…' : '分析中…';
+      pollValuationState(code, anaBtn);
+    }
+    act.appendChild(anaBtn);
+    sec.appendChild(act);
+    body.appendChild(sec);
+  }
+  /* 评估状态轮询：每 10 秒查一次 per_code，完成/失败停止并提示 */
+  function pollValuationState(code, btn) {
+    if (!reportState.open || reportState.code !== code) return;
+    fetch('/api/dividend/valuation', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      dividendReports.valuation = d.reports || {};
+      dividendReports._perCode = d.per_code || {};
+      var pc = (d.per_code || {})[code];
+      if (!pc || !reportState.open || reportState.code !== code) return;
+      if (pc.state === 'queued') { btn.textContent = '排队中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
+      else if (pc.state === 'running') { btn.textContent = '分析中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
+      else if (pc.state === 'ready') { btn.textContent = '分析完成 ✓，可看报告并应用'; btn.disabled = false; ensureReports().then(function () { if (reportState.open) reportRender(); }); }
+      else if (pc.state === 'failed') { btn.textContent = '分析失败'; btn.disabled = false; }
+      else { btn.textContent = '状态：' + pc.state; btn.disabled = false; }
+    }).catch(function () { setTimeout(function () { pollValuationState(code, btn); }, 15000); });
   }
   function reportOpen(code, type) {
     reportState.open = true;
