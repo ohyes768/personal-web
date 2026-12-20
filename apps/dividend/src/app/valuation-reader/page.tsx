@@ -8,8 +8,8 @@ import { Suspense } from 'react';
 import { ValuationReader } from '@/components/ValuationReader';
 
 export const metadata: Metadata = {
-  title: '估值资料阅读 · 股息率',
-  description: '按公司连续阅读已生成的四挡位估值报告',
+  title: '估值报告阅读 · 股息率',
+  description: '按公司连续阅读已生成的四档位估值报告',
 };
 
 export default function ValuationReaderPage() {

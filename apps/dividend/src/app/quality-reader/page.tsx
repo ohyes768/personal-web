@@ -8,8 +8,8 @@ import { Suspense } from 'react';
 import { QualityReader } from '@/components/QualityReader';
 
 export const metadata: Metadata = {
-  title: '基本面资料阅读 · 股息率',
-  description: '按公司连续阅读已生成的基本面五维评级报告',
+  title: '评级报告阅读 · 股息率',
+  description: '按公司连续阅读已生成的基本面评级报告',
 };
 
 export default function QualityReaderPage() {
