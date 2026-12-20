@@ -720,11 +720,13 @@ async def get_stock_detail(code: str):
     if row is None:
         raise HTTPException(status_code=404, detail=f"股票 {code} 不存在")
 
-    info = None
-    if stock_info_service is not None:
-        info = stock_info_service.get_stock_info(code)
-
-    stock = _row_to_stock_model(row, info)
+    stock = _build_single_stock_model(code)
+    if stock is None:
+        # _build_single_stock_model 只在 data_reader 侧失败时返回 None，这里兜底走原轻量路径
+        info = None
+        if stock_info_service is not None:
+            info = stock_info_service.get_stock_info(code)
+        stock = _row_to_stock_model(row, info)
     quarterly = _extract_quarterly_data(row)
 
     return StockDetailResponse(
