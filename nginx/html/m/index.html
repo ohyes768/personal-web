@@ -259,6 +259,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-tag { width: 52px; font-size: 10px; text-align: right; flex-shrink: 0; color: var(--text-3); white-space: nowrap; }
 .div-row.alert-buy .div-tag { color: #1d9a6c; font-weight: 700; }
 .div-row.alert-sell .div-tag { color: #c0564a; font-weight: 700; }
+/* 评估进行中的行内转圈 */
+.div-tag .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: #4a7dbd; border-radius: 50%; animation: divspin .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
+@keyframes divspin { to { transform: rotate(360deg); } }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
 /* 报告阅读覆盖层 */
 .report-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
@@ -1359,7 +1362,16 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     track.appendChild(dot);
     var tagEl = document.createElement('span');
     tagEl.className = 'div-tag';
-    tagEl.textContent = tag;
+    /* 评估进行中：标签列换成转圈 + 评估中（比档位区标签更紧急的信息优先） */
+    var pcState = dividendReports._perCode && dividendReports._perCode[fav.code] && dividendReports._perCode[fav.code].state;
+    if (pcState === 'queued' || pcState === 'running') {
+      var sp = document.createElement('i');
+      sp.className = 'spin';
+      tagEl.appendChild(sp);
+      tagEl.appendChild(document.createTextNode(pcState === 'queued' ? '排队中' : '评估中'));
+    } else {
+      tagEl.textContent = tag;
+    }
     row.appendChild(name); row.appendChild(pv); row.appendChild(track); row.appendChild(tagEl);
     /* 第二行速览指标：TTM 股息率 · PE · PB · 评级星级（m120+quality 现成缓存，缺失项省略） */
     var subBits = [];
@@ -1393,6 +1405,26 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     });
     row.addEventListener('click', function () { reportOpen(fav.code, 'quality'); });
     return { row: row, cls: cls };
+  }
+  /* 列表级评估轮询：只要还有排队/分析中的行就持续刷新（每 15 秒），全部结束后停止 */
+  var evalPollTimer = null;
+  function scheduleEvalPoll() {
+    if (evalPollTimer) { clearTimeout(evalPollTimer); evalPollTimer = null; }
+    var active = Object.keys(dividendReports._perCode || {}).filter(function (c) {
+      var st = dividendReports._perCode[c].state;
+      return st === 'queued' || st === 'running';
+    });
+    if (!active.length || !dividendReports._last) return;
+    evalPollTimer = setTimeout(function () {
+      evalPollTimer = null;
+      fetch('/api/dividend/valuation', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        dividendReports.valuation = d.reports || {};
+        dividendReports._perCode = d.per_code || {};
+        if (dividendState === 'ok' && dividendReports._last && !reportState.open && !stockState.open) {
+          renderDividend(dividendReports._last.alerts, dividendReports._last.m120);  /* 内部会再次 scheduleEvalPoll */
+        }
+      }).catch(function () { scheduleEvalPoll(); });
+    }, 15000);
   }
   function renderDividend(alerts, m120Items) {
     divAlertsCache = alerts;  /* 对比应用区读取生效挡位 */
@@ -1445,6 +1477,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         }
       }).catch(function () {});
     }
+    /* 列表级评估轮询：有排队/分析中的行时每 15 秒刷新一次 _perCode 并重渲 */
+    scheduleEvalPoll();
     var now = new Date();
     document.getElementById('div-updated').textContent =
       '更新于 ' + (now.getMonth() + 1) + ' 月 ' + now.getDate() + ' 日 ' +
@@ -1464,7 +1498,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     legend.appendChild(document.createTextNode(' · 点为现价位置'));
   }
   function loadDividend(force) {
-    if (dividendState === 'loading' || dividendState === 'ok') return;
+    if (dividendState === 'ok') {
+      /* 已有数据：仅重渲（评估轮询更新 _perCode 后回到列表能看到转圈状态） */
+      if (dividendReports._last) renderDividend(dividendReports._last.alerts, dividendReports._last.m120);
+      return;
+    }
+    if (dividendState === 'loading') return;
     if (dividendState === 'error' && !force) return;
     dividendState = 'loading';
     divStateShow('');
