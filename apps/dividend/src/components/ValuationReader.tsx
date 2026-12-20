@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ValuationReportContent } from './ValuationReportContent';
+import { ReportAgeBadge } from './ReportAgeBadge';
 import { ValuationApplyConfirm } from './ValuationApplyConfirm';
 import { useAlertsStatus } from '@/lib/hooks/useAlertsStatus';
 import { useRealtimePrices } from '@/lib/hooks/useRealtimePrices';
@@ -147,7 +148,14 @@ export function ValuationReader() {
           </button>
         </div>
 
-        <h1 className="quality-reader-title">估值资料阅读</h1>
+        <h1 className="quality-reader-title">
+          估值报告阅读
+          {current?.evaluated_at && (
+            <span style={{ marginLeft: 12, fontWeight: 400 }}>
+              <ReportAgeBadge date={current.evaluated_at} label="评估" />
+            </span>
+          )}
+        </h1>
 
         {/* 公司选择器：下拉直接跳到指定股票，翻篇仍可走上一篇/下一篇 */}
         <div className="quality-reader-controls">

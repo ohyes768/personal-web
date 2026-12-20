@@ -273,6 +273,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .div-queue-item .q-name { width: 64px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .div-queue-item .q-state { width: 48px; color: var(--text-3); }
 .div-queue-item .q-elapsed { margin-left: auto; color: var(--text-3); }
+/* 报告年龄着色：黄 = 30-90 天，红 = >90 天（该重新评估） */
+.age-warn { color: #d4a017; }
+.age-old { color: #c0564a; font-weight: 700; }
+.report-meta .age-old, .report-meta .age-warn { font-weight: 700; }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
 /* 报告阅读覆盖层 */
 .report-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
@@ -1416,6 +1420,15 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         sub.appendChild(document.createTextNode(' · '));
       });
       sub.removeChild(sub.lastChild);
+      /* 估值报告超龄（>90 天）：第二行末尾红色 ⚠，提示该重新评估 */
+      var vr = dividendReports.valuation && dividendReports.valuation[fav.code];
+      var vAge = vr && reportAge(vr.evaluated_at);
+      if (vAge && vAge.days > 90) {
+        var warn = document.createElement('span');
+        warn.className = 'age-old';
+        warn.textContent = ' · 报告 ' + vAge.label + ' ⚠';
+        sub.appendChild(warn);
+      }
       row.appendChild(sub);
     }
     /* 点股票名看详情（ROE/成长/股息三年），点行其余部分看报告 */
@@ -1687,6 +1700,17 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       if (q) {
         var sec2 = document.createElement('div'); sec2.className = 'sd-sec';
         var t2 = document.createElement('div'); t2.className = 'sd-title'; t2.textContent = '基本面评级'; sec2.appendChild(t2);
+        /* 评估时间 + 年龄：报告越老参考价值越低，按年龄着色 */
+        var kvTime = document.createElement('div'); kvTime.className = 'sd-kv';
+        var kt = document.createElement('span'); kt.className = 'k'; kt.textContent = '评估时间';
+        var vt = document.createElement('span'); vt.className = 'v';
+        vt.textContent = fmtDate(q.scored_at);
+        var qAge = reportAge(q.scored_at);
+        if (qAge && qAge.label) {
+          vt.textContent += '（' + qAge.label + (qAge.days > 90 ? ' ⚠' : '') + '）';
+          if (qAge.cls) vt.classList.add(qAge.cls);
+        } else if (!q.scored_at) { vt.textContent = '—'; }
+        kvTime.appendChild(kt); kvTime.appendChild(vt); sec2.appendChild(kvTime);
         var starEl = document.createElement('div'); starEl.className = 'rpt-stars';
         starEl.textContent = '★'.repeat(q.stars) + '☆'.repeat(5 - q.stars) + '（加权 ' + q.weighted_score + '）';
         sec2.appendChild(starEl);
@@ -1704,6 +1728,24 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         sec2.appendChild(row);
         if (q.boundary) { var bn = document.createElement('div'); bn.className = 'sd-note'; bn.textContent = q.boundary; sec2.appendChild(bn); }
         body.appendChild(sec2);
+      }
+      /* 估值报告时间（四档位随价格变动，报告年龄尤其重要） */
+      var vr = dividendReports.valuation && dividendReports.valuation[code];
+      if (vr) {
+        var secV = document.createElement('div'); secV.className = 'sd-sec';
+        var tV = document.createElement('div'); tV.className = 'sd-title'; tV.textContent = '估值报告'; secV.appendChild(tV);
+        var kvV = document.createElement('div'); kvV.className = 'sd-kv';
+        var ktv = document.createElement('span'); ktv.className = 'k'; ktv.textContent = '评估时间';
+        var vtv = document.createElement('span'); vtv.className = 'v';
+        vtv.textContent = fmtDate(vr.evaluated_at);
+        var vAge = reportAge(vr.evaluated_at);
+        if (vAge && vAge.label) {
+          vtv.textContent += '（' + vAge.label + (vAge.days > 90 ? ' ⚠' : '') + '）';
+          if (vAge.cls) vtv.classList.add(vAge.cls);
+        }
+        kvV.appendChild(ktv); kvV.appendChild(vtv); secV.appendChild(kvV);
+        if (vr.as_of) sdRow(secV, '价格截止', fmtDate(vr.as_of));
+        body.appendChild(secV);
       }
       /* ROE 与成长：仅指数成分股有值，缺失如实标注 */
       var sec3 = document.createElement('div'); sec3.className = 'sd-sec';
@@ -1896,6 +1938,31 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
     return m ? m[1] + '-' + m[2] + '-' + m[3] : iso.slice(0, 10);
   }
+  /* 报告年龄分档：≤30 天灰色、30-90 天黄、>90 天红（该重新评估了）。
+     返回 null 表示无日期；else { days, cls, label }——label 已含「已 N 天/个月」 */
+  function reportAge(iso) {
+    if (!iso) return null;
+    var t = Date.parse(iso);
+    if (!isFinite(t)) return null;
+    var days = Math.max(0, Math.floor((Date.now() - t) / 86400000));
+    if (days <= 30) return { days: days, cls: '', label: '' };
+    var months = Math.max(1, Math.round(days / 30.4));
+    var label = '已 ' + months + ' 个月';
+    var cls = days > 90 ? 'age-old' : 'age-warn';
+    return { days: days, cls: cls, label: label };
+  }
+  /* 生成带年龄着色的时间文本节点组（append 到 parent）：
+     形如「评估 2026-10-28 · 已 4 个月 ⚠」，年龄段决定颜色 */
+  function appendDatedMeta(parent, prefix, iso) {
+    parent.appendChild(document.createTextNode(prefix + ' ' + fmtDate(iso)));
+    var age = reportAge(iso);
+    if (age && age.label) {
+      var s = document.createElement('span');
+      s.className = age.cls;
+      s.textContent = ' · ' + age.label + (age.days > 90 ? ' ⚠' : '');
+      parent.appendChild(s);
+    }
+  }
   function reportRender() {
     var type = reportState.type, code = reportState.code;
     var data = dividendReports[type];
@@ -1916,11 +1983,17 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (type === 'quality') {
       title.textContent = name + ' · 基本面评级';
       var stars = rec && rec.stars ? '★'.repeat(rec.stars) + '☆'.repeat(5 - rec.stars) : '';
-      meta.textContent = [
-        stars ? '评级 ' + stars + '（' + rec.stars + '/5）' : '',
-        rec && rec.weighted_score != null ? '加权 ' + rec.weighted_score : '',
-        rec && rec.scored_at ? '评估 ' + fmtDate(rec.scored_at) : ''
-      ].filter(Boolean).join(' · ');
+      /* 评估时间 + 年龄放最前（加粗着色），星星/加权随后 */
+      meta.textContent = '';
+      appendDatedMeta(meta, '评估', rec && rec.scored_at);
+      meta.appendChild(document.createTextNode(' · '));
+      if (stars) {
+        meta.appendChild(Object.assign(document.createElement('b'), { textContent: '评级 ' + stars + '（' + rec.stars + '/5）' }));
+        meta.appendChild(document.createTextNode(' · '));
+      }
+      if (rec && rec.weighted_score != null) meta.appendChild(document.createTextNode('加权 ' + rec.weighted_score));
+      /* 去掉可能残留的尾部分隔 */
+      if (meta.lastChild && meta.lastChild.textContent === ' · ') meta.removeChild(meta.lastChild);
       renderMarkdown(body, rec && rec.report_md);
     } else {
       title.textContent = name + ' · 四档位估值';
@@ -1930,11 +2003,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }).join(' / ') : '';
       var conf = rec && rec.confidence;
       var confText = typeof conf === 'string' ? conf : (conf && conf.level) || '';
-      meta.textContent = [
-        rec && rec.as_of ? '截止 ' + fmtDate(rec.as_of) : '',
-        confText ? '信心 ' + confText : '',
-        lvText
-      ].filter(Boolean).join(' · ');
+      /* 报告生成时间（evaluated_at）+ 年龄放最前，截止/信心/四档随后 */
+      meta.textContent = '';
+      appendDatedMeta(meta, '评估', rec && rec.evaluated_at);
+      meta.appendChild(document.createTextNode(' · '));
+      meta.appendChild(document.createTextNode([rec && rec.as_of ? '截止 ' + fmtDate(rec.as_of) : '', confText ? '信心 ' + confText : ''].filter(Boolean).join(' · ')));
+      if (lvText) meta.appendChild(document.createTextNode(' · ' + lvText));
       renderMarkdown(body, rec && rec.report_md);
     }
     /* 上/下一只导航 */

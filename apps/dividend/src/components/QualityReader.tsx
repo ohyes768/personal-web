@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { QualityReportContent } from './QualityReportContent';
+import { ReportAgeBadge } from './ReportAgeBadge';
 import { ScreeningCheckPanel } from './ScreeningCheckPanel';
 import { useQualityReports } from '@/lib/hooks/useQualityReports';
 import { useStockScreening } from '@/lib/hooks/useStockScreening';
@@ -113,7 +114,14 @@ export function QualityReader() {
           </button>
         </div>
 
-        <h1 className="quality-reader-title">基本面资料阅读</h1>
+        <h1 className="quality-reader-title">
+          评级报告阅读
+          {current?.scored_at && (
+            <span style={{ marginLeft: 12, fontWeight: 400 }}>
+              <ReportAgeBadge date={current.scored_at} label="评估" />
+            </span>
+          )}
+        </h1>
 
         {/* 公司选择器：下拉直接跳到指定股票，翻篇仍可走上一篇/下一篇 */}
         <div className="quality-reader-controls">
