@@ -1598,6 +1598,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var b2 = document.createElement('button'); b2.textContent = '看估值报告';
       b2.addEventListener('click', function () { reportOpen(code, 'valuation'); });
       act.appendChild(b1); act.appendChild(b2);
+      /* 第三个按钮：发起重新评估（与报告区共用同一工厂与轮询） */
+      act.appendChild(makeEvalButton(code, name));
       body.appendChild(act);
     }
     renderAll(cached || null);
@@ -1917,14 +1919,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       btnRow.appendChild(applyBtn);
       sec.appendChild(btnRow);
     }
-    /* 发起重新评估 */
+    /* 发起重新评估：与详情面板共用 makeEvalButton */
     var act = document.createElement('div'); act.className = 'sd-actions';
-    var anaBtn = document.createElement('button');
+    act.appendChild(makeEvalButton(code, rec && rec.name));
+    sec.appendChild(act);
+    body.appendChild(sec);
+  }
+  /* 评估按钮工厂：详情面板与四档位报告共用。轮询按当前所在层（报告或详情）刷新文字 */
+  function makeEvalButton(code, name) {
+    var btn = document.createElement('button');
     var pc = dividendReports._perCode && dividendReports._perCode[code];
-    anaBtn.textContent = '发起重新评估';
-    anaBtn.addEventListener('click', function () {
-      if (!confirm('对「' + (rec && rec.name || code) + '」发起新一轮估值分析？将排队由 Hermes 执行，通常需数分钟。')) return;
-      anaBtn.disabled = true; anaBtn.textContent = '提交中…';
+    btn.textContent = '发起重新评估';
+    btn.addEventListener('click', function () {
+      if (!confirm('对「' + (name || code) + '」发起新一轮估值分析？将排队由 Hermes 执行，通常需数分钟。')) return;
+      btn.disabled = true; btn.textContent = '提交中…';
       fetch('/api/dividend/valuation/analyze', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ codes: [code] })
@@ -1932,35 +1940,41 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         if (res.status === 401 || res.status === 403) throw { message: '需要账号密码' };
         if (!res.ok) throw { message: '提交失败（HTTP ' + res.status + '）' };
         return res.json();
-      }).then(function (job) {
-        pollValuationState(code, anaBtn);
+      }).then(function () {
+        pollValuationState(code, btn);
       }).catch(function (err) {
-        anaBtn.disabled = false; anaBtn.textContent = '发起重新评估';
-        var em = document.createElement('div'); em.className = 'sd-note'; em.style.color = '#c0564a';
-        em.textContent = (err && err.message) || '提交失败';
-        sec.appendChild(em);
+        btn.disabled = false; btn.textContent = '提交失败，点我重试';
+        btn.title = (err && err.message) || '提交失败';
       });
     });
     if (pc && (pc.state === 'queued' || pc.state === 'running')) {
-      anaBtn.disabled = true;
-      anaBtn.textContent = pc.state === 'queued' ? '排队中…' : '分析中…';
-      pollValuationState(code, anaBtn);
+      btn.disabled = true;
+      btn.textContent = pc.state === 'queued' ? '排队中…' : '分析中…';
+      pollValuationState(code, btn);
     }
-    act.appendChild(anaBtn);
-    sec.appendChild(act);
-    body.appendChild(sec);
+    return btn;
   }
   /* 评估状态轮询：每 10 秒查一次 per_code，完成/失败停止并提示 */
   function pollValuationState(code, btn) {
-    if (!reportState.open || reportState.code !== code) return;
+    var inReport = reportState.open && reportState.code === code;
+    var inDetail = stockState.open && stockState.code === code;
+    if (!inReport && !inDetail) return;
     fetch('/api/dividend/valuation', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       dividendReports.valuation = d.reports || {};
       dividendReports._perCode = d.per_code || {};
       var pc = (d.per_code || {})[code];
-      if (!pc || !reportState.open || reportState.code !== code) return;
+      inReport = reportState.open && reportState.code === code;
+      inDetail = stockState.open && stockState.code === code;
+      if (!pc || (!inReport && !inDetail)) return;
       if (pc.state === 'queued') { btn.textContent = '排队中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
       else if (pc.state === 'running') { btn.textContent = '分析中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
-      else if (pc.state === 'ready') { btn.textContent = '分析完成 ✓，可看报告并应用'; btn.disabled = false; ensureReports().then(function () { if (reportState.open) reportRender(); }); }
+      else if (pc.state === 'ready') {
+        btn.textContent = '分析完成 ✓，可看报告并应用'; btn.disabled = false;
+        ensureReports().then(function () {
+          if (inReport && reportState.open && reportState.code === code) reportRender();
+          else if (inDetail && stockState.open && stockState.code === code) showStockDetail(code);
+        });
+      }
       else if (pc.state === 'failed') { btn.textContent = '分析失败'; btn.disabled = false; }
       else { btn.textContent = '状态：' + pc.state; btn.disabled = false; }
     }).catch(function () { setTimeout(function () { pollValuationState(code, btn); }, 15000); });
@@ -2044,7 +2058,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       fetchJson('/api/dividend/quality').then(function (d) { dividendReports.quality = d.scores || {}; })
     );
     if (!dividendReports.valuation) need.push(
-      fetchJson('/api/dividend/valuation').then(function (d) { dividendReports.valuation = d.reports || {}; })
+      fetchJson('/api/dividend/valuation').then(function (d) {
+        dividendReports.valuation = d.reports || {};
+        dividendReports._perCode = d.per_code || {};  /* 评估按钮初始状态用 */
+      })
     );
     if (!dividendReports._names) {
       /* 名称兜底：alerts/status 已有缓存则复用 */
