@@ -262,6 +262,17 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 /* 评估进行中的行内转圈 */
 .div-tag .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: #4a7dbd; border-radius: 50%; animation: divspin .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
 @keyframes divspin { to { transform: rotate(360deg); } }
+/* 评估队列条 */
+.div-queue { margin-top: 8px; font-size: 12px; color: var(--text-2); }
+.div-queue-head { display: flex; align-items: center; gap: 6px; }
+.div-queue-head .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid var(--border); border-top-color: #4a7dbd; border-radius: 50%; animation: divspin .8s linear infinite; flex-shrink: 0; }
+.div-queue-toggle { margin-left: auto; border: none; background: none; color: #4a7dbd; font-size: 12px; font-weight: 600; padding: 2px 4px; cursor: pointer; }
+.div-queue-list { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.div-queue-item { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; font-size: 12px; }
+.div-queue-item .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: #4a7dbd; border-radius: 50%; animation: divspin .8s linear infinite; flex-shrink: 0; }
+.div-queue-item .q-name { width: 64px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.div-queue-item .q-state { width: 48px; color: var(--text-3); }
+.div-queue-item .q-elapsed { margin-left: auto; color: var(--text-3); }
 .div-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 2px -1px 0; }
 /* 报告阅读覆盖层 */
 .report-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
@@ -383,6 +394,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     <div class="head"><h1>股息率档位</h1><span class="date" id="div-updated">未读取</span></div>
     <div class="state" id="div-state" hidden></div>
     <div class="div-summary" id="div-summary"></div>
+    <div class="div-queue" id="div-queue" hidden>
+      <div class="div-queue-head">
+        <i class="spin"></i>
+        <span id="div-queue-sum"></span>
+        <button type="button" class="div-queue-toggle" id="div-queue-toggle">展开 ▾</button>
+      </div>
+      <div class="div-queue-list" id="div-queue-list" hidden></div>
+    </div>
     <div class="div-rows" id="div-rows"></div>
     <div class="house-note" id="div-legend"></div>
   </div>
@@ -1406,6 +1425,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     row.addEventListener('click', function () { reportOpen(fav.code, 'quality'); });
     return { row: row, cls: cls };
   }
+  document.getElementById('div-queue-toggle').addEventListener('click', function () {
+    queueExpanded = !queueExpanded;
+    this.textContent = queueExpanded ? '收起 ▴' : '展开 ▾';
+    renderQueueBar();
+  });
   /* 列表级评估轮询：只要还有排队/分析中的行就持续刷新（每 15 秒），全部结束后停止 */
   var evalPollTimer = null;
   function scheduleEvalPoll() {
@@ -1478,7 +1502,6 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }).catch(function () {});
     }
     /* 列表级评估轮询：有排队/分析中的行时每 15 秒刷新一次 _perCode 并重渲 */
-    scheduleEvalPoll();
     var now = new Date();
     document.getElementById('div-updated').textContent =
       '更新于 ' + (now.getMonth() + 1) + ' 月 ' + now.getDate() + ' 日 ' +
@@ -1496,6 +1519,72 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       legend.appendChild(document.createTextNode(lv.label));
     });
     legend.appendChild(document.createTextNode(' · 点为现价位置'));
+    scheduleEvalPoll();
+    renderQueueBar();
+  }
+
+  /* ---- 评估队列条：分析中/排队数量 + 展开看每只的已用时间 ---- */
+  var queueExpanded = false;
+  var queueTickTimer = null;
+  function fmtElapsed(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function renderQueueBar() {
+    var bar = document.getElementById('div-queue');
+    var sum = document.getElementById('div-queue-sum');
+    var list = document.getElementById('div-queue-list');
+    var per = dividendReports._perCode || {};
+    /* 收集排队/分析中的项：running 优先，running 按 started_at，queued 按 queued_at */
+    var running = [], queued = [];
+    Object.keys(per).forEach(function (c) {
+      var p = per[c];
+      if (p.state === 'running') running.push({ code: c, name: p.name || c, started: p.started_at });
+      else if (p.state === 'queued') queued.push({ code: c, name: p.name || c, queued: p.queued_at });
+    });
+    running.sort(function (a, b) { return parseTs(a.started) - parseTs(b.started); });
+    queued.sort(function (a, b) { return parseTs(a.queued) - parseTs(b.queued); });
+    var items = running.concat(queued);
+    if (!items.length) {
+      bar.hidden = true;
+      if (queueTickTimer) { clearInterval(queueTickTimer); queueTickTimer = null; }
+      return;
+    }
+    bar.hidden = false;
+    sum.textContent = '评估队列：分析中 ' + running.length + (queued.length ? ' · 排队 ' + queued.length : '');
+    /* 展开时逐秒刷新已用时间 */
+    if (queueTickTimer) { clearInterval(queueTickTimer); queueTickTimer = null; }
+    var listEl = list;
+    function renderList() {
+      listEl.textContent = '';
+      items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'div-queue-item';
+        var sp = document.createElement('i');
+        sp.className = 'spin';
+        if (it.started) row.appendChild(sp);
+        var nm = document.createElement('span'); nm.className = 'q-name'; nm.textContent = it.name; row.appendChild(nm);
+        var st = document.createElement('span'); st.className = 'q-state'; st.textContent = it.started ? '分析中' : '排队中'; row.appendChild(st);
+        var base = it.started || it.queued;
+        var el = document.createElement('span'); el.className = 'q-elapsed';
+        if (base) {
+          var sec = Math.max(0, Math.floor((Date.now() - parseTs(base)) / 1000));
+          el.textContent = (it.started ? '已用 ' : '已等 ') + fmtElapsed(sec);
+        } else { el.textContent = '—'; }
+        row.appendChild(el);
+        listEl.appendChild(row);
+      });
+    }
+    if (queueExpanded) {
+      list.hidden = false;
+      renderList();
+      queueTickTimer = setInterval(function () {
+        if (bar.hidden) { clearInterval(queueTickTimer); queueTickTimer = null; return; }
+        renderList();
+      }, 1000);
+    } else {
+      list.hidden = true;
+    }
   }
   function loadDividend(force) {
     if (dividendState === 'ok') {
