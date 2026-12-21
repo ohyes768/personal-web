@@ -1304,9 +1304,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   var DIV_ALERTS_URL = '/api/dividend/favorites/alerts/status';
   var DIV_M120_URL = '/api/dividend/m120?min_yield=0';
   var DIV_LEVELS = [
-    { key: 'heavy_position', label: '可买', short: '重', color: '#1d9a6c' },
-    { key: 'add_position',   label: '加仓', short: '加', color: '#d4a017' },
-    { key: 'reduce_position',label: '减仓', short: '减', color: '#d97b29' },
+    { key: 'heavy_position', label: '可买', short: '重', zone: '加仓区', color: '#1d9a6c' },
+    { key: 'add_position',   label: '加仓', short: '加', zone: '持有区', color: '#d4a017' },
+    { key: 'reduce_position',label: '减仓', short: '减', zone: '减仓区', color: '#d97b29' },
     { key: 'full_exit',      label: '全卖', short: '卖', color: '#c0564a' }
   ];
   var dividendState = 'idle';
@@ -1328,7 +1328,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var pts = [];
     DIV_LEVELS.forEach(function (lv) {
       var v = levels[lv.key] && levels[lv.key].price;
-      if (v && isFinite(v) && v > 0) pts.push({ price: v, label: lv.label, short: lv.short, color: lv.color });
+      if (v && isFinite(v) && v > 0) pts.push({ price: v, label: lv.label, short: lv.short, zone: lv.zone, color: lv.color });
     });
     if (pts.length < 1) return null;
     pts.sort(function (a, b) { return a.price - b.price; });
@@ -1349,7 +1349,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     else if (price > hi) { tag = '该卖↑'; cls = 'alert-sell'; }
     else {
       for (var i = 0; i < pts.length - 1; i++) {
-        if (price >= pts[i].price && price <= pts[i + 1].price) { tag = pts[i].short + pts[i + 1].short + '区'; break; }
+        if (price >= pts[i].price && price <= pts[i + 1].price) { tag = pts[i].zone || (pts[i].short + pts[i + 1].short + '区'); break; }
       }
       if (!tag) tag = price === lo ? pts[0].short + '线' : pts[pts.length - 1].short + '线';
     }
