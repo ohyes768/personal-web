@@ -1466,7 +1466,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     }, 15000);
   }
   function renderDividend(alerts, m120Items) {
-    divAlertsCache = alerts;  /* 对比应用区读取生效挡位 */
+    divAlertsCache = alerts;  /* 对比应用区读取生效档位 */
     var m120Map = new Map(m120Items.map(function (it) { return [it.code, it]; }));
     dividendReports._m120 = m120Map;  /* 详情面板复用现价/PE/PB */
     dividendReports._last = { alerts: alerts, m120: m120Items };  /* 星级加载后重渲用 */
@@ -2026,13 +2026,13 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       nav.appendChild(prev); nav.appendChild(next);
       body.appendChild(nav);
     }
-    /* 四档位报告：对比并应用区（报告比生效挡位新时显示对照与按钮） */
+    /* 四档位报告：对比并应用区（报告比生效档位新时显示对照与按钮） */
     if (type === 'valuation') renderApplySection(body, code);
   }
 
   /* ---- 评估发起 / 对比应用 ----
      写操作（analyze/apply）走 Basic 密码（nginx 不放行写），证书只用于只读。
-     生效挡位来自 favorites/alerts/status 缓存；报告比生效新（evaluated_at 更晚）→ 待应用。 */
+     生效档位来自 favorites/alerts/status 缓存；报告比生效新（evaluated_at 更晚）→ 待应用。 */
   var divAlertsCache = null;  // favorites/alerts/status 响应缓存（renderDividend 时写入）
   function fmtLevelPrice(v) {
     return v != null && isFinite(v) ? Number(v).toFixed(2) : '—';
@@ -2046,7 +2046,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var alertsItem = divAlertsCache && (divAlertsCache.items || []).filter(function (i) { return i.code === code; })[0];
     var sec = document.createElement('div');
     sec.className = 'sd-sec';
-    var t = document.createElement('div'); t.className = 'sd-title'; t.textContent = '挡位对比与应用'; sec.appendChild(t);
+    var t = document.createElement('div'); t.className = 'sd-title'; t.textContent = '档位对比与应用'; sec.appendChild(t);
     var pending = rec && rec.status === 'ready' && alertsItem &&
                   parseTs(rec.evaluated_at) > parseTs(alertsItem.updated_at);
     if (!rec) {
@@ -2056,11 +2056,11 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     } else if (!pending) {
       var ok = document.createElement('div'); ok.className = 'sd-note';
       ok.textContent = rec.evaluated_at && alertsItem.updated_at && parseTs(rec.evaluated_at) <= parseTs(alertsItem.updated_at)
-        ? '生效挡位已是最新（' + fmtDate(alertsItem.updated_at) + ' 应用），无需操作'
+        ? '生效档位已是最新（' + fmtDate(alertsItem.updated_at) + ' 应用），无需操作'
         : '暂无待应用的新报告';
       sec.appendChild(ok);
     } else {
-      /* 对照表：生效挡位 vs 报告建议 */
+      /* 对照表：生效档位 vs 报告建议 */
       var eff = (alertsItem.levels || {});
       var rep = rec.levels || {};
       var keys = ['heavy_position', 'add_position', 'reduce_position', 'full_exit'];
@@ -2093,31 +2093,31 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var note = document.createElement('div'); note.className = 'sd-note';
       note.textContent = '报告评估于 ' + fmtDate(rec.evaluated_at) + ' · ' +
         (changed ? changed + ' 个档位有变化' : '四档与生效值一致') +
-        ' · 应用后立即生效（旧挡位被覆盖）';
+        ' · 应用后立即生效（旧档位被覆盖）';
       sec.appendChild(note);
       var btnRow = document.createElement('div'); btnRow.className = 'report-nav';
       var applyBtn = document.createElement('button');
-      applyBtn.textContent = '应用这份挡位';
+      applyBtn.textContent = '应用这份档位';
       applyBtn.style.color = '#c0564a'; applyBtn.style.fontWeight = '700';
       applyBtn.addEventListener('click', function () {
-        if (!confirm('确认把「' + (rec.name || code) + '」的四挡位改为报告建议值？旧挡位会被覆盖。')) return;
+        if (!confirm('确认把「' + (rec.name || code) + '」的四档位改为报告建议值？旧档位会被覆盖。')) return;
         applyBtn.disabled = true; applyBtn.textContent = '应用中…';
         fetch('/api/dividend/valuation/' + code + '/apply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ evaluated_at: rec.evaluated_at })
         }).then(function (res) {
-          if (res.status === 409) throw { message: '报告已过期（期间有新报告或挡位已变动），请刷新后再试' };
+          if (res.status === 409) throw { message: '报告已过期（期间有新报告或档位已变动），请刷新后再试' };
           if (res.status === 401 || res.status === 403) throw { message: '需要账号密码（浏览器应弹出输入框，取消则无法应用）' };
           if (!res.ok) throw { message: '应用失败（HTTP ' + res.status + '）' };
           return res.json();
         }).then(function () {
           applyBtn.textContent = '已应用 ✓';
-          divAlertsCache = null;  // 失效缓存：回列表后重拉生效挡位
-          dividendPromise = null;  // 让档位卡重新发起全部请求（旧 promise 缓存的是应用前的挡位）
+          divAlertsCache = null;  // 失效缓存：回列表后重拉生效档位
+          dividendPromise = null;  // 让档位卡重新发起全部请求（旧 promise 缓存的是应用前的档位）
           dividendState = 'idle';
           loadDividend(true);
         }).catch(function (err) {
-          applyBtn.disabled = false; applyBtn.textContent = '应用这份挡位';
+          applyBtn.disabled = false; applyBtn.textContent = '应用这份档位';
           var em = document.createElement('div'); em.className = 'sd-note'; em.style.color = '#c0564a';
           em.textContent = (err && err.message) || '应用失败';
           sec.appendChild(em);
