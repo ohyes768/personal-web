@@ -5,7 +5,6 @@ import cn.duomi77.clipboardsync.clipboard.PayloadValidator
 import cn.duomi77.clipboardsync.network.ApiResult
 import cn.duomi77.clipboardsync.network.ClipboardApi
 import cn.duomi77.clipboardsync.network.MessageResponse
-import cn.duomi77.clipboardsync.network.ServerException
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -22,6 +21,7 @@ class ReceiveEngine(
     private val lastWrittenId: () -> String?,
     private val rememberWrittenId: (String) -> Unit,
     private val now: () -> Instant = Instant::now,
+    private val recorder: RecentSyncRecorder = RecentSyncRecorder.Noop,
 ) {
     sealed interface Outcome {
         data object Empty : Outcome
@@ -33,13 +33,18 @@ class ReceiveEngine(
         data class Failed(val label: String) : Outcome
     }
 
-    fun receiveOnce(allowWrite: () -> Boolean = { true }): Outcome {
+    // Manual, stream and notification receivers have separate engines but share one inbox.
+    private companion object {
+        val inboxLock = Any()
+    }
+
+    fun receiveOnce(allowWrite: () -> Boolean = { true }): Outcome = synchronized(inboxLock) {
         val message = when (val r = api.latest()) {
             is ApiResult.Success -> r.data ?: return Outcome.Empty
             is ApiResult.Failure -> return Outcome.Failed(r.error.label)
             is ApiResult.NetworkFailure -> return Outcome.Failed("网络错误")
         }
-        return handle(message, allowWrite)
+        handle(message, allowWrite)
     }
 
     private fun handle(m: MessageResponse, allowWrite: () -> Boolean): Outcome {
@@ -55,7 +60,10 @@ class ReceiveEngine(
         if (payload is PayloadValidator.Result.Invalid) return Outcome.Rejected(payload.reason)
         if (!expiresAt.isAfter(now())) return Outcome.Rejected("消息已过期")
         val alreadyWritten = m.id == lastWrittenId()
-        if (!alreadyWritten && !allowWrite()) return Outcome.Deferred(m.id)
+        if (!alreadyWritten && !allowWrite()) {
+            recorder.receivePending(m.id)
+            return Outcome.Deferred(m.id)
+        }
         if (!alreadyWritten) {
             clipboard.writeText(text)
             rememberWrittenId(m.id)
@@ -66,6 +74,8 @@ class ReceiveEngine(
             is ApiResult.NetworkFailure -> false
         }
         val bytes = (payload as PayloadValidator.Result.Valid).utf8Bytes
+        if (!alreadyWritten) recorder.receiveWritten(m.id, text, acked)
+        else if (acked) recorder.receiveAcked(m.id)
         return if (alreadyWritten) Outcome.AlreadyWritten(m.id, acked) else Outcome.Written(m.id, acked, bytes)
     }
 }

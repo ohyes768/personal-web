@@ -1,0 +1,3 @@
+{"file": "apps/clipboard-sync-android/README.md", "reason": "检查构建命令与结构说明是否仍准确"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查正文与预览不落盘、不进日志和通知"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查是否重复实现已有接收与发送逻辑"}

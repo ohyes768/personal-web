@@ -1,0 +1,3 @@
+{"file": "apps/clipboard-sync-android/README.md", "reason": "Android 端结构、构建命令与 JDK 要求"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用现有 ReceiveEngine/SendJob，避免重复接收路径"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 ReceiveEngine、ViewModel、UI 的数据流与隐私边界"}

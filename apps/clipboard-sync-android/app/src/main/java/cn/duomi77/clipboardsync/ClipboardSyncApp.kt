@@ -9,8 +9,10 @@ import cn.duomi77.clipboardsync.diag.DiagLog
 import cn.duomi77.clipboardsync.nfc.TagBindingStore
 import cn.duomi77.clipboardsync.network.ClipboardApi
 import cn.duomi77.clipboardsync.network.HttpClients
+import cn.duomi77.clipboardsync.sync.RecentSync
 import cn.duomi77.clipboardsync.sync.TriggerMerger
 import cn.duomi77.clipboardsync.storage.KeystoreCredentialStore
+import cn.duomi77.clipboardsync.storage.SharedPrefsRecentSyncStore
 import cn.duomi77.clipboardsync.storage.Settings
 import cn.duomi77.clipboardsync.storage.CredentialStore
 
@@ -30,6 +32,8 @@ object Graph {
         private set
     lateinit var tagBindings: TagBindingStore
         private set
+    lateinit var recentSync: RecentSync
+        private set
     val gate = ClipboardGate()
     val merger = TriggerMerger()
 
@@ -39,6 +43,7 @@ object Graph {
         store = KeystoreCredentialStore(appContext)
         clipboard = AndroidClipboard(appContext)
         tagBindings = TagBindingStore(appContext)
+        recentSync = RecentSync(SharedPrefsRecentSyncStore(appContext))
     }
 
     fun settings(): Settings = store.load()

@@ -107,10 +107,16 @@ class NfcSendViewModel(private val saved: SavedStateHandle) : ViewModel() {
             is PayloadValidator.Result.Valid -> Unit
         }
         val requestId = saved.get<String>(KEY_REQUEST_ID) ?: return SendOutcome.Failed("状态丢失", 0)
-        return SendJob().run(text, api, requestId, onRetry = { attempt, delayMs ->
+        val outcome = SendJob().run(text, api, requestId, onRetry = { attempt, delayMs ->
             DiagLog.log("nfc_send", "retry #$attempt in ${delayMs}ms")
             _phase.value = SendPhase.Sending(attempt)
         })
+        when (outcome) {
+            is SendOutcome.Sent -> Graph.recentSync.sendUploaded(outcome.id, text)
+            is SendOutcome.Failed -> Graph.recentSync.sendFailed(requestId, outcome.label)
+            SendOutcome.Cancelled -> Unit
+        }
+        return outcome
     }
 
     /** Terminal failure without a send (bad tag / no focus). Records the outcome and auto-dismisses. */

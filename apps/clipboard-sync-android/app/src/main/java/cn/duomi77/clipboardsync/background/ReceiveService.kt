@@ -39,7 +39,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Foreground dataSync service hosting [AutoReceiveLoop]. The notification carries only
+ * Foreground specialUse service hosting [AutoReceiveLoop]. The notification carries only
  * connection state — never clipboard text, tokens or the topic name.
  */
 class ReceiveService : Service() {
@@ -104,11 +104,13 @@ class ReceiveService : Service() {
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val power = getSystemService(PowerManager::class.java)
         fun locked() = keyguard.isKeyguardLocked || !power.isInteractive
-        val engine = ReceiveEngine(api, Graph.clipboard, { state.lastWrittenId }, { state.lastWrittenId = it })
+        val engine = ReceiveEngine(api, Graph.clipboard, { state.lastWrittenId }, { state.lastWrittenId = it }, recorder = Graph.recentSync)
         val newLoop = AutoReceiveLoop(
             scope = scope,
             streamFactory = { OkHttpNtfyStream(client, settings.ntfyUrl, settings.ntfyTopic, settings.ntfyToken) },
-            receiveOnce = { allowWrite -> engine.receiveOnce { allowWrite && !locked() && scope.isActive } },
+            receiveOnce = { allowWrite ->
+                engine.receiveOnce { allowWrite && !locked() && scope.isActive && state.autoReceive }
+            },
             isLocked = ::locked,
             onStatus = { status ->
                 scope.ensureActive()

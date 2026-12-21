@@ -47,8 +47,17 @@ class SendViewModel : ViewModel() {
             is PayloadValidator.Result.Valid -> Unit
         }
         _status.value = Status(running = true)
+        val requestId = java.util.UUID.randomUUID().toString()
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { api.send(text, java.util.UUID.randomUUID().toString()) }
+            val result = withContext(Dispatchers.IO) {
+                api.send(text, requestId).also { r ->
+                    when (r) {
+                        is ApiResult.Success -> Graph.recentSync.sendUploaded(r.data.id, text)
+                        is ApiResult.Failure -> Graph.recentSync.sendFailed(requestId, r.error.label)
+                        is ApiResult.NetworkFailure -> Graph.recentSync.sendFailed(requestId, NETWORK_ERROR)
+                    }
+                }
+            }
             val status = when (result) {
                 is ApiResult.Success -> {
                     DiagLog.log("send", "HTTP ${result.httpStatus} id=${result.data.id}")
@@ -62,9 +71,13 @@ class SendViewModel : ViewModel() {
     }
 
     private fun fail(stage: String, error: cn.duomi77.clipboardsync.network.ServerException?): Status {
-        val label = error?.label ?: "网络错误"
+        val label = error?.label ?: NETWORK_ERROR
         DiagLog.log(stage, label)
         return Status(text = label, ok = false)
+    }
+
+    private companion object {
+        const val NETWORK_ERROR = "网络错误"
     }
 }
 
@@ -91,7 +104,7 @@ class ReceiveViewModel : ViewModel() {
             return
         }
         _status.value = Status(running = true)
-        val engine = ReceiveEngine(api, Graph.clipboard, { store.lastWrittenId }, { store.lastWrittenId = it })
+        val engine = ReceiveEngine(api, Graph.clipboard, { store.lastWrittenId }, { store.lastWrittenId = it }, recorder = Graph.recentSync)
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { engine.receiveOnce() }
             DiagLog.log("receive", outcome.label)
