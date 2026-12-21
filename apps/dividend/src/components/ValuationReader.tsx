@@ -57,7 +57,7 @@ export function ValuationReader() {
 
   const alertItem = current ? alertsStatus.alertMap.get(current.code) : undefined;
   const effectiveLevels = alertItem?.levels ?? null;
-  /** 这份报告是不是还没应用（比生效挡位新） */
+  /** 这份报告是不是还没应用（比生效档位新） */
   const pendingApply = current
     ? current.status === 'ready' && isReportNewerThanAlerts(current.evaluated_at, alertItem?.updated_at ?? null)
     : false;
@@ -119,7 +119,7 @@ export function ValuationReader() {
     try {
       await dividendApi.applyValuationReport(current.code, current.evaluated_at);
       await Promise.all([alertsStatus.refresh(), refresh()]);
-      setNotice(`${current.name} 挡位已应用，监控已开启`);
+      setNotice(`${current.name} 档位已应用，监控已开启`);
       setApplyOpen(false);
     } catch (err) {
       setApplyError(err instanceof Error ? err.message : '应用失败，请重试');
@@ -187,7 +187,7 @@ export function ValuationReader() {
 
         {!loading && !reportsList.length && (
           <div className="quality-reader-state">
-            <p>暂无估值报告；请在收藏跟踪完成四挡位评估后再来阅读。</p>
+            <p>暂无估值报告；请在收藏跟踪完成四档位评估后再来阅读。</p>
             <a href={backHref} className="quality-reader-link mt-3 inline-block">← 返回股息率</a>
           </div>
         )}
@@ -206,7 +206,7 @@ export function ValuationReader() {
 
             {pendingApply && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                这份评估还没有应用；当前生效的仍是上一套挡位。
+                这份评估还没有应用；当前生效的仍是上一套档位。
               </p>
             )}
 
@@ -218,7 +218,7 @@ export function ValuationReader() {
                   className="quality-reader-btn"
                   onClick={() => { setApplyError(''); setApplyOpen(true); }}
                 >
-                  {pendingApply ? '应用挡位' : '确认并应用挡位'}
+                  {pendingApply ? '应用档位' : '确认并应用档位'}
                 </button>
               )}
               <button

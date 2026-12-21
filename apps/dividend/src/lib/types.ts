@@ -201,7 +201,7 @@ export interface M120ListResponse {
 }
 
 /**
- * 现价数据（独立于 M120，供挡位监控等场景）
+ * 现价数据（独立于 M120，供档位监控等场景）
  */
 export interface PriceItem {
   code: string;
@@ -497,10 +497,10 @@ export interface CompareTableProps {
   onRemove: (code: string) => void;
 }
 
-// ========== 挡位监控（alerts）类型 ==========
+// ========== 档位监控（alerts）类型 ==========
 
 /**
- * 单档挡位（价格必填，PE/PB 选填仅作推送展示）
+ * 单档档位（价格必填，PE/PB 选填仅作推送展示）
  */
 export interface AlertLevel {
   price: number;
@@ -509,7 +509,7 @@ export interface AlertLevel {
 }
 
 /**
- * 4 档挡位配置
+ * 4 档档位配置
  * - heavy_position  🟢 重仓（买入最深）
  * - add_position    🟡 加仓
  * - reduce_position 🟠 减仓
@@ -523,9 +523,9 @@ export interface AlertLevels {
 }
 
 /**
- * 单只股票的四条挡位价格线
+ * 单只股票的四条档位价格线
  *
- * 挡位钉钉推送与监控已移除（2026-11-14）：不再有 enabled 开关。
+ * 档位钉钉推送与监控已移除（2026-11-14）：不再有 enabled 开关。
  * 历史数据里残留的 enabled 字段后端读出后会被忽略。
  */
 export interface AlertConfig {
@@ -535,27 +535,27 @@ export interface AlertConfig {
 }
 
 /**
- * 挡位配置更新请求（前端 → 后端）
+ * 档位配置更新请求（前端 → 后端）
  *
  * 不带 updated_at：后端在写入时自动 ts 戳，前端不可伪造。
  */
 export type AlertConfigRequest = Pick<AlertConfig, 'levels'>;
 
 /**
- * 挡位状态条目（GET /favorites/alerts/status 返回，只读）
+ * 档位状态条目（GET /favorites/alerts/status 返回，只读）
  */
 export interface AlertStatusItem {
   code: string;
   name?: string | null;
   has_levels: boolean;
   level_count: number;
-  /** 挡位最后更新时间（ISO 8601），未配置过返回 null */
+  /** 档位最后更新时间（ISO 8601），未配置过返回 null */
   updated_at?: string | null;
   levels?: AlertLevels | null;
 }
 
 /**
- * 挡位状态响应
+ * 档位状态响应
  */
 export interface AlertStatusResponse {
   total: number;
@@ -563,7 +563,7 @@ export interface AlertStatusResponse {
 }
 
 /**
- * 挡位 key 标签映射（前端展示用）
+ * 档位 key 标签映射（前端展示用）
  */
 export const LEVEL_META = {
   heavy_position:  { label: '重仓档', emoji: '🟢', direction: 'buy'  as const, severity: 2 },

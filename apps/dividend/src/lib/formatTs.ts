@@ -25,7 +25,7 @@ export function formatBeijingTs(iso?: string | null): string | null {
   return s.slice(0, 16);
 }
 
-/** ISO → "MM-DD HH:mm"（挡位监控卡片）；无效或空返回 null */
+/** ISO → "MM-DD HH:mm"（档位监控卡片）；无效或空返回 null */
 export function formatBeijingMdHm(iso?: string | null): string | null {
   const full = formatBeijingTs(iso);
   return full ? full.slice(5) : null;

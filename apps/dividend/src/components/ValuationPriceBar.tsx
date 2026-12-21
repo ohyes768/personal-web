@@ -160,7 +160,7 @@ export function ValuationPriceBar({
   if (hasAllFourLevels(levels) && !areLevelsSemanticallyValid(levels)) {
     return (
       <div className="text-xs text-ink-muted max-w-[260px] whitespace-normal" role="alert">
-        挡位配置异常：买线高于卖线，价格条无法表示。请打开挡位设置核对。
+        档位配置异常：买线高于卖线，价格条无法表示。请打开档位设置核对。
       </div>
     );
   }
@@ -198,7 +198,7 @@ export function ValuationPriceBar({
     >
       {/* 行1 价签 + 行2 色条 */}
       <div className="relative h-[46px]">
-        {/* 行1 四档价签（候选态用弱化色，避免与已生效挡位混淆） */}
+        {/* 行1 四档价签（候选态用弱化色，避免与已生效档位混淆） */}
         {points.map((p, idx) => {
           const left = Math.max(6, Math.min(94, pct(p.price)));
           const row = levelRows[idx] ?? 0;

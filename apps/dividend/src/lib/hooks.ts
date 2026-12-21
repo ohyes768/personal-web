@@ -69,7 +69,7 @@ export function useDividendData(enabled: boolean = true) {
  * 技术指标数据 Hook
  * 获取 M120 / 实时价 / 静态PE / PB
  *
- * enabled=false 时清空并跳过请求：挡位监控等不需要全量 M120 的 Tab 不拉。
+ * enabled=false 时清空并跳过请求：档位监控等不需要全量 M120 的 Tab 不拉。
  *
  * 全量 M120（/m120?min_yield=0 本来就返回全部股票）先落在 state，
  * 再按当前展示的 code 派生出子集：搜索命中的阈值外股票也能拿到 M120/现价，

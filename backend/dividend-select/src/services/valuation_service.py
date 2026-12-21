@@ -1,7 +1,7 @@
-"""四挡位估值编排服务：组装材料 → 受理入队 → Hermes 逐股估值 → 解析校验 → 落盘。
+"""四档位估值编排服务：组装材料 → 受理入队 → Hermes 逐股估值 → 解析校验 → 落盘。
 
 skill 契约源在 skills 仓库 investment-analysis/stock-four-level-valuation（v1.0.0：单次单股，
-四状态 ready/insufficient_data/blocked/not_applicable，仅 ready 有四挡位价格 levels 与非空 valuation；
+四状态 ready/insufficient_data/blocked/not_applicable，仅 ready 有四档位价格 levels 与非空 valuation；
 非 ready 不出任何价格暗示）。后端侧契约摘要见任务 design.md 与
 .trellis/spec/backend/dividend-select/backend/valuation-contract.md（复用同一 Runs API 模式）。
 批量异步复用 RefreshJobManager（kind='valuation'），运行中可追加入队（与 quality 同一 append 通道），
@@ -73,7 +73,7 @@ def _now() -> str:
 
 
 class ValuationLevel(BaseModel):
-    """单个挡位观察点（price 必填正数；pe/pb 选填，来自 skill levels 计算）。"""
+    """单个档位观察点（price 必填正数；pe/pb 选填，来自 skill levels 计算）。"""
 
     price: float
     pe: Optional[float] = None
@@ -83,7 +83,7 @@ class ValuationLevel(BaseModel):
     @classmethod
     def _price_positive(cls, value: float) -> float:
         if not value > 0:
-            raise ValueError(f"挡位价格必须为正数，得到 {value}")
+            raise ValueError(f"档位价格必须为正数，得到 {value}")
         return value
 
 
@@ -207,7 +207,7 @@ class ValuationReport(BaseModel):
             if self.valuation is not None:
                 raise ValueError(f"{self.status} 报告 valuation 必须为 null")
             if self.levels and any(level is not None for level in self.levels.values()):
-                raise ValueError(f"{self.status} 报告不得携带任何挡位价格（非 ready 四点全 null）")
+                raise ValueError(f"{self.status} 报告不得携带任何档位价格（非 ready 四点全 null）")
         return self
 
 
@@ -323,7 +323,7 @@ def build_prompt(payload: dict, skill_version: str | None = None, data_date: str
     """点名 skill + 内联材料 JSON + 输出约束（bare JSON、版本 provenance）。"""
     data = json.dumps(payload, ensure_ascii=False)
     return (
-        f"请使用 {SKILL_NAME} skill 对以下单只 A 股做四挡位估值（重仓/加仓/减仓/全卖价格观察线）。\n"
+        f"请使用 {SKILL_NAME} skill 对以下单只 A 股做四档位估值（重仓/加仓/减仓/全卖价格观察线）。\n"
         f"数据截止日按 {data_date} 使用；下方 JSON 已内联分红/价格/ROE 历史与行情快照，"
         "优先使用内联材料，仅真实缺口才做最多两轮定向补查，仍缺则收口为 insufficient_data。\n"
         "stock.json 必须带 market 块：realtime 取内联 market_snapshot.realtime，price_date 取 data_date。\n"

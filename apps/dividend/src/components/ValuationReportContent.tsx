@@ -1,5 +1,5 @@
 /**
- * ValuationReportContent — 四挡位估值报告正文（阅读页唯一渲染入口）
+ * ValuationReportContent — 四档位估值报告正文（阅读页唯一渲染入口）
  *
  * 2026-11-15：从 ValuationReportModal 抽出。估值报告改为独立阅读页 /valuation-reader，
  * 报告弹窗删除，本组件成为报告正文的唯一来源，避免两套渲染走偏。
@@ -43,7 +43,7 @@ const LEVEL_META: Record<ValuationLevelKey, { color: string }> = {
 
 export interface ValuationReportContentProps {
   report: ValuationReportRecord;
-  /** 当前生效挡位（重评对比时划线显示旧值） */
+  /** 当前生效档位（重评对比时划线显示旧值） */
   effectiveLevels?: AlertLevels | null;
   /** 当前部署 skill 版本，不同则提示需重评 */
   currentSkillVersion?: string | null;
@@ -85,7 +85,7 @@ export function ValuationReportContent({
       {!isReady && (
         <div className="rounded-lg border border-rule bg-paper-tint p-4 space-y-2">
           <p className="font-medium text-ink">
-            {VALUATION_STATUS_LABEL[report.status]} · 未生成价格挡位
+            {VALUATION_STATUS_LABEL[report.status]} · 未生成价格档位
           </p>
           {report.data_gaps.length > 0 && (
             <div>
@@ -103,7 +103,7 @@ export function ValuationReportContent({
       {isReady && report.levels && (
         <div className="rounded-lg border border-rule p-4">
           <p className="text-xs font-semibold text-ink-muted mb-2">
-            {hasOld ? '新评估挡位（划线为当前生效值）' : '挡位价格（元）'}
+            {hasOld ? '新评估档位（划线为当前生效值）' : '档位价格（元）'}
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {VALUATION_LEVEL_KEYS.map(key => {

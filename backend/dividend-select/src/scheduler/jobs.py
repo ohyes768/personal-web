@@ -17,7 +17,7 @@ logger = setup_logger(__name__)
 
 
 async def refresh_realtime(ctx: "SchedulerManager", job_id: str) -> dict[str, Any]:
-    """每日刷新实时价格（接口内会顺带触发挡位告警）。"""
+    """每日刷新实时价格（接口内会顺带触发档位告警）。"""
     spec = ctx.jobs_meta[job_id]
 
     if spec.get("check_trading_day") and not is_trading_day():

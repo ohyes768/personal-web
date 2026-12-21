@@ -949,7 +949,7 @@ async def get_prices(
     """
     批量获取股票现价（独立于 M120）。
 
-    供挡位监控等"只需现价/PE/PB/yield_ttm"的场景：M120 数据缺失时仍可用。
+    供档位监控等"只需现价/PE/PB/yield_ttm"的场景：M120 数据缺失时仍可用。
     yield_ttm 计算口径与 /api/dividend/m120 完全一致（_compute_yield_ttm）。
     """
     if data_reader is None or m120_service is None:
@@ -3519,7 +3519,7 @@ async def update_favorite_note(code: str, body: FavoriteNoteRequest):
     return FavoriteItem(**item)
 
 
-# ========== 挡位监控（alerts）路由 ==========
+# ========== 档位监控（alerts）路由 ==========
 
 
 def _alert_config_to_dict(req: AlertConfigRequest) -> dict:
@@ -3550,7 +3550,7 @@ def _alert_config_to_dict(req: AlertConfigRequest) -> dict:
 @router.put("/favorites/{code}/alerts", response_model=FavoritesResponse)
 async def set_favorite_alerts(code: str, body: AlertConfigRequest):
     """
-    设置/更新单只股票的挡位监控配置（覆盖式，须先收藏）
+    设置/更新单只股票的档位监控配置（覆盖式，须先收藏）
 
     请求体示例：
         {
@@ -3581,7 +3581,7 @@ async def set_favorite_alerts(code: str, body: AlertConfigRequest):
 
 @router.delete("/favorites/{code}/alerts", response_model=FavoritesResponse)
 async def clear_favorite_alerts(code: str):
-    """清除单只股票的挡位配置（幂等）"""
+    """清除单只股票的档位配置（幂等）"""
     if favorites_service is None:
         raise HTTPException(status_code=500, detail="收藏服务未初始化")
     try:
@@ -3596,9 +3596,9 @@ async def clear_favorite_alerts(code: str):
 @router.get("/favorites/alerts/status", response_model=AlertStatusResponse)
 async def get_alerts_status():
     """
-    返回所有收藏股票的四条挡位价格线（只读）。
+    返回所有收藏股票的四条档位价格线（只读）。
 
-    挡位推送与监控已移除（2026-11-14）：这里不再有 enabled/今日触发/钉钉状态，
+    档位推送与监控已移除（2026-11-14）：这里不再有 enabled/今日触发/钉钉状态，
     只负责把已保存的 levels 给前端画区间与区间列。
     """
     if favorites_service is None:
@@ -3687,10 +3687,10 @@ async def batch_set_alerts(
     _: None = Depends(verify_agent_token),
 ):
     """
-    批量设置挡位监控（外部 agent 入口，需 X-API-Token 校验）
+    批量设置档位监控（外部 agent 入口，需 X-API-Token 校验）
 
     - 一次最多 100 条；每条独立处理，部分失败不影响其他
-    - 未收藏的 code 自动加入 favorites 再设挡位
+    - 未收藏的 code 自动加入 favorites 再设档位
     - 4 档 price 必填 > 0；pe/pb 选填；enabled 选填（默认 true）
 
     请求体见 prd.md；响应 AlertBatchResponse（HTTP 200 即使部分失败）。
@@ -3826,13 +3826,13 @@ async def get_quality_scores():
             "current_skill_version": current_quality_skill_version()}
 
 
-# ========== 四挡位估值（valuation）路由 ==========
+# ========== 四档位估值（valuation）路由 ==========
 
 
 @router.post("/valuation/analyze", status_code=202)
 async def analyze_valuation(body: CodesRequest):
     """
-    对收藏股票提交四挡位估值（异步任务，逐股一个 Hermes run）
+    对收藏股票提交四档位估值（异步任务，逐股一个 Hermes run）
 
     - 点名 stock-four-level-valuation skill，复用基本面材料；任务与评级任务分开表达（kind=valuation）
     - 已有进行中的估值任务且本次 codes 都已包含时复用（reused=true）；运行中受理新代码追加入队
@@ -4081,7 +4081,7 @@ def _valuation_level_to_alert(report: dict) -> dict:
 @router.post("/valuation/{code}/apply", response_model=FavoritesResponse)
 async def apply_valuation_report(code: str, body: ValuationApplyRequest):
     """
-    将 ready 估值报告的四价应用为挡位监控配置（开启监控）
+    将 ready 估值报告的四价应用为档位监控配置（开启监控）
 
     - 仅接受当前最新报告：evaluated_at 与落盘记录不一致 → 409（返回当前报告身份）
     - 非 ready（insufficient_data/blocked/not_applicable）→ 400，不出价格也不可应用
@@ -4105,7 +4105,7 @@ async def apply_valuation_report(code: str, body: ValuationApplyRequest):
         raise HTTPException(status_code=400, detail=f"报告状态为 {report.get('status')}，不可应用")
     levels_dict = _valuation_level_to_alert(report)
     if not levels_dict:
-        raise HTTPException(status_code=500, detail="报告挡位解析失败，拒绝应用")
+        raise HTTPException(status_code=500, detail="报告档位解析失败，拒绝应用")
     alerts_dict = {
         "enabled": True,
         "updated_at": datetime.now().isoformat(),

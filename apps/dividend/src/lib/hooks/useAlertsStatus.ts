@@ -1,7 +1,7 @@
 /**
- * useAlertsStatus — 收藏挡位（四条价格线）状态 Hook
+ * useAlertsStatus — 收藏档位（四条价格线）状态 Hook
  *
- * 挡位钉钉推送与监控已移除（2026-11-14）：这里只负责四条价格线的读写，
+ * 档位钉钉推送与监控已移除（2026-11-14）：这里只负责四条价格线的读写，
  * 没有启停开关、没有手动推送检查。
  *
  * 状态：
@@ -38,9 +38,9 @@ export interface UseAlertsStatusResult {
   error: string | null;
   /** 手动刷新 */
   refresh: () => Promise<void>;
-  /** 设置/更新单只股票挡位（乐观更新） */
+  /** 设置/更新单只股票档位（乐观更新） */
   setAlerts: (code: string, body: AlertConfigRequest) => Promise<void>;
-  /** 清除单只股票挡位 */
+  /** 清除单只股票档位 */
   clearAlerts: (code: string) => Promise<void>;
 }
 
@@ -55,7 +55,7 @@ export function useAlertsStatus(): UseAlertsStatusResult {
       setStatus(data);
       setError(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '获取挡位状态失败';
+      const msg = err instanceof Error ? err.message : '获取档位状态失败';
       setError(msg);
       console.error('[useAlertsStatus] refresh error:', err);
     } finally {
@@ -118,8 +118,8 @@ export function useAlertsStatus(): UseAlertsStatusResult {
       } catch (err) {
         // 回滚
         setStatus(prev);
-        const msg = err instanceof Error ? err.message : '设置挡位失败';
-        showToast(`设置挡位失败：${msg}`);
+        const msg = err instanceof Error ? err.message : '设置档位失败';
+        showToast(`设置档位失败：${msg}`);
         throw err;
       }
     },
@@ -151,8 +151,8 @@ export function useAlertsStatus(): UseAlertsStatusResult {
         await refresh();
       } catch (err) {
         setStatus(prev);
-        const msg = err instanceof Error ? err.message : '清除挡位失败';
-        showToast(`清除挡位失败：${msg}`);
+        const msg = err instanceof Error ? err.message : '清除档位失败';
+        showToast(`清除档位失败：${msg}`);
         throw err;
       }
     },

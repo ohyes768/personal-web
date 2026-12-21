@@ -579,7 +579,7 @@ class M120Service(CsvPathService):
         """
         读取实时价格（不依赖 M120）。
 
-        供挡位监控等"只需现价/PE/PB"的场景使用：M120 数据缺失时仍可返回现价。
+        供档位监控等"只需现价/PE/PB"的场景使用：M120 数据缺失时仍可返回现价。
 
         Returns:
             {股票代码: {"close", "realtime", "pe", "pb"}} 字典

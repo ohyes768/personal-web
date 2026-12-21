@@ -1,18 +1,18 @@
 /**
- * FavoritesTrackingTab — 收藏跟踪（替换原「挡位监控」Tab，?tab=alerts URL 保持兼容）
+ * FavoritesTrackingTab — 收藏跟踪（替换原「档位监控」Tab，?tab=alerts URL 保持兼容）
  *
- * 展示全部收藏（不限于已配置挡位），三种筛选 + 名称/代码搜索：
- *   全部收藏 / 待评估（还没出过可用价格）/ 待应用（可与已有生效挡位重叠）
+ * 展示全部收藏（不限于已配置档位），三种筛选 + 名称/代码搜索：
+ *   全部收藏 / 待评估（还没出过可用价格）/ 待应用（可与已有生效档位重叠）
  *
  * 行内七列：
- *   股票 │ 基本面 │ 现价 │ 挡位 │ 区间 │ 评估 │ 操作
+ *   股票 │ 基本面 │ 现价 │ 档位 │ 区间 │ 评估 │ 操作
  * - 「基本面」列：评分一行、版本一行；未评级时空态按钮直接发起分析
  *   （口径与筛选页一致：排队/评级中→进行中提示，失败→失败+重试+会话下载）。
  * - 「评估」列只讲最近一次 attempt：状态徽章 + 这次尝试的时间/版本 + 会话下载。
  *   四者永远指向同一次尝试，不再出现「下载的是失败那次、时间写的是上次成功那次」。
- * - 「挡位」列只画一条生效条；候选那套价不占表格宽度，由「应用」确认卡与
+ * - 「档位」列只画一条生效条；候选那套价不占表格宽度，由「应用」确认卡与
  *   独立阅读页 /valuation-reader 承载。
- * - 「操作」列单行按钮组：评估/重试/再评估 + 应用 + 挡位设置。
+ * - 「操作」列单行按钮组：评估/重试/再评估 + 应用 + 档位设置。
  */
 'use client';
 
@@ -72,7 +72,7 @@ const linkBtn = 'text-xs text-accent-deep hover:underline underline-offset-4 dis
 const ghostBtn = 'rounded border border-rule-strong px-2.5 py-1 text-xs text-ink hover:bg-paper-tint disabled:opacity-40';
 /**
  * 操作列主按钮的统宽：4 个中文字（12px）+ px-3 内边距 = 72px。
- * 「评估挡位 / 重试评估 / 再评估 / 应用」字��数不同（2~4），不定宽的话同一列里
+ * 「评估档位 / 重试评估 / 再评估 / 应用」字��数不同（2~4），不定宽的话同一列里
  * 按钮参差不齐；给最小宽度后短文案也补到 72px，整列对得上。
  */
 const BTN_SLOT = 'min-w-[4.5rem] inline-flex items-center justify-center';
@@ -152,7 +152,7 @@ export function FavoritesTrackingTab({
         attempt,
         perCodeItem: live,
         actions: deriveTrackingActions(attempt, derived),
-        /** 生效挡位最后一次写入时间（应用或手工编辑） */
+        /** 生效档位最后一次写入时间（应用或手工编辑） */
         effectiveUpdatedAt: alertItem?.updated_at ?? null,
       };
     });
@@ -206,7 +206,7 @@ export function FavoritesTrackingTab({
     try {
       await dividendApi.applyValuationReport(report.code, report.evaluated_at);
       await Promise.all([alertsStatus.refresh(), refreshValuation()]);
-      setNotice(`${report.name} 挡位已应用，监控已开启`);
+      setNotice(`${report.name} 档位已应用，监控已开启`);
       setApplyCode(null);
     } catch (err) {
       const text = err instanceof Error ? err.message : '应用失败，请重试';
@@ -245,8 +245,8 @@ export function FavoritesTrackingTab({
       {pendingApplyCount > 0 && (
         <div className="rounded-lg border border-rule bg-paper-tint px-4 py-2.5 flex items-center justify-between gap-3">
           <p className="text-sm text-ink">
-            <b>{pendingApplyCount} 份挡位评估等待确认</b>
-            <span className="text-ink-muted"> · 应用前旧挡位持续生效</span>
+            <b>{pendingApplyCount} 份档位评估等待确认</b>
+            <span className="text-ink-muted"> · 应用前旧档位持续生效</span>
           </p>
           <button type="button" className={`${chip} ${chipActive} shrink-0`} onClick={() => setFilter('ready')}>
             查看待应用
@@ -302,7 +302,7 @@ export function FavoritesTrackingTab({
       )}
       {!configured && (
         <div className="rounded-lg border border-warn bg-warn-tint px-4 py-2.5 text-sm text-warn-deep">
-          自动评估暂未启用（后端未完成配置）。阅读与监控不受影响，每行「挡位设置」可手动配置价格挡位，配置后自动接管。
+          自动评估暂未启用（后端未完成配置）。阅读与监控不受影响，每行「档位设置」可手动配置价格档位，配置后自动接管。
         </div>
       )}
 
@@ -314,7 +314,7 @@ export function FavoritesTrackingTab({
               <th className="p-3 font-medium">股票</th>
               <th className="p-3 font-medium">基本面</th>
               <th className="p-3 font-medium">现价（元）</th>
-              <th className="p-3 font-medium min-w-[440px]">挡位（元）</th>
+              <th className="p-3 font-medium min-w-[440px]">档位（元）</th>
               <th className="p-3 font-medium">区间</th>
               <th className="p-3 font-medium">评估</th>
               <th className="p-3 font-medium">操作</th>
@@ -392,7 +392,7 @@ export function FavoritesTrackingTab({
         )}
       >
         <p className="text-sm text-ink">
-          重新评估会覆盖 {confirmReevaluate?.name} 当前待应用的报告（尚未生效），已生效的挡位不受影响。
+          重新评估会覆盖 {confirmReevaluate?.name} 当前待应用的报告（尚未生效），已生效的档位不受影响。
         </p>
       </Modal>
     </section>
@@ -425,7 +425,7 @@ function TrackingRow({
     price?: { pe?: number | null; pb?: number | null; yield_ttm?: number | null } | null;
     /** 最近一次评估尝试（成功或失败） */
     attempt: ValuationAttempt;
-    /** 生效挡位最后一次写入时间 */
+    /** 生效档位最后一次写入时间 */
     effectiveUpdatedAt: string | null;
     actions: TrackingActions;
     perCodeItem: ValuationPerCodeItem | null;
@@ -471,10 +471,10 @@ function TrackingRow({
   /** 「评估」列第一行的时间部分：这次 attempt 的时间（版本不占文字，进「查看报告」悬停） */
   const attemptLine = (() => {
     if (evalState === 'manual') {
-      // 只有手工挡位：从没走过 Hermes，时间是挡位最后写入时间
-      // 「配置于」不占文字：徽章已是「手工挡位」，前缀进悬停，与其他行的时间口径一致
+      // 只有手工档位：从没走过 Hermes，时间是档位最后写入时间
+      // 「配置于」不占文字：徽章已是「手工档位」，前缀进悬停，与其他行的时间口径一致
       return (
-        <span className="tabular-nums" title={`挡位配置于 ${formatMoment(row.effectiveUpdatedAt)}`}>
+        <span className="tabular-nums" title={`档位配置于 ${formatMoment(row.effectiveUpdatedAt)}`}>
           {formatMoment(row.effectiveUpdatedAt)}
         </span>
       );
@@ -550,9 +550,9 @@ function TrackingRow({
     // 失败原因原文可能很长，列表不渲染，只留在徽章的悬停提示里
     const errorTitle = evalState === 'failed' && attempt.error
       ? `评估失败：${attempt.error}`
-      // 待应用且已有生效挡位：补充说明不占一行，进徽章悬停
+      // 待应用且已有生效档位：补充说明不占一行，进徽章悬停
       : evalState === 'pending_apply' && derived.effective
-        ? '新评估已就绪，确认应用后才启用；旧挡位在应用前持续生效'
+        ? '新评估已就绪，确认应用后才启用；旧档位在应用前持续生效'
         : undefined;
     return (
       <span
@@ -576,8 +576,8 @@ function TrackingRow({
     }
     if (actions.evaluate === 'evaluate') {
       return (
-        <button type="button" className={primaryBtn} disabled={!configured} title={configured ? '生成四挡位估值建议（约几分钟）' : '自动评估暂未启用（后端未完成配置）'} onClick={onEvaluate}>
-          评估挡位
+        <button type="button" className={primaryBtn} disabled={!configured} title={configured ? '生成四档位估值建议（约几分钟）' : '自动评估暂未启用（后端未完成配置）'} onClick={onEvaluate}>
+          评估档位
         </button>
       );
     }
@@ -670,7 +670,7 @@ function TrackingRow({
         )}
       </td>
 
-      {/* 挡位条：只画一条（生效的），候选那套价由确认卡与阅读页承载 */}
+      {/* 档位条：只画一条（生效的），候选那套价由确认卡与阅读页承载 */}
       <td className="p-3">
         {(() => {
           if (levels) {
@@ -686,19 +686,19 @@ function TrackingRow({
                     dividend2025={stock.dividend_2025 ?? null}
                     yieldTtm={price?.yield_ttm ?? null}
                     variant="effective"
-                    title="当前生效挡位"
+                    title="当前生效档位"
                   />
-                  {/* 生效挡位的时间与版本都不写——报告按 code 覆盖写，候选报告成功后
-                      旧报告已被顶掉，生效挡位当年用的哪版 skill 事后查不到；时间也可由
+                  {/* 生效档位的时间与版本都不写——报告按 code 覆盖写，候选报告成功后
+                      旧报告已被顶掉，生效档位当年用的哪版 skill 事后查不到；时间也可由
                       「评估」列的 attempt 时间推算，这里不再单独占一行。 */}
                 </>
               );
             }
-            // 单挡位（手工配置可能只填一档）：不足两条价格线不画条，明确列出该档
+            // 单档位（手工配置可能只填一档）：不足两条价格线不画条，明确列出该档
             const only = VALUATION_LEVEL_KEYS.map(key => levels[key]).find(lv => lv?.price);
             return (
               <div className="text-xs text-ink-muted max-w-[220px] whitespace-normal">
-                单挡位 ¥{only?.price.toFixed(2)}（仅一条价格线，不足画图条）
+                单档位 ¥{only?.price.toFixed(2)}（仅一条价格线，不足画图条）
               </div>
             );
           }
@@ -723,13 +723,13 @@ function TrackingRow({
           return (
             <div className="text-xs text-ink-muted max-w-[220px] whitespace-normal">
               {evaluatingNow
-                ? '评估进行中，完成后在此显示价格挡位'
+                ? '评估进行中，完成后在此显示价格档位'
                 : derived.state === 'failed'
                   // 失败原因已经在「评估状态」列显示；这里只说评估没出结果，不重复同一句话
-                  ? '评估失败，暂无挡位'
+                  ? '评估失败，暂无档位'
                   : report && report.status !== 'ready'
                     ? `${VALUATION_STATUS_LABEL[report.status]}：${report.summary.slice(0, 40)}${report.summary.length > 40 ? '…' : ''}`
-                    : '尚未评估，先评估挡位再决定是否设置'}
+                    : '尚未评估，先评估档位再决定是否设置'}
             </div>
           );
         })()}
@@ -762,7 +762,7 @@ function TrackingRow({
           </div>
         ) : zoneInvalid ? (
           <span className="text-xs text-ink-muted max-w-[152px] whitespace-normal">
-            挡位顺序异常，无法判断区间
+            档位顺序异常，无法判断区间
           </span>
         ) : (
           <span className="text-xs text-ink-muted">—</span>
@@ -805,10 +805,10 @@ function TrackingRow({
         {needsNote && (
           <div className="mt-1 text-xs text-ink-muted max-w-[180px] whitespace-normal">{evalNote}</div>
         )}
-        {/* 「新评估待应用 · 旧挡位仍生效」不再单独占一行：语义进徽章悬停 */}
+        {/* 「新评估待应用 · 旧档位仍生效」不再单独占一行：语义进徽章悬停 */}
       </td>
 
-      {/* 操作：只放对这只股票的动作——评估/重试/再评估、应用、挡位设置。
+      {/* 操作：只放对这只股票的动作——评估/重试/再评估、应用、档位设置。
           全部一行不换行：flex-wrap 会让挤压时按钮掉行、行高跳；nowrap 后
           这列的最小宽度固定为整组按钮宽，挤压由表格横向滚动消化。 */}
       <td className="p-3">
@@ -818,7 +818,7 @@ function TrackingRow({
             <button type="button" className={primaryBtn} onClick={onOpenApplyConfirm}>应用</button>
           )}
           {actions.links.includes('settings') && (
-            <button type="button" className={ghostBtn} onClick={onOpenSettings} title="设置该股的挡位监控价格与开关">设置</button>
+            <button type="button" className={ghostBtn} onClick={onOpenSettings} title="设置该股的档位监控价格与开关">设置</button>
           )}
         </div>
       </td>

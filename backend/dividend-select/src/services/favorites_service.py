@@ -50,7 +50,7 @@ class FavoritesService:
         "notify": {"enabled": false, "rules": [], "last_notified_at": null}
     }
 
-    挡位推送与监控已移除（2026-11-14），本服务只管 alerts 字段的存取。
+    档位推送与监控已移除（2026-11-14），本服务只管 alerts 字段的存取。
     历史数据里残留的 enabled 字段读出来会被忽略，不主动清理。
     """
 
@@ -212,11 +212,11 @@ class FavoritesService:
                     return dict(item)
             raise KeyError(f"{code} 不在收藏中")  # 理论上不应触发
 
-    # ========== 挡位配置（alerts）==========
+    # ========== 档位配置（alerts）==========
 
     def update_alerts(self, code: str, alerts: dict) -> dict:
         """
-        设置/更新单只股票的挡位配置（覆盖式）
+        设置/更新单只股票的档位配置（覆盖式）
 
         Args:
             code: 6 位股票代码（必须在收藏中）
@@ -243,7 +243,7 @@ class FavoritesService:
 
     def clear_alerts(self, code: str) -> dict:
         """
-        清除单只股票的挡位配置（幂等：未配置直接返回）
+        清除单只股票的档位配置（幂等：未配置直接返回）
 
         Returns:
             更新后的完整 favorites 数据

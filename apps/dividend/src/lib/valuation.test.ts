@@ -1,5 +1,5 @@
 /**
- * 四挡位「现价落在哪一区 / 会不会触发提醒」单测
+ * 四档位「现价落在哪一区 / 会不会触发提醒」单测
  *
  * 口径必须与后端 AlertService._find_hit_level 一致（先卖后买、severity 高者优先），
  * 否则确认卡的提示会骗人。运行：node --experimental-strip-types --test src/lib/valuation.test.ts
@@ -81,7 +81,7 @@ test('档位不足四条判不出区间（手工配置可能只填一档）', ()
   assert.equal(r.willTrigger, false);
 });
 
-test('缺现价或挡位为空时判不出', () => {
+test('缺现价或档位为空时判不出', () => {
   assert.equal(resolveValuationZone(four, null).zone, null);
   assert.equal(resolveValuationZone(null, 30).zone, null);
   assert.equal(resolveValuationZone(four, 0).zone, null);
@@ -224,7 +224,7 @@ test('有 ready 报告 → 评估完成', () => {
   assert.equal(r, 'succeeded');
 });
 
-test('ready 报告新于生效挡位 → 待应用（评估完成的子状态）', () => {
+test('ready 报告新于生效档位 → 待应用（评估完成的子状态）', () => {
   const r = deriveValuationEvalState(derived({ status: 'ready', evaluated_at: '2026-11-11T10:00:00' }, true), null);
   assert.equal(r, 'pending_apply');
 });
@@ -256,7 +256,7 @@ test('无报告无任务 → 待评估', () => {
   );
 });
 
-test('有生效挡位但从未走过 Hermes → 手工挡位（不再显示「待评估」）', () => {
+test('有生效档位但从未走过 Hermes → 手工档位（不再显示「待评估」）', () => {
   assert.equal(
     deriveValuationEvalState({ state: 'configured' as const, pendingApply: false, effective: true, report: null }, null),
     'manual',
@@ -331,7 +331,7 @@ test('成功：实时条目与报告同时存在时，run_id 以实时条目为�
 
 /* ---------------- deriveTrackingActions：行内动作 ---------------- */
 
-test('从没评估过 → 评估挡位', () => {
+test('从没评估过 → 评估档位', () => {
   const actions = deriveTrackingActions(
     deriveValuationAttempt(null, null),
     { state: 'unevaluated', pendingApply: false, effective: false, report: null },

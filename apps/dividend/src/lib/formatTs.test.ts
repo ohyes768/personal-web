@@ -1,5 +1,5 @@
 /**
- * formatBeijingTs 必须按北京时间展示挡位监控更新时间。
+ * formatBeijingTs 必须按北京时间展示档位监控更新时间。
  * 无测试框架：用 Node 22 strip-types 跑
  * `node --experimental-strip-types --test src/lib/formatTs.test.ts`
  */
@@ -28,7 +28,7 @@ describe('formatBeijingTs', () => {
 });
 
 describe('formatBeijingMdHm', () => {
-  it('挡位监控卡片用 MM-DD HH:mm', () => {
+  it('档位监控卡片用 MM-DD HH:mm', () => {
     assert.equal(formatBeijingMdHm('2026-09-01T07:30:00'), '09-01 15:30');
     assert.equal(formatBeijingMdHm('2026-09-01T15:30:00+08:00'), '09-01 15:30');
   });

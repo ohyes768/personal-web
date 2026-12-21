@@ -1,5 +1,5 @@
 /**
- * 收藏跟踪 · 四挡位估值（Hermes stock-four-level-valuation）
+ * 收藏跟踪 · 四档位估值（Hermes stock-four-level-valuation）
  *
  * 契约对齐后端 valuation_service：
  * - 17 字段报告，status ∈ ready/insufficient_data/blocked/not_applicable
@@ -11,7 +11,7 @@ import type { AlertLevels, RefreshJob } from './types';
 
 export type ValuationStatus = 'ready' | 'insufficient_data' | 'blocked' | 'not_applicable';
 
-/** ready 报告的单挡位（price 必填，pe/pb 来自 skill 计算，可 null） */
+/** ready 报告的单档位（price 必填，pe/pb 来自 skill 计算，可 null） */
 export interface ValuationLevelPoint {
   price: number;
   pe: number | null;
@@ -256,7 +256,7 @@ export const VALUATION_STATUS_LABEL: Record<ValuationStatus, string> = {
   not_applicable: '暂不适用',
 };
 
-/** 四挡位中文短标签（与生效价格条 ValuationPriceBar 一致） */
+/** 四档位中文短标签（与生效价格条 ValuationPriceBar 一致） */
 export const VALUATION_LEVEL_LABEL: Record<ValuationLevelKey, string> = {
   heavy_position: '重仓',
   add_position: '加仓',
@@ -279,7 +279,7 @@ export function isReportNewerThanAlerts(evaluatedAt: string | null | undefined,
   return a > b;
 }
 
-/** 行是否存在生效挡位（alerts 有至少一档价格，无论启用与否） */
+/** 行是否存在生效档位（alerts 有至少一档价格，无论启用与否） */
 export function hasEffectiveLevels(levels: AlertLevels | null | undefined): boolean {
   if (!levels) return false;
   return VALUATION_LEVEL_KEYS.some(key => {
@@ -306,16 +306,16 @@ export function reportLevelsToAlertLevels(levels: Record<string, ValuationLevelP
 /**
  * 单股派生状态（收藏跟踪行）。
  *
- * 挡位钉钉推送与监控已移除（2026-11-14）：不再有 monitoring/paused——
+ * 档位钉钉推送与监控已移除（2026-11-14）：不再有 monitoring/paused——
  * 那两种状态只反映推送开关，没有开关就没有可派生的含义。
  *
  * 语义修正（2026-11-15）：此前只要存在 ready 报告就置为 'pending_apply'，
- * 哪怕报告早已应用过，语义失真；现在 pending_apply 只在报告确实新于生效挡位时成立。
+ * 哪怕报告早已应用过，语义失真；现在 pending_apply 只在报告确实新于生效档位时成立。
  * - evaluating：最近一次尝试在跑（queued/running/cancelling）
  * - failed/cancelled：最近一次尝试失败 / 被取消
- * - pending_apply：ready 报告新于当前生效挡位，等你确认应用
+ * - pending_apply：ready 报告新于当前生效档位，等你确认应用
  * - not_ready：最近一次尝试出结果，但不是 ready（资料不足/阻断/不适用）
- * - configured：有生效挡位，且没有新于它的报告（等价于「已应用，无事可做」）
+ * - configured：有生效档位，且没有新于它的报告（等价于「已应用，无事可做」）
  * - unevaluated：从未评估过
  */
 export type FavoriteTrackingState =
@@ -329,9 +329,9 @@ export type FavoriteTrackingState =
 
 export interface FavoriteTrackingDerived {
   state: FavoriteTrackingState;
-  /** 待应用标志：与已有生效挡位可重叠 */
+  /** 待应用标志：与已有生效档位可重叠 */
   pendingApply: boolean;
-  /** 是否存在生效挡位（无论启用与否） */
+  /** 是否存在生效档位（无论启用与否） */
   effective: boolean;
   report: ValuationReportRecord | null;
 }
@@ -340,18 +340,18 @@ export interface FavoriteTrackingDerived {
  * 评估状态（只讲评估本身，与 alerts.enabled 无关）。
  *
  * 列表状态列只讲评估——推送与监控已整体移除（2026-11-14）；
- * 两者挤在一格会让人以为「暂停 = 没评估」。监控开关仍在「挡位设置」里。
+ * 两者挤在一格会让人以为「暂停 = 没评估」。监控开关仍在「档位设置」里。
  *
  * 语义修正（2026-11-15）：状态讲的是「最近一次尝试」，不再与「可用报告」混为一谈——
- * 最近一次失败时，即使还留着一份待应用的旧报告，徽章也要说失败（旧报告另由挡位列与操作列表达）。
- * - unevaluated：从未评估过（无报告、无在跑记录、无生效挡位）
- * - manual：只有手工挡位，从没走过 Hermes 估值
+ * 最近一次失败时，即使还留着一份待应用的旧报告，徽章也要说失败（旧报告另由档位列与操作列表达）。
+ * - unevaluated：从未评估过（无报告、无在跑记录、无生效档位）
+ * - manual：只有手工档位，从没走过 Hermes 估值
  * - evaluating：queued/running/cancelling
  * - failed：最近一次评估失败
  * - cancelled：最近一次评估被取消
  * - not_ready：出过结果但状态不是 ready（资料不足/阻断/不适用）
  * - succeeded：有 ready 报告且没有更新的待应用报告
- * - pending_apply：ready 报告新于生效挡位，等待确认应用
+ * - pending_apply：ready 报告新于生效档位，等待确认应用
  */
 export type ValuationEvalState =
   | 'unevaluated'
@@ -370,7 +370,7 @@ export const VALUATION_EVAL_STATE_META: Record<ValuationEvalState, { label: stri
   failed: { label: '评估失败', tone: 'bad' },
   cancelled: { label: '已取消', tone: 'idle' },
   not_ready: { label: '未出价格', tone: 'idle' },
-  manual: { label: '手工挡位', tone: 'idle' },
+  manual: { label: '手工档位', tone: 'idle' },
   unevaluated: { label: '待评估', tone: 'idle' },
 };
 
@@ -378,7 +378,7 @@ export const VALUATION_EVAL_STATE_META: Record<ValuationEvalState, { label: stri
  * 推导评估状态：讲「最近一次尝试」，不再与「可用报告」混为一谈。
  *
  * 「失败/取消」优先于旧的成功报告：最近一次尝试没成，列表要说没成，
- * 而不是拿旧报告冒充成功；旧报告另由挡位列与操作列表达（仍可查看/应用）。
+ * 而不是拿旧报告冒充成功；旧报告另由档位列与操作列表达（仍可查看/应用）。
  */
 export function deriveValuationEvalState(
   derived: FavoriteTrackingDerived,
@@ -392,7 +392,7 @@ export function deriveValuationEvalState(
     if (derived.report.status !== 'ready') return 'not_ready';
     return derived.pendingApply ? 'pending_apply' : 'succeeded';
   }
-  // 没有任何 Hermes 评估痕迹：手工挡位 or 从没评估
+  // 没有任何 Hermes 评估痕迹：手工档位 or 从没评估
   return derived.effective ? 'manual' : 'unevaluated';
 }
 
@@ -418,7 +418,7 @@ export function deriveFavoriteTrackingState(
   } else if (pendingApply) {
     state = 'pending_apply';
   } else if (report) {
-    // 有报告但没有更新的待应用报告：已应用（或报告比生效挡位旧）
+    // 有报告但没有更新的待应用报告：已应用（或报告比生效档位旧）
     state = report.status === 'ready' ? 'configured' : 'not_ready';
   } else if (effective) {
     state = 'configured';
@@ -450,7 +450,7 @@ export type TrackingReportLink = 'view_report' | 'view_gaps';
 export type TrackingLink = 'settings';
 
 export interface TrackingActions {
-  /** 评估类按钮（评估挡位 / 重试评估 / 再评估 / 评估中） */
+  /** 评估类按钮（评估档位 / 重试评估 / 再评估 / 评估中） */
   evaluate: TrackingEvaluateAction;
   /** 是否给「应用」按钮（有更新的待应用报告时） */
   apply: boolean;
@@ -466,7 +466,7 @@ export interface TrackingActions {
 /**
  * 推导行内动作。
  *
- * - 从没提交过评估 → 「评估挡位」
+ * - 从没提交过评估 → 「评估档位」
  * - 最近一次失败 → 「重试评估」（失败原因由评估状态列承载）
  * - 最近一次取消 → 「再评估」
  * - 已成功评估过（有报告）→ 「再评估」
@@ -489,8 +489,8 @@ export function deriveTrackingActions(
 
 
 export const TRACKING_STATE_META: Record<FavoriteTrackingState, { label: string; note: string }> = {
-  configured: { label: '已配置挡位', note: '' },
-  pending_apply: { label: '待应用', note: '确认后使用新挡位' },
+  configured: { label: '已配置档位', note: '' },
+  pending_apply: { label: '待应用', note: '确认后使用新档位' },
   evaluating: { label: '评估中', note: '正在补充估值依据' },
   failed: { label: '评估失败', note: '可重试' },
   cancelled: { label: '已取消', note: '本次评估被取消，可重新评估' },
@@ -506,7 +506,7 @@ export function matchesTrackingFilter(filter: TrackingFilterKey, derived: Favori
     case 'all':
       return true;
     case 'pending':
-      // 待评估：还没出过可用价格（无生效挡位、无待应用报告），需要再评估一次
+      // 待评估：还没出过可用价格（无生效档位、无待应用报告），需要再评估一次
       return !derived.effective
         && !derived.pendingApply
         && (derived.state === 'unevaluated' || derived.state === 'evaluating'
@@ -585,7 +585,7 @@ export function hasAllFourLevels(levels: AlertLevels | null | undefined): boolea
  *
  * 存量数据可能存在 key 反置（如 重仓=42 / 全卖=30）：旧版按价格位置解构
  * 会默默接受这类配置，但买/卖方向是错的。下游（价格条 / 区间列 / 设置弹框）
- * 用本函数统一判「挡位配置异常」，不再猜测。
+ * 用本函数统一判「档位配置异常」，不再猜测。
  */
 export function areLevelsSemanticallyValid(levels: AlertLevels | null | undefined): boolean {
   if (!levels) return false;
@@ -632,7 +632,7 @@ export interface ValuationZoneResult {
 }
 
 /**
- * 现价落在挡位的哪一区、会不会触发提醒。
+ * 现价落在档位的哪一区、会不会触发提醒。
  *
  * 区间口径与 ValuationPriceBar.currentSegSide 一致（四条线重仓<加仓<减仓<全卖）：
  * ≤重仓=重仓区、≤加仓=加仓区、≤减仓=持有区、≤全卖=减仓区、>全卖=全卖区。
@@ -656,7 +656,7 @@ export function resolveValuationZone(
     .filter((p): p is { key: ValuationLevelKey; price: number } => p.price != null && p.price > 0);
   // 不足四条线判不出区间（手工配置可能只填一档）
   if (points.length !== VALUATION_LEVEL_KEYS.length) return empty;
-  // 顺序反置（买线高于卖线）时不猜测、不画错区：返回空，由 UI 显式提示「挡位配置异常」
+  // 顺序反置（买线高于卖线）时不猜测、不画错区：返回空，由 UI 显式提示「档位配置异常」
   if (!areLevelsSemanticallyValid(levels)) return empty;
 
   const g = (k: ValuationLevelKey) => points.find(p => p.key === k)!;

@@ -48,7 +48,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [failedCodes, setFailedCodes] = useState<string[]>([]);
-  /** 本次收藏新增的代码：给「评估挡位」快捷入口用（不自动提交） */
+  /** 本次收藏新增的代码：给「评估档位」快捷入口用（不自动提交） */
   const [lastAdded, setLastAdded] = useState<string[]>([]);
   const [quickNotice, setQuickNotice] = useState('');
   const [quickPending, setQuickPending] = useState(false);
@@ -56,7 +56,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
   const [detailItem, setDetailItem] = useState<ScreeningItem | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const { qualityScores, qualityPerCode, qualityConfigured, currentSkillVersion, qualityJob, qualityMessage, qualityPollError, analyze, cancelQueueItem, moveQueueItem } = useQualityAnalysis();
-  // 统一任务队列：本 tab 也会提交挡位估值（快捷「评估挡位」），估值队列状态一并接入
+  // 统一任务队列：本 tab 也会提交档位估值（快捷「评估档位」），估值队列状态一并接入
   const { perCode: valuationPerCode, cancelQueueItem: cancelValuationQueueItem, moveQueueItem: moveValuationQueueItem } = useValuation();
   const queueView = buildQualityQueue(qualityPerCode);
   const valuationQueueView = buildValuationQueue(valuationPerCode);
@@ -152,7 +152,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
     setQuickPending(true); setQuickNotice('');
     try {
       await dividendApi.analyzeValuation(codes);
-      setQuickNotice(`已提交 ${codes.length} 只挡位评估，可在任务队列查看进度`);
+      setQuickNotice(`已提交 ${codes.length} 只档位评估，可在任务队列查看进度`);
     } catch (err) {
       setQuickNotice(err instanceof Error ? `提交评估失败：${err.message}` : '提交评估失败，请重试');
     } finally { setQuickPending(false); }
@@ -203,7 +203,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
           className={`${buttonClass} ${confirmReset ? 'text-bad-deep font-medium' : ''}`}
           disabled={loading || saving}
           onClick={() => {
-            // 破坏性小操作用应用内双击确认（与清除挡位同一模式），不用原生 confirm 打断视觉
+            // 破坏性小操作用应用内双击确认（与清除档位同一模式），不用原生 confirm 打断视觉
             const isDefault = keyOfScreening(conditions) === keyOfScreening(DEFAULT_SCREENING);
             if (isDefault) { changeConditions({ ...DEFAULT_SCREENING }); return; }
             if (!confirmReset) { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 3000); return; }
@@ -236,7 +236,7 @@ export function ScreeningTab({ watchlist, refreshRevision = 0, sourceQuery = 'ta
         {qualityJob && qualityJob.failed_codes.length > 0 && qualityJob.status !== 'queued' && qualityJob.status !== 'running' && <button className={`${buttonClass} ml-2`} onClick={() => void analyze(qualityJob.failed_codes)}>重试失败 {qualityJob.failed_codes.length} 只</button>}
       </p>}
       {message && <p role="status" className="text-sm text-ink">{message}{failedCodes.length > 0 && <button className={`${buttonClass} ml-2`} disabled={saving} onClick={() => void save(failedCodes)}>重试失败项</button>}
-        {lastAdded.length > 0 && <button className={`${buttonClass} ml-2`} disabled={quickPending || !qualityConfigured} title={qualityConfigured ? '用四挡位估值评估这些新收藏（约几分钟）' : '自动评估暂未启用（后端未完成配置）'} onClick={() => void quickEvaluate(lastAdded)}>{quickPending ? '提交中…' : `评估挡位 (${lastAdded.length})`}</button>}
+        {lastAdded.length > 0 && <button className={`${buttonClass} ml-2`} disabled={quickPending || !qualityConfigured} title={qualityConfigured ? '用四档位估值评估这些新收藏（约几分钟）' : '自动评估暂未启用（后端未完成配置）'} onClick={() => void quickEvaluate(lastAdded)}>{quickPending ? '提交中…' : `评估档位 (${lastAdded.length})`}</button>}
         {quickNotice && <span className="ml-3 text-ink-muted">{quickNotice}</span>}
       </p>}
       {activeView === 'insufficient_data' && <p className="text-sm text-ink-muted">缺少必需数据的股票暂不入选，通过「数据更新」刷新财务指标后重新查询。</p>}

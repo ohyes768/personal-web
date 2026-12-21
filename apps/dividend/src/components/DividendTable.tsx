@@ -146,9 +146,9 @@ export interface DividendTableProps {
   watchlist: Set<string>;
   /** 切换某只股票的收藏状态 */
   onToggleWatchlist: (code: string) => void;
-  /** 挡位状态 Map（code → AlertStatusItem），未传则不展示挡位按钮 */
+  /** 档位状态 Map（code → AlertStatusItem），未传则不展示档位按钮 */
   alertStatusItems?: Map<string, AlertStatusItem>;
-  /** 打开挡位设置弹框（仅已收藏的股票会触发） */
+  /** 打开档位设置弹框（仅已收藏的股票会触发） */
   onOpenAlertSettings?: (code: string) => void;
   defaultSortField?: SortField;
   defaultSortOrder?: SortOrder;
@@ -303,7 +303,7 @@ export function DividendTable({
       <table className="w-full min-w-[1120px]">
         <thead className="bg-paper-deep border-b-2 border-ink-strong">
           <tr>
-            <th className="w-16 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="收藏 / 挡位监控：为股票设置重仓、加仓、减仓、全卖四个价格，现价触及时提示">
+            <th className="w-16 px-2 py-3 text-center text-[11px] font-semibold text-ink-strong uppercase tracking-wider" title="收藏 / 档位监控：为股票设置重仓、加仓、减仓、全卖四个价格，现价触及时提示">
               <StarIconOutline className="w-4 h-4 inline-block text-ink-muted" />
               <span className="ml-1">收藏</span>
             </th>
@@ -935,7 +935,7 @@ const PopoverShell = forwardRef<HTMLDivElement, PopoverShellProps>(function Popo
 
 
 /**
- * AlertBellButton — 挡位监控铃铛按钮（嵌在收藏列）
+ * AlertBellButton — 档位监控铃铛按钮（嵌在收藏列）
  *
  * 状态：
  *   未配置  → 灰色铃铛
@@ -980,12 +980,12 @@ function AlertBellButton({
     }
   }
 
-  // 状态映射到颜色 + title（推送与监控已移除：只剩「配没配挡位」两种）
+  // 状态映射到颜色 + title（推送与监控已移除：只剩「配没配档位」两种）
   // 默认色用 text-ink-soft（暖白主题下 gray-600 / ink-muted 都偏暗，铃铛隐形）
   const bellClass = hasLevels ? 'text-blue-400 hover:text-blue-300' : 'text-ink-soft hover:text-ink-strong';
   const title = hasLevels
     ? `已配置 ${item.level_count} 档（重仓/加仓/减仓/全卖价格）· ${nearestHint}`
-    : '点击设置挡位：重仓/加仓/减仓/全卖四个价格，现价触及时提示';
+    : '点击设置档位：重仓/加仓/减仓/全卖四个价格，现价触及时提示';
 
   return (
     <button
@@ -994,7 +994,7 @@ function AlertBellButton({
         onClick();
       }}
       title={title}
-      aria-label={`设置 ${code} 挡位监控（现价触及重仓/加仓/减仓/全卖价格时提示）`}
+      aria-label={`设置 ${code} 档位监控（现价触及重仓/加仓/减仓/全卖价格时提示）`}
       className="relative inline-flex items-center justify-center w-7 h-7 max-md:min-w-11 max-md:min-h-11 rounded transition-colors hover:bg-paper-deep"
     >
       <BellIcon className={`w-4 h-4 ${bellClass}`} />

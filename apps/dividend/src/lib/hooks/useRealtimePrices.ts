@@ -1,8 +1,8 @@
 /**
- * useRealtimePrices — 挡位监控专用现价 Hook
+ * useRealtimePrices — 档位监控专用现价 Hook
  *
  * 与 useTechnicalData（走 /api/dividend/m120）解耦：直接读 /api/dividend/prices，
- * M120 数据缺失时仍能拿到现价/PE/PB/yield_ttm，保证挡位监控 bar 不空窗。
+ * M120 数据缺失时仍能拿到现价/PE/PB/yield_ttm，保证档位监控 bar 不空窗。
  */
 'use client';
 
@@ -37,7 +37,7 @@ export function useRealtimePrices(codes: string[]) {
         for (const it of res.items ?? []) m.set(it.code, it);
         setPriceMap(m);
         // 现价更新时间取后端返回的实时价格文件 mtime（res.last_updated），
-        // 而非访问时间，与挡位监控 bar 展示的现价同源。
+        // 而非访问时间，与档位监控 bar 展示的现价同源。
         setLastUpdated(res.last_updated ?? null);
       })
       .catch(err => {

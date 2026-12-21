@@ -1,5 +1,5 @@
 /**
- * useValuation — 收藏跟踪四挡位估值的加载 / 提交 / 轮询
+ * useValuation — 收藏跟踪四档位估值的加载 / 提交 / 轮询
  *
  * 单一轮询生命周期：挂载时重新发现最新 valuation job（刷新页面恢复队列），
  * 追加提交复用同一轮询，查询失败保留状态并自动重试。模式同 useQualityAnalysis。

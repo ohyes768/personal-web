@@ -334,7 +334,7 @@ function buildCurrentConfig(item: AlertStatusItem | undefined): AlertConfigReque
 }
 
 /**
- * 把 /prices 返回的现价项转成技术指标对象：挡位设置弹框在"全部"Tab 之外
+ * 把 /prices 返回的现价项转成技术指标对象：档位设置弹框在"全部"Tab 之外
  * 打开时没有全量 M120，用现价通道补 close/realtime/PE/PB/yield_ttm，
  * M120/偏离度保持空（组件已有空值处理）。
  */
@@ -396,7 +396,7 @@ function DividendPageContent() {
     router.replace(qs ? `?${qs}` : '?', { scroll: false });
   }, [router, searchParams, favOnly]);
 
-  // 股息率数据：仅"全部"Tab 加载主列表；挡位监控/选股关注不拉全量 stocks
+  // 股息率数据：仅"全部"Tab 加载主列表；档位监控/选股关注不拉全量 stocks
   const { data, total, loading, error, refetch } = useDividendData(activeTab === 'all');
 
   // 已生效的筛选条件（副标题与重试按钮读它，不读输入框里的未应用值）
@@ -625,7 +625,7 @@ function DividendPageContent() {
     return [...codes];
   }, [data, searchResults]);
 
-  // 技术指标数据：仅"全部"Tab 拉全量 M120；挡位监控的现价走 /prices 独立通道
+  // 技术指标数据：仅"全部"Tab 拉全量 M120；档位监控的现价走 /prices 独立通道
   const { technicalData } = useTechnicalData(activeTab === 'all', stockCodes, refreshKey);
 
   const [favoriteStocks, setFavoriteStocks] = useState<DividendStock[]>([]);
@@ -633,7 +633,7 @@ function DividendPageContent() {
   useEffect(() => {
     let cancelled = false;
     if (watchlist.codes.size === 0) { setFavoriteStocks([]); return; }
-    // 精确按收藏 codes 请求：挡位监控/只看收藏不再拉全量 stocks（阈值外收藏靠 min_yield=0 保留）
+    // 精确按收藏 codes 请求：档位监控/只看收藏不再拉全量 stocks（阈值外收藏靠 min_yield=0 保留）
     dividendApi.getStocks({ min_yield: 0, codes: [...watchlist.codes].join(',') }).then(response => {
       if (!cancelled) { setFavoriteStocks(response.items); setFavoriteLoadError(''); }
     }).catch(err => { if (!cancelled) setFavoriteLoadError(err instanceof Error ? err.message : '收藏资料加载失败'); });
@@ -645,15 +645,15 @@ function DividendPageContent() {
     return { ...stock, technical: technicalData.get(code) };
   }), [watchlist.codes, favoriteStocks, data, technicalData]);
 
-  // 挡位监控状态
+  // 档位监控状态
   const alertsStatus = useAlertsStatus();
-  // 挡位副标题只宣称事实：已配置挡位监控的数量（加载完成前为 null，不展示半句）
+  // 档位副标题只宣称事实：已配置档位监控的数量（加载完成前为 null，不展示半句）
   const alertsConfiguredCount = alertsStatus.loading
     ? null
     : [...alertsStatus.alertMap.values()].filter(a => a.has_levels).length;
   const [alertStock, setAlertStock] = useState<DividendStock | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
-  // 点「挡位」但股票不在当前列表（列表已变更）：行内提示+重试，不用原生 alert()
+  // 点「档位」但股票不在当前列表（列表已变更）：行内提示+重试，不用原生 alert()
   const [openAlertError, setOpenAlertError] = useState<string | null>(null);
   const [schedulerOpen, setSchedulerOpen] = useState(false);
   const [dataUpdateOpen, setDataUpdateOpen] = useState(false);
@@ -736,7 +736,7 @@ function DividendPageContent() {
     && searchResults.length === 0
     && !(favOnly && watchlist.total === 0);
 
-  // 收藏跟踪 Tab：展示全部收藏（不限于已配置挡位），现价链只依赖收藏代码。
+  // 收藏跟踪 Tab：展示全部收藏（不限于已配置档位），现价链只依赖收藏代码。
   // 资料未回或缺失时用收藏 item 的名称占位，条目不消失（收藏独立于股息率筛选）。
   const favoriteCodes = useMemo(() => [...watchlist.codes], [watchlist.codes]);
   const { priceMap: alertPriceMap, lastUpdated: alertPriceUpdatedAt } = useRealtimePrices(favoriteCodes);
@@ -767,7 +767,7 @@ function DividendPageContent() {
 
   return (
     // flex flex-col + 面板区 flex-1：三个 tab 的面板共享同一弹性高度，
-    // 短内容 tab（挡位监控/选股关注）页面总高度稳定为一屏，切换 tab 不跳动。
+    // 短内容 tab（档位监控/选股关注）页面总高度稳定为一屏，切换 tab 不跳动。
     <div className="container mx-auto px-8 lg:px-16 py-8 min-h-screen bg-paper flex flex-col">
       {/* 头部导航 */}
       <div className="mb-6">
@@ -786,7 +786,7 @@ function DividendPageContent() {
                   : activeTab === 'all'
                     ? `共 ${total} 只股票 | 3年股息率 ≥ ${appliedFilter.min_yield}%`
                     : activeTab === 'alerts'
-                      ? `已收藏 ${watchlist.total} 只${alertsConfiguredCount !== null ? `，其中 ${alertsConfiguredCount} 只配置了估值挡位监控` : '，可配置估值挡位跟踪监控'}`
+                      ? `已收藏 ${watchlist.total} 只${alertsConfiguredCount !== null ? `，其中 ${alertsConfiguredCount} 只配置了估值档位监控` : '，可配置估值档位跟踪监控'}`
                       : '按分红与经营质量筛选，收藏后持续关注'}
               {dataUpdatedAt && (
                 <span className="text-xs text-ink-soft" title="基础数据（股息率 CSV）最近一次更新时间">
@@ -1074,7 +1074,7 @@ function DividendPageContent() {
             </div>
           </div>
         </div>
-        {/* 阅读入口只在选股关注视图出现（与评级队列同排）；全部/挡位监控不占独立高度。 */}
+        {/* 阅读入口只在选股关注视图出现（与评级队列同排）；全部/档位监控不占独立高度。 */}
       </div>
 
       {/* 错误提示：浅底深字（down 系语义色，AA 对比度）+ 重试 */}
@@ -1165,7 +1165,7 @@ function DividendPageContent() {
 
       {/* 三个 tab 的面板区：flex-1 撑满首屏剩余高度，短内容 tab 页面高度一致 */}
       <div className="flex-1" id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
-      {/* 点「挡位」但股票不在当前列表：行内提示 + 重试（替代原生 alert()） */}
+      {/* 点「档位」但股票不在当前列表：行内提示 + 重试（替代原生 alert()） */}
       {openAlertError && (
         <div role="alert" className="mb-4 bg-bad-tint border border-bad px-4 py-3 rounded flex items-center justify-between gap-3">
           <span className="text-bad-deep text-sm">{openAlertError}，请刷新页面后重试</span>
@@ -1325,7 +1325,7 @@ function DividendPageContent() {
         stock={detailModal.stock}
       />
 
-      {/* 挡位设置弹框 */}
+      {/* 档位设置弹框 */}
       <AlertSettingsModal
         isOpen={alertOpen}
         onClose={() => setAlertOpen(false)}
@@ -1371,7 +1371,7 @@ function DividendPageContent() {
         drawerRef={drawerRef}
       />
 
-      {/* 全局 toast（收藏/挡位写操作失败提示，替代原生 alert） */}
+      {/* 全局 toast（收藏/档位写操作失败提示，替代原生 alert） */}
       <ToastHost />
     </div>
   );

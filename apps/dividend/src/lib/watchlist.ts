@@ -46,22 +46,22 @@ export const addFavorite = (code: string): Promise<FavoritesResponse> =>
 export const removeFavorite = (code: string): Promise<FavoritesResponse> =>
   directClient.delete<FavoritesResponse>(`/api/dividend/favorites/${code}`);
 
-// ========== 挡位监控（alerts）==========
+// ========== 档位监控（alerts）==========
 
 /**
- * 设置/更新单只股票的挡位监控（覆盖式，须先收藏）
+ * 设置/更新单只股票的档位监控（覆盖式，须先收藏）
  */
 export const setAlerts = (code: string, body: AlertConfigRequest): Promise<FavoritesResponse> =>
   directClient.put<FavoritesResponse>(`/api/dividend/favorites/${code}/alerts`, body);
 
 /**
- * 清除单只股票的挡位配置
+ * 清除单只股票的档位配置
  */
 export const clearAlerts = (code: string): Promise<FavoritesResponse> =>
   directClient.delete<FavoritesResponse>(`/api/dividend/favorites/${code}/alerts`);
 
 /**
- * 获取所有挡位状态 + 今日触发记录
+ * 获取所有档位状态 + 今日触发记录
  */
 export const getAlertsStatus = (): Promise<AlertStatusResponse> =>
   directClient.get<AlertStatusResponse>('/api/dividend/favorites/alerts/status');

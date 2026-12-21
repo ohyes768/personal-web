@@ -1,5 +1,5 @@
 /**
- * AlertSettingsModal — 挡位监控设置弹框
+ * AlertSettingsModal — 档位监控设置弹框
  *
  * 4 档价格（重仓/加仓/减仓/全卖），每档含 price + 选填 pe
  * 元数据：updated_at（自动记录，只读显示）；推送与监控已移除，不再有启用开关
@@ -35,7 +35,7 @@ export interface AlertSettingsModalProps {
   technical?: TechnicalIndicators | null;
   /** 该股票当前 alerts 配置（来自 useAlertsStatus.alertMap） */
   currentConfig?: AlertConfigRequest | null;
-  /** 挡位最后更新时间（来自 currentConfig 被读时 item.updated_at） */
+  /** 档位最后更新时间（来自 currentConfig 被读时 item.updated_at） */
   currentUpdatedAt?: string | null;
   /** 保存回调（调用 useAlertsStatus.setAlerts） */
   onSubmit: (code: string, body: AlertConfigRequest) => Promise<void>;
@@ -78,7 +78,7 @@ function levelsToForm(levels?: AlertLevels | null): AlertLevels {
   };
 }
 
-/** 右上角「更新于」文案：有挡位但时间缺失（老数据）时不能再说「从未设置」，否则与列表里的挡位条互相矛盾 */
+/** 右上角「更新于」文案：有档位但时间缺失（老数据）时不能再说「从未设置」，否则与列表里的档位条互相矛盾 */
 function formatUpdatedAt(iso: string | null | undefined, hasLevels: boolean): string {
   if (!iso) return hasLevels ? '已设置' : '从未设置';
   return formatBeijingTs(iso) ?? iso;
@@ -97,7 +97,7 @@ export function AlertSettingsModal({
   const [levels, setLevels] = useState<AlertLevels>({ ...EMPTY_LEVELS });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // 挡位顺序异常：阻断保存（不猜、不放行），四档全填时提供按价格升序的自动纠正；
+  // 档位顺序异常：阻断保存（不猜、不放行），四档全填时提供按价格升序的自动纠正；
   // confirmClear：清除配置前的二次确认（替代原生 confirm()）
   const [orderWarnMsg, setOrderWarnMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -220,7 +220,7 @@ export function AlertSettingsModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={stock ? `挡位设置 · ${stock.name} (${stock.code})` : '挡位设置'} size="md">
+    <Modal isOpen={isOpen} onClose={onClose} title={stock ? `档位设置 · ${stock.name} (${stock.code})` : '档位设置'} size="md">
       <div className="space-y-4">
         {/* 当前价参考 */}
         <div className="flex items-center gap-3 px-3 py-2 bg-paper-tint rounded text-sm">
@@ -306,7 +306,7 @@ export function AlertSettingsModal({
 
         {orderWarnMsg && (
           <div className="border border-rule-strong bg-warn-tint rounded px-3 py-2 text-sm text-warn-deep" role="alert">
-            <div className="font-medium">挡位价格顺序异常，已阻止保存：</div>
+            <div className="font-medium">档位价格顺序异常，已阻止保存：</div>
             <ul className="mt-1 list-disc list-inside text-ink">
               {orderWarnMsg.split('\n').map(line => (
                 <li key={line}>{line.replace(/^· /, '')}</li>
@@ -348,7 +348,7 @@ export function AlertSettingsModal({
               disabled={saving || !currentConfig}
               className={confirmClear ? 'text-bad font-semibold' : 'text-bad'}
             >
-              {confirmClear ? '再点一次确认清除' : '清除挡位'}
+              {confirmClear ? '再点一次确认清除' : '清除档位'}
             </Button>
           </div>
           <div className="flex items-center gap-2">
@@ -366,7 +366,7 @@ export function AlertSettingsModal({
 }
 
 /**
- * 检查挡位语义：买线（重仓/加仓）必须全低于卖线（减仓/全卖），
+ * 检查档位语义：买线（重仓/加仓）必须全低于卖线（减仓/全卖），
  * 组内 重仓<加仓、减仓<全卖。只查相邻对会漏掉「重仓 42 / 全卖 30」这类
  * 全反置（神华存量数据），所以买×卖每个交叉对都要查。
  * 返回警告字符串（不满足时）；返回空串表示 OK。

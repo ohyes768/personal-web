@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-// 外部 agent 调用挡位批量接口的对接文档。
-// 原先整段铺在挡位设置弹框里（635px 长文 + 复制按钮），与「配挡位」主任务无关；
+// 外部 agent 调用档位批量接口的对接文档。
+// 原先整段铺在档位设置弹框里（635px 长文 + 复制按钮），与「配档位」主任务无关；
 // 挪进数据更新抽屉做默认折叠块——需要对接的运维打开才看到。
 const BATCH_DOC_TEXT = `POST /api/dividend/favorites/alerts/batch
 Header:
@@ -58,7 +58,7 @@ export function AgentBatchDoc() {
   return (
     <details className="rounded-lg border border-rule bg-paper-card">
       <summary className="cursor-pointer select-none px-3 py-2.5 text-[13px] font-medium text-ink hover:text-accent">
-        外部 Agent：批量更新挡位
+        外部 Agent：批量更新档位
       </summary>
       <div className="px-3 pb-3">
         <button

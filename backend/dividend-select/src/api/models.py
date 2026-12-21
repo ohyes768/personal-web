@@ -261,7 +261,7 @@ class RealtimePriceResponse(BaseModel):
 
 class PriceItem(BaseModel):
     """
-    单只股票的现价数据（不依赖 M120，供挡位监控等场景使用）
+    单只股票的现价数据（不依赖 M120，供档位监控等场景使用）
     """
     code: str = Field(..., description="股票代码")
     close: Optional[float] = Field(None, description="昨日收盘价")
@@ -418,14 +418,14 @@ class BoardInfoResponse(BaseModel):
 
 
 class AlertLevel(BaseModel):
-    """单档挡位（价格必填，PE/PB 选填仅作推送展示）"""
-    price: float = Field(..., description="挡位价格（元）", gt=0)
-    pe: Optional[float] = Field(None, description="对应挡位 PE（选填，仅推送时展示）")
-    pb: Optional[float] = Field(None, description="对应挡位 PB（选填，前端水平价位条展示）")
+    """单档档位（价格必填，PE/PB 选填仅作推送展示）"""
+    price: float = Field(..., description="档位价格（元）", gt=0)
+    pe: Optional[float] = Field(None, description="对应档位 PE（选填，仅推送时展示）")
+    pb: Optional[float] = Field(None, description="对应档位 PB（选填，前端水平价位条展示）")
 
 
 class AlertLevels(BaseModel):
-    """4 档挡位配置"""
+    """4 档档位配置"""
     heavy_position: Optional[AlertLevel] = Field(None, description="🟢 重仓档（买入最深）")
     add_position: Optional[AlertLevel] = Field(None, description="🟡 加仓档")
     reduce_position: Optional[AlertLevel] = Field(None, description="🟠 减仓档")
@@ -433,7 +433,7 @@ class AlertLevels(BaseModel):
 
 
 class AlertConfig(BaseModel):
-    """单只股票的挡位监控配置"""
+    """单只股票的档位监控配置"""
     enabled: bool = Field(False, description="是否启用监控")
     updated_at: Optional[str] = Field(None, description="最后更新时间 (ISO 8601)，由后端自动记录")
     levels: AlertLevels = Field(default_factory=AlertLevels, description="4 档价格配置")
@@ -444,7 +444,7 @@ class FavoriteItem(BaseModel):
     code: str = Field(..., description="6 位股票代码")
     added_at: str = Field(..., description="添加时间 (ISO 8601)")
     note: Optional[str] = Field(None, description="用户备注")
-    alerts: Optional[AlertConfig] = Field(None, description="挡位监控配置（缺省视为未配置）")
+    alerts: Optional[AlertConfig] = Field(None, description="档位监控配置（缺省视为未配置）")
 
 
 class FavoritesNotify(BaseModel):
@@ -470,7 +470,7 @@ class FavoriteNoteRequest(BaseModel):
 
 
 class AlertConfigRequest(BaseModel):
-    """挡位配置更新请求（updated_at 不接受前端传，由后端自动写）"""
+    """档位配置更新请求（updated_at 不接受前端传，由后端自动写）"""
     enabled: bool = Field(False, description="是否启用监控")
     levels: AlertLevels = Field(default_factory=AlertLevels)
 
@@ -480,21 +480,21 @@ class ValuationApplyRequest(BaseModel):
     evaluated_at: str = Field(..., min_length=1, description="要应用的估值报告 evaluated_at")
 
 
-# ========== 挡位监控相关响应模型 ==========
+# ========== 档位监控相关响应模型 ==========
 
 
 class AlertStatusItem(BaseModel):
-    """单只股票的挡位状态（只读：四条价格线，不再有监控开关）"""
+    """单只股票的档位状态（只读：四条价格线，不再有监控开关）"""
     code: str
     name: Optional[str] = None
     has_levels: bool = Field(..., description="是否配置了至少 1 档价格")
     level_count: int = Field(..., description="已配置档位数（0-4）")
-    updated_at: Optional[str] = Field(None, description="挡位最后更新时间 (ISO 8601)")
+    updated_at: Optional[str] = Field(None, description="档位最后更新时间 (ISO 8601)")
     levels: Optional[AlertLevels] = None
 
 
 class AlertStatusResponse(BaseModel):
-    """所有收藏股票的挡位状态（推送已移除，仅提供四条价格线）"""
+    """所有收藏股票的档位状态（推送已移除，仅提供四条价格线）"""
     total: int = Field(..., description="收藏总数")
     items: list[AlertStatusItem] = Field(default_factory=list)
 

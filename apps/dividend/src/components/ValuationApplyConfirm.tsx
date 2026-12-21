@@ -1,9 +1,9 @@
 /**
- * ValuationApplyConfirm — 应用四挡位前的紧凑确认卡
+ * ValuationApplyConfirm — 应用四档位前的紧凑确认卡
  *
  * 行内「应用」入口：把「查看报告」与「应用」拆成两个动作后，这里负责确认这一步。
  * 正文只放新旧四档对比（不重复报告正文），底部固定操作区放取消 / 确认应用。
- * 没有生效挡位（首次应用）时只列新价，说明文案随之切换。
+ * 没有生效档位（首次应用）时只列新价，说明文案随之切换。
  */
 'use client';
 
@@ -22,7 +22,7 @@ export interface ValuationApplyConfirmProps {
   isOpen: boolean;
   onClose: () => void;
   report: ValuationReportRecord | null;
-  /** 当前生效挡位（对比用；为空表示首次应用） */
+  /** 当前生效档位（对比用；为空表示首次应用） */
   effectiveLevels: AlertLevels | null;
   /** 现价（判断应用后落在哪一区、会不会触发提醒） */
   currentPrice: number | null;
@@ -63,9 +63,9 @@ export function ValuationApplyConfirm({
         <span className="font-mono font-semibold tabular-nums text-ink">现价 ¥{currentPrice.toFixed(2)}</span>
         {oldZone.zone ? (
           <span className="text-ink-muted">
-            旧挡位在 {VALUATION_ZONE_LABEL[oldZone.zone]}（{oldZone.willTrigger ? `触发${oldZone.hitLabel}` : '不触发提醒'}）
+            旧档位在 {VALUATION_ZONE_LABEL[oldZone.zone]}（{oldZone.willTrigger ? `触发${oldZone.hitLabel}` : '不触发提醒'}）
             {' → '}
-            新挡位在 {VALUATION_ZONE_LABEL[newZone.zone]}
+            新档位在 {VALUATION_ZONE_LABEL[newZone.zone]}
           </span>
         ) : (
           <span className="text-ink-muted">应用后落在 {VALUATION_ZONE_LABEL[newZone.zone]}</span>
@@ -83,7 +83,7 @@ export function ValuationApplyConfirm({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`确认应用挡位 · ${report.name}`}
+      title={`确认应用档位 · ${report.name}`}
       size="md"
       footer={(
         <div>
@@ -103,7 +103,7 @@ export function ValuationApplyConfirm({
               className="rounded bg-accent px-3.5 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
               onClick={() => void onApply(report)}
             >
-              {applyPending ? '应用中…' : hasOld ? '确认替换挡位' : '确认应用'}
+              {applyPending ? '应用中…' : hasOld ? '确认替换档位' : '确认应用'}
             </button>
           </div>
         </div>
@@ -112,7 +112,7 @@ export function ValuationApplyConfirm({
       <div className="space-y-3">
         <p className="text-sm text-ink-muted">
           {hasOld
-            ? '应用后用新挡位覆盖当前生效挡位，并开启价格提醒；旧挡位不再生效。'
+            ? '应用后用新档位覆盖当前生效档位，并开启价格提醒；旧档位不再生效。'
             : '应用后保存四条价格线，并开启价格提醒。'}
         </p>
 

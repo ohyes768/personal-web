@@ -64,7 +64,7 @@ export const dividendApi = {
   /** 调整等待顺序。冲突时响应体带有服务端快照。 */
   moveQualityItem: (itemId: string, action: QualityMoveAction) =>
     directClient.post<QualityQueueSnapshot>(`/api/dividend/quality/queue/${encodeURIComponent(itemId)}/move`, { action }),
-  /** 提交四挡位估值（异步 job；Hermes 未配置返回 503） */
+  /** 提交四档位估值（异步 job；Hermes 未配置返回 503） */
   analyzeValuation: (codes: string[]) =>
     directClient.post<ValuationJob>('/api/dividend/valuation/analyze', { codes }),
   /** 查询估值任务进度 */
@@ -79,10 +79,10 @@ export const dividendApi = {
   /** 获取全部已落盘估值报告 + 逐股实时状态 */
   getValuationStatus: () =>
     directClient.get<ValuationStatusResponse>('/api/dividend/valuation'),
-  /** 将 ready 报告的四条价格线写入该股挡位；陈旧报告 409，非 ready 400 */
+  /** 将 ready 报告的四条价格线写入该股档位；陈旧报告 409，非 ready 400 */
   applyValuationReport: (code: string, evaluatedAt: string) =>
     directClient.post<FavoritesResponse>(`/api/dividend/valuation/${code}/apply`, { evaluated_at: evaluatedAt }),
-  // 挡位监控的启停（enabled）走挡位设置弹框的整份配置保存（updateAlertConfig），
+  // 档位监控的启停（enabled）走档位设置弹框的整份配置保存（updateAlertConfig），
   // 行内不再有独立的暂停/恢复入口（2026-11-13）。
   /** 下载估值 run 的 Hermes 会话记录（markdown 文件），用于排查慢跑 */
   downloadValuationSession: async (runId: string) => {
@@ -119,7 +119,7 @@ export const dividendApi = {
     directClient.get<M120ListResponse>('/api/dividend/m120', params),
 
   /**
-   * 获取现价（独立于 M120，挡位监控用）
+   * 获取现价（独立于 M120，档位监控用）
    */
   getPrices: (codes?: string[]) =>
     directClient.get<PriceListResponse>(
