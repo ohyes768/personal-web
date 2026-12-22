@@ -288,7 +288,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .report-tabs button { border: none; background: var(--card); font-size: 12px; font-weight: 600; color: var(--text-2); padding: 5px 10px; cursor: pointer; }
 .report-tabs button.on { background: #2b2b28; color: #f4f2ec; }
 .report-meta { padding: 8px 14px 0; font-size: 11px; color: var(--text-3); flex-shrink: 0; }
-.report-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 14px 24px; font-size: 13px; line-height: 1.65; color: var(--text); -webkit-overflow-scrolling: touch; }
+.report-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 14px 24px; font-size: 13px; line-height: 1.65; color: var(--text); -webkit-overflow-scrolling: touch; overflow-wrap: anywhere; }
 .report-body h1 { font-size: 17px; margin: 14px 0 8px; line-height: 1.4; }
 .report-body h2 { font-size: 15px; margin: 16px 0 6px; }
 .report-body h3 { font-size: 13.5px; margin: 12px 0 4px; }
@@ -298,6 +298,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .report-body strong { font-weight: 700; }
 .report-body hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
 .report-body table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 12px; }
+/* 宽表（≥4 列）包一层横向滑动容器：手机 390px 下 5 列表格每列只剩 70px 挤成竖条，
+   横滑是移动端标准解法；窄表（≤3 列）保持 100% 宽直接换行 */
+.report-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.report-table-wrap table { min-width: 520px; table-layout: fixed; }  /* fixed 布局：列宽均分，长 token 靠 overflow-wrap 断行 */
+.report-table-wrap th, .report-table-wrap td { white-space: normal; overflow-wrap: anywhere; }
+.report-body th, .report-body td { overflow-wrap: anywhere; }
 .report-body th, .report-body td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
 .report-body th { background: var(--card); font-weight: 600; }
 .report-body blockquote { margin: 8px 0; padding: 4px 10px; border-left: 3px solid var(--border); color: var(--text-2); }
@@ -319,6 +325,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .sd-note { font-size: 10px; color: var(--text-3); margin-top: 4px; }
 .sd-actions { display: flex; gap: 8px; margin-top: 14px; }
 .sd-actions button { flex: 1; border: 1px solid var(--border); background: var(--card); color: #4a7dbd; font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 8px; cursor: pointer; }
+/* 加收藏搜索层 */
+.favsearch-input { width: 100%; font-size: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); box-sizing: border-box; outline: none; }
+.favsearch-input:focus { border-color: #4a7dbd; }
+.fav-row { display: flex; align-items: center; gap: 8px; padding: 9px 6px; border-bottom: 1px solid var(--border); cursor: pointer; font-variant-numeric: tabular-nums; }
+.fav-row:last-child { border-bottom: none; }
+.fav-row .fn { font-size: 13px; font-weight: 600; width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; color: var(--text); }
+.fav-row .fc { font-size: 11px; color: var(--text-3); width: 48px; flex-shrink: 0; }
+.fav-row .fp { margin-left: auto; font-size: 12px; font-weight: 600; }
+.fav-row .fy { font-size: 11px; color: var(--text-3); width: 56px; text-align: right; flex-shrink: 0; }
+.fav-row.added { opacity: .45; pointer-events: none; }
+.fav-row .added-tag { font-size: 11px; color: var(--text-3); }
+/* 未配置档位的行 */
+.div-row.unconfig .div-tag { color: #d4a017; font-weight: 600; }
+#fav-add-open { margin-top: 10px; }
 /* 列表行第二行：速览指标小字 */
 .div-sub { width: 100%; font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; padding-left: 72px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .div-row { flex-wrap: wrap; }
@@ -408,8 +428,20 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     </div>
     <div class="div-rows" id="div-rows"></div>
     <div class="house-note" id="div-legend"></div>
+    <button type="button" class="house-retry" id="fav-add-open" style="margin-top:10px">＋ 加收藏</button>
   </div>
   <button type="button" class="house-retry" id="div-retry" hidden>重新读取</button>
+</div>
+<div class="report-overlay" id="favsearch-overlay" hidden role="dialog" aria-modal="true" aria-label="添加收藏">
+  <div class="report-topbar">
+    <button type="button" class="report-back" id="favsearch-back">‹ 返回</button>
+    <span class="report-title">添加收藏</span>
+  </div>
+  <div style="padding:10px 14px 0">
+    <input type="search" id="favsearch-input" class="favsearch-input" placeholder="输入名称或代码，如 中国海油 / 600938" autocomplete="off">
+    <div class="sd-note" style="margin-top:6px">搜索范围为数据池全部股票 · 加入后可发起评估自动生成四档位</div>
+  </div>
+  <div class="report-body" id="favsearch-results"></div>
 </div>
 <div class="report-overlay" id="report-overlay" hidden role="dialog" aria-modal="true" aria-label="报告阅读">
   <div class="report-topbar">
@@ -1323,7 +1355,25 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     var price = null;
     var m = m120Map.get(fav.code);
     if (m) price = (m.realtime !== null && m.realtime !== undefined) ? m.realtime : m.close;
-    if (!levels || !price || !isFinite(price) || price <= 0) return null;
+    /* 无档位但有现价：渲染「未配置档位」极简行（新收藏的初始态），排在已配置的最后 */
+    if ((!levels || Object.keys(levels).length === 0)) {
+      if (!price || !isFinite(price) || price <= 0) return null;
+      var urow = document.createElement('div');
+      urow.className = 'div-row unconfig';
+      var un = document.createElement('span'); un.className = 'div-name'; un.textContent = fav.name || fav.code;
+      var up = document.createElement('span'); up.className = 'div-price';
+      up.textContent = price >= 100 ? Math.round(price).toString() : price.toFixed(2);
+      var ut = document.createElement('span'); ut.className = 'div-tag'; ut.textContent = '未配置档位';
+      urow.appendChild(un); urow.appendChild(up); urow.appendChild(ut);
+      var usub = document.createElement('span'); usub.className = 'div-sub';
+      usub.textContent = '点名字去配置四档（详情面板可发起评估自动生成）';
+      urow.appendChild(usub);
+      un.style.cursor = 'pointer';
+      un.addEventListener('click', function (e) { e.stopPropagation(); openStockDetail(fav.code); });
+      urow.addEventListener('click', function () { reportOpen(fav.code, 'valuation'); });
+      return { row: urow, cls: 'unconfig', dist: null, name: fav.name || fav.code };
+    }
+    if (!price || !isFinite(price) || price <= 0) return null;
     /* 四档价格点：升序排列（heavy 最低 → full_exit 最高） */
     var pts = [];
     DIV_LEVELS.forEach(function (lv) {
@@ -1481,9 +1531,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     });
     /* 触发档位（可买/该卖）置顶，其余按名称稳定排序 */
     rendered.sort(function (a, b) {
-      var aa = a.cls ? 0 : 1, bb = b.cls ? 0 : 1;
+      var rank = { 'alert-buy': 0, 'alert-sell': 0, 'unconfig': 2 };
+      var aa = rank[a.cls] !== undefined ? rank[a.cls] : 1;
+      var bb = rank[b.cls] !== undefined ? rank[b.cls] : 1;
       if (aa !== bb) return aa - bb;
-      /* 非触发行按「离最近档位线的距离」升序：快到线的排前面，比名字排序更有决策价值 */
+      /* 触发置顶；未配置垫底；其余按「离最近档位线的距离」升序：快到线的排前面 */
+      if (a.dist == null || b.dist == null) return (a.dist == null ? 1 : 0) - (b.dist == null ? 1 : 0);
       return a.dist - b.dist;
     });
     rendered.forEach(function (r) { rowsEl.appendChild(r.row); });
@@ -1636,6 +1689,96 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     loadDividend(true);
   });
 
+  /* ---- 加收藏：搜索数据池 → POST /favorites/{code} → 列表出现「未配置档位」行 ---- */
+  var favState = { open: false };
+  function renderFavResults(query) {
+    var box = document.getElementById('favsearch-results');
+    box.textContent = '';
+    var m = dividendReports._m120;
+    if (!m || !m.size) {
+      var wait = document.createElement('div');
+      wait.className = 'report-empty'; wait.textContent = '数据加载中，请稍候…';
+      box.appendChild(wait);
+      return;
+    }
+    var q = (query || '').trim();
+    var codes = divAlertsCache ? (divAlertsCache.codes || []) : [];
+    var pool = Array.from(m.values());
+    var hits = pool.filter(function (it) {
+      if (!q) return true;
+      var nm = it.name || '';
+      return nm.indexOf(q) >= 0 || String(it.code).indexOf(q) === 0;
+    }).sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'zh'); });
+    if (!hits.length) {
+      var none = document.createElement('div');
+      none.className = 'report-empty'; none.textContent = '数据池中没有匹配「' + q + '」的股票';
+      box.appendChild(none);
+      return;
+    }
+    hits.forEach(function (it) {
+      var added = codes.indexOf(it.code) >= 0;
+      var row = document.createElement('div');
+      row.className = 'fav-row' + (added ? ' added' : '');
+      var nm = document.createElement('span'); nm.className = 'fn'; nm.textContent = it.name || it.code;
+      var cd = document.createElement('span'); cd.className = 'fc'; cd.textContent = it.code;
+      var pr = document.createElement('span'); pr.className = 'fp';
+      pr.textContent = (it.realtime && isFinite(it.realtime)) ? it.realtime.toFixed(2) : '—';
+      var yv = document.createElement('span'); yv.className = 'fy';
+      yv.textContent = (it.yield_ttm && isFinite(it.yield_ttm)) ? it.yield_ttm.toFixed(1) + '%' : '';
+      row.appendChild(nm); row.appendChild(cd); row.appendChild(pr); row.appendChild(yv);
+      if (added) {
+        var at = document.createElement('span'); at.className = 'added-tag'; at.textContent = '已收藏';
+        row.appendChild(at);
+      } else {
+        row.addEventListener('click', function () {
+          if (!confirm('把「' + (it.name || it.code) + '」加入收藏？\n加入后可发起评估自动生成四档位。')) return;
+          row.style.opacity = '.5'; row.style.pointerEvents = 'none';
+          fetch('/api/dividend/favorites/' + it.code, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          }).then(function (res) {
+            if (res.status === 401 || res.status === 403) throw { message: '需要账号密码' };
+            if (res.status === 400) throw { message: '该股票不在可收藏的数据池内' };
+            if (!res.ok) throw { message: '添加失败（HTTP ' + res.status + '）' };
+            return res.json();
+          }).then(function () {
+            /* 失效全部缓存并重拉：新股票以「未配置档位」出现在列表 */
+            divAlertsCache = null; dividendPromise = null; dividendState = 'idle';
+            dividendReports._last = null;
+            if (favState.open) closeFavSearch();
+            loadDividend(true);
+          }).catch(function (err) {
+            row.style.opacity = ''; row.style.pointerEvents = '';
+            alert((err && err.message) || '添加失败');
+          });
+        });
+      }
+      box.appendChild(row);
+    });
+  }
+  function closeFavSearch() {
+    favState.open = false;
+    document.getElementById('favsearch-overlay').hidden = true;
+    document.body.style.overflow = '';
+  }
+  function openFavSearch() {
+    favState.open = true;
+    document.getElementById('favsearch-overlay').hidden = false;
+    document.body.style.overflow = 'hidden';
+    try { history.pushState({ favsearch: true }, ''); } catch (e) {}
+    renderFavResults('');
+    var input = document.getElementById('favsearch-input');
+    input.value = '';
+    setTimeout(function () { input.focus(); }, 50);
+  }
+  document.getElementById('fav-add-open').addEventListener('click', openFavSearch);
+  document.getElementById('favsearch-back').addEventListener('click', function () {
+    if (history.state && history.state.favsearch) history.back();
+    else closeFavSearch();
+  });
+  document.getElementById('favsearch-input').addEventListener('input', function (e) {
+    renderFavResults(e.target.value);
+  });
+
   /* ---- 股票详情面板（点股票名）：数据 GET /stocks/{code}（股息率三年）+ quality/valuation 缓存 ---- */
   var stockDetailCache = {};
   var stockState = { open: false, code: null };
@@ -1673,6 +1816,24 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     /* 已有部分（评级/估值/速览）先渲染，详情接口回来后补全量重渲 */
     function renderAll(detail) {
       body.textContent = '';
+      /* 未配置四档位的引导块（新收藏的初始态）：推荐走评估闭环自动生成 */
+      var al = divAlertsCache && (divAlertsCache.items || []).filter(function (i) { return i.code === code; })[0];
+      var hasLevels = al && al.levels && Object.keys(al.levels).length;
+      if (!hasLevels) {
+        var secU = document.createElement('div'); secU.className = 'sd-sec';
+        var tU = document.createElement('div'); tU.className = 'sd-title'; tU.textContent = '四档位'; secU.appendChild(tU);
+        var un = document.createElement('div'); un.className = 'sd-note';
+        un.textContent = '尚未配置四档位。推荐发起评估：报告生成后一键应用，四档自动填好。';
+        sec2_set(un);
+        function sec2_set() {}
+        var actU = document.createElement('div'); actU.className = 'sd-actions';
+        actU.appendChild(makeEvalButton(code, name));
+        secU.appendChild(actU);
+        var hw = document.createElement('div'); hw.className = 'sd-note';
+        hw.textContent = '也可去 web 端 /dividend 收藏跟踪页手动设置四档价格。';
+        secU.appendChild(hw);
+        body.appendChild(secU);
+      }
       var ind = detail && (detail.sw_level1 || detail.industry_board);
       if (ind || (detail && detail.source_index)) {
         var sub0 = document.createElement('div');
@@ -1811,28 +1972,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
      渲染器逐行解析、先转义再构建 DOM，不拼 innerHTML，天然防注入。
      支持：#/##/### 标题、表格、有序/无序列表、**加粗**、`code`、引用、分隔线。
      报告数据与档位卡共用请求缓存（dividendReports）。 */
-  /* 只转义 < > "：& 保留原样（报告里可能含合法实体如 &amp;，textNode 插入本身安全） */
-  function mdEscape(s) {
-    return s.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function mdRestore(s) {
-    return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-  }
+  /* 行内解析：textContent 本身对 < > & 天然安全，无需转义（转义反而会把
+     报告里的 <https://...>、&amp; 显示成原文实体） */
   function mdInline(parent, text) {
-    /* **bold** 与 `code` 的行内解析：先整段转义，再按标记切段构建 */
-    var esc = mdEscape(text);
     var re = /(\*\*([^*]+)\*\*|`([^`]+)`)/g;
     var last = 0, m;
-    while ((m = re.exec(esc)) !== null) {
-      if (m.index > last) parent.appendChild(document.createTextNode(esc.slice(last, m.index)));
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
       if (m[2] !== undefined) {
-        var st = document.createElement('strong'); st.textContent = mdRestore(m[2]); parent.appendChild(st);
+        var st = document.createElement('strong'); st.textContent = m[2]; parent.appendChild(st);
       } else {
-        var c = document.createElement('code'); c.textContent = mdRestore(m[3]); parent.appendChild(c);
+        var c = document.createElement('code'); c.textContent = m[3]; parent.appendChild(c);
       }
       last = m.index + m[0].length;
     }
-    if (last < esc.length) parent.appendChild(document.createTextNode(esc.slice(last)));
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
   }
   function renderMarkdown(container, md) {
     container.textContent = '';
@@ -1869,7 +2023,17 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
             });
             tbody.appendChild(tr);
           }
-          table.appendChild(tbody); container.appendChild(table);
+          table.appendChild(tbody);
+          /* ≥4 列的宽表包横向滑动容器（390px 手机下每列放不下） */
+          var colCount = rows[0].trim().replace(/^\||\|$/g, '').split('|').length;
+          if (colCount >= 4) {
+            var wrap = document.createElement('div');
+            wrap.className = 'report-table-wrap';
+            wrap.appendChild(table);
+            container.appendChild(wrap);
+          } else {
+            container.appendChild(table);
+          }
         } else {
           rows.forEach(function (row) { var p = document.createElement('p'); mdInline(p, row.trim().replace(/^\||\|$/g, '').replace(/\|/g, ' | ')); container.appendChild(p); });
         }
