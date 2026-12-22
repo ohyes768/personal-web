@@ -1936,7 +1936,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         un.textContent = '尚未配置四档位。推荐发起评估：报告生成后一键应用，四档自动填好。';
         secU.appendChild(un);
         var actU = document.createElement('div'); actU.className = 'sd-actions';
-        actU.appendChild(makeEvalButton(code, name, 'quality'));
+        actU.appendChild(makeEvalButton(code, name, 'valuation', '发起估值评估（生成四档）'));
         secU.appendChild(actU);
         var hw = document.createElement('div'); hw.className = 'sd-note';
         hw.textContent = '也可去 web 端 /dividend 收藏跟踪页手动设置四档价格。';
@@ -2044,11 +2044,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       b2.addEventListener('click', function () { reportOpen(code, 'valuation'); });
       act.appendChild(b1); act.appendChild(b2);
       body.appendChild(act);
-      /* 第二行：两个评估入口（估值/评级），与报告层共用工厂与轮询 */
-      var act2 = document.createElement('div'); act2.className = 'sd-actions';
-      act2.appendChild(makeEvalButton(code, name, 'valuation'));
-      act2.appendChild(makeEvalButton(code, name, 'quality'));
-      body.appendChild(act2);
+      /* 第二行：两个评估入口（估值/评级）——仅已配置四档的股票显示；
+         未配置时引导块（上方）已提供主路径，避免三重评估按钮 */
+      if (hasLevels) {
+        var act2 = document.createElement('div'); act2.className = 'sd-actions';
+        act2.appendChild(makeEvalButton(code, name, 'valuation'));
+        act2.appendChild(makeEvalButton(code, name, 'quality'));
+        body.appendChild(act2);
+      }
       /* 取消收藏：危险操作，确认后 DELETE 并回列表（该股连同四档配置一并移除） */
       var act3 = document.createElement('div'); act3.className = 'sd-actions';
       var rmBtn = document.createElement('button');
@@ -2435,12 +2438,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     body.appendChild(sec);
   }
   /* 评估按钮工厂：kind='valuation'（四档位估值）/ 'quality'（基本面评级），共用轮询 */
-  function makeEvalButton(code, name, kind) {
+  function makeEvalButton(code, name, kind, btnLabel) {
     kind = kind || 'valuation';
     var btn = document.createElement('button');
     var perStore = kind === 'valuation' ? (dividendReports._perCode || {}) : (dividendReports._qPerCode || {});
     var pc = perStore[code];
-    btn.textContent = kind === 'quality' ? '发起评级评估' : '发起估值评估';
+    btn.textContent = btnLabel || (kind === 'quality' ? '发起评级评估' : '发起估值评估');
     btn.addEventListener('click', function () {
       var what = kind === 'quality' ? '基本面评级' : '四档位估值';
       if (!confirm('对「' + (name || code) + '」发起新一轮' + what + '分析？将排队由 Hermes 执行，通常需数分钟。')) return;
