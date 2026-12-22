@@ -225,7 +225,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .trend-kpi { background: var(--bg); border-radius: 10px; padding: 8px 6px; text-align: center; }
 .trend-kpi .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
 .trend-kpi .k { font-size: 10px; color: var(--text-3); margin-top: 2px; }
-#trend-chart { width: 100%; height: 120px; display: block; margin-top: 10px; }
+#trend-chart { margin-top: 10px; }
+#trend-chart svg { display: block; width: 100%; height: auto; }
 #trend-chart .line { fill: none; stroke: #4a7dbd; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 #trend-chart .area { fill: rgba(74,125,189,.10); stroke: none; }
 #trend-chart .thr { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; }
@@ -386,7 +387,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <button type="button" class="trend-close" id="trend-close" aria-label="关闭">✕</button>
   <div><span class="trend-name" id="trend-name">—</span><span class="trend-code" id="trend-code">—</span></div>
   <div class="trend-kpis" id="trend-kpis"></div>
-  <svg id="trend-chart" hidden aria-hidden="true"></svg>
+  <div id="trend-chart" hidden></div>
   <div class="trend-state" id="trend-state" hidden></div>
   <a class="trend-web" id="trend-web" href="/funds/sharpe-trend">web 端完整走势 →</a>
 </div>
@@ -2048,6 +2049,32 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       act2.appendChild(makeEvalButton(code, name, 'valuation'));
       act2.appendChild(makeEvalButton(code, name, 'quality'));
       body.appendChild(act2);
+      /* 取消收藏：危险操作，确认后 DELETE 并回列表（该股连同四档配置一并移除） */
+      var act3 = document.createElement('div'); act3.className = 'sd-actions';
+      var rmBtn = document.createElement('button');
+      rmBtn.textContent = '取消收藏';
+      rmBtn.style.color = '#c0564a';
+      rmBtn.addEventListener('click', function () {
+        if (!confirm('取消收藏「' + name + '」？\n该股的四档配置会一并移除（web 端可重新添加并配置）。')) return;
+        rmBtn.disabled = true; rmBtn.textContent = '移除中…';
+        fetch('/api/dividend/favorites/' + code, { method: 'DELETE' }).then(function (res) {
+          if (res.status === 401 || res.status === 403) throw { message: '需要账号密码' };
+          if (!res.ok) throw { message: '移除失败（HTTP ' + res.status + '）' };
+          return res.json();
+        }).then(function () {
+          /* 用 replaceState 覆盖掉详情栈项（避免 popstate 重新打开已删股票的详情） */
+          try { history.replaceState({ view: 'dividend' }, '', '#dividend'); } catch (e) {}
+          closeStockNoHistory();
+          divAlertsCache = null; dividendPromise = null; dividendState = 'idle';
+          dividendReports._last = null;
+          loadDividend(true);
+        }).catch(function (err) {
+          rmBtn.disabled = false; rmBtn.textContent = '取消收藏';
+          alert((err && err.message) || '移除失败');
+        });
+      });
+      act3.appendChild(rmBtn);
+      body.appendChild(act3);
     }
     renderAll(cached || null);
     if (!cached) {
