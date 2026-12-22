@@ -216,6 +216,23 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .br-stat .v.pos { color: var(--up); }
 .br-stat .k { font-size: 8.5px; color: var(--text-3); }
 @media (max-width: 359px) { .br-stats { grid-template-columns: repeat(3, 1fr); } }
+/* 夏普走势抽屉（榜单/体检行点击弹出） */
+.br-row, .fundrow { cursor: pointer; }
+.trend-close { position: absolute; right: 14px; top: 14px; border: 0; background: var(--bg); color: var(--text-2); font-size: 13px; font-weight: 700; width: 26px; height: 26px; border-radius: 999px; cursor: pointer; }
+.trend-name { font-size: 15px; font-weight: 700; color: var(--text); }
+.trend-code { font-size: 11px; color: var(--text-3); font-family: ui-monospace, monospace; margin-left: 6px; }
+.trend-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.trend-kpi { background: var(--bg); border-radius: 10px; padding: 8px 6px; text-align: center; }
+.trend-kpi .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.trend-kpi .k { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+#trend-chart { width: 100%; height: 120px; display: block; margin-top: 10px; }
+#trend-chart .line { fill: none; stroke: #4a7dbd; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#trend-chart .area { fill: rgba(74,125,189,.10); stroke: none; }
+#trend-chart .thr { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; }
+#trend-chart .dot { fill: #4a7dbd; }
+#trend-chart text { font-size: 9px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.trend-state { margin-top: 12px; font-size: 13px; color: var(--text-2); text-align: center; }
+.trend-web { display: block; text-align: center; margin-top: 10px; font-size: 12px; color: var(--info, #4a7dbd); text-decoration: none; }
 .foot { margin-top: 8px; font-size: 10px; color: var(--text-3); }
 @media (max-width: 359px) { .fr-metrics { grid-template-columns: repeat(2, 1fr); } }
 
@@ -362,6 +379,16 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   <div class="sheet-grab"></div>
   <div class="sheet-title">切换视图</div>
   <div id="sheet-items"></div>
+</div>
+<div class="sheet-overlay" id="trend-overlay"></div>
+<div class="view-sheet" id="trend-sheet" role="dialog" aria-label="夏普走势">
+  <div class="sheet-grab"></div>
+  <button type="button" class="trend-close" id="trend-close" aria-label="关闭">✕</button>
+  <div><span class="trend-name" id="trend-name">—</span><span class="trend-code" id="trend-code">—</span></div>
+  <div class="trend-kpis" id="trend-kpis"></div>
+  <svg id="trend-chart" hidden aria-hidden="true"></svg>
+  <div class="trend-state" id="trend-state" hidden></div>
+  <a class="trend-web" id="trend-web" href="/funds/sharpe-trend">web 端完整走势 →</a>
 </div>
 <div class="wrap" id="view-index">
   <div id="cards">
@@ -855,7 +882,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         }
         return '<span class="dot ' + cls + '" title="' + t.week + '：' + note + '"></span>';
       }).join('');
-      h += '<div class="fundrow">' +
+      h += '<div class="fundrow" data-trend-code="' + c.code + '" data-trend-name="' + c.name + '">' +
         '<div class="fr-head"><div><span class="fr-name">' + c.name + '</span><span class="fr-code">' + c.code + '</span></div>' +
         '<span class="fr-status ' + c.status + '">' + (STATUS_TEXT[c.status] || c.status) +
         (c.new_candidate ? ' ·新' : '') + '</span></div>' +
@@ -931,7 +958,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     function years(it) { return it.peer_qualified_years !== null && it.peer_qualified_years !== undefined ? it.peer_qualified_years + '/3 年' : '—'; }
     top.forEach(function (it, i) {
       var isNew = it.consecutive_weeks !== null && it.consecutive_weeks <= 2;
-      h += '<div class="br-row">' +
+      h += '<div class="br-row" data-trend-code="' + it.code + '" data-trend-name="' + it.name + '">' +
         '<div class="br-rank-col"><span class="br-rank">' + (i + 1) + '</span></div>' +
         '<div class="br-right">' +
         '<div class="br-name">' + it.name +
@@ -959,8 +986,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         return it.name + '（夏普 ' + (typeof it.latest_sharpe === 'number' ? it.latest_sharpe.toFixed(2) : '—') + '）';
       }).join('、') + '</div>';
     }
-    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；近3月分位为雪球当前值（非冻结）。' +
-      '完整榜单与走势见 web 端 /funds/sharpe-board。</div>';
+    h += '<div class="foot">口径 risk-3y-v3：近3年夏普≥0.8 + 回撤≤30% + 年度排名达标（最近3个完整年度≥2年前25%），每周六冻结；近3月分位为雪球当前值（非冻结）。点击任意一行看该基金夏普走势；完整榜单见 web 端 /funds/sharpe-board。</div>';
     body.innerHTML = h;
   }
 
@@ -974,6 +1000,88 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     ]).then(function (r) { renderBoardView(r[0], r[1]); })
       .catch(function (err) { handleErr(document.getElementById('board-card'), err); });
   }
+
+  /* ---- 夏普走势抽屉：榜单/体检行点击弹出（现算 /api/funds/sharpe-trend/{code}） ---- */
+  var TREND_THRESHOLD = 0.8;
+  var trendOverlay = document.getElementById('trend-overlay');
+  var trendSheet = document.getElementById('trend-sheet');
+  function closeTrend() {
+    trendSheet.classList.remove('show');
+    trendOverlay.classList.remove('show');
+    document.body.style.overflow = '';
+  }
+  function fmtMD(s) {
+    var d = new Date(s);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function openTrend(code, name) {
+    document.getElementById('trend-name').textContent = name;
+    document.getElementById('trend-code').textContent = code;
+    document.getElementById('trend-web').href = '/funds/sharpe-trend?code=' + encodeURIComponent(code);
+    document.getElementById('trend-kpis').innerHTML = '';
+    document.getElementById('trend-chart').hidden = true;
+    var st = document.getElementById('trend-state');
+    st.hidden = false; st.textContent = '读取走势…';
+    trendSheet.classList.add('show');
+    trendOverlay.classList.add('show');
+    document.body.style.overflow = 'hidden';
+    fetchJson('/api/funds/sharpe-trend/' + encodeURIComponent(code) + '?range=1y')
+      .then(function (d) { renderTrend(d); })
+      .catch(function () { st.textContent = '走势暂不可用，稍后再试'; });
+  }
+  function slopeText(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    if (v > 0.005) return '↑ 升';
+    if (v < -0.005) return '↓ 降';
+    return '→ 平';
+  }
+  function renderTrend(d) {
+    var pts = (d.points || []).filter(function (p) { return p.sharpe !== null; });
+    var st = document.getElementById('trend-state');
+    if (!pts.length) { st.textContent = '暂无有效夏普数据'; return; }
+    st.hidden = true;
+    var last = pts[pts.length - 1];
+    var tail = pts.slice(-12);
+    var q = tail.filter(function (p) { return p.sharpe >= TREND_THRESHOLD; }).length;
+    document.getElementById('trend-kpis').innerHTML =
+      '<div class="trend-kpi"><div class="v">' + last.sharpe.toFixed(2) + '</div><div class="k">当前夏普 · ' + fmtMD(last.date) + '</div></div>' +
+      '<div class="trend-kpi"><div class="v">' + slopeText(d.stats && d.stats.trend_12w) + '</div><div class="k">近 12 周趋势</div></div>' +
+      '<div class="trend-kpi"><div class="v">' + q + '/' + tail.length + '</div><div class="k">近 12 周达标 ≥0.8</div></div>';
+    drawTrendChart(pts);
+  }
+  function drawTrendChart(pts) {
+    var CH_W = 320, CH_H = 110, PAD = 4;
+    var lo = TREND_THRESHOLD, hi = TREND_THRESHOLD;
+    pts.forEach(function (p) {
+      if (p.sharpe < lo) lo = p.sharpe;
+      if (p.sharpe > hi) hi = p.sharpe;
+    });
+    if (hi - lo < 0.1) { hi += 0.05; lo -= 0.05; }
+    function y(v) { return CH_H - PAD - (v - lo) / (hi - lo) * (CH_H - 2 * PAD); }
+    function x(i) { return PAD + i / (pts.length - 1) * (CH_W - 2 * PAD); }
+    var poly = pts.map(function (p, i) { return x(i).toFixed(1) + ',' + y(p.sharpe).toFixed(1); }).join(' ');
+    var svg = '<svg viewBox="0 0 ' + CH_W + ' ' + (CH_H + 14) + '" role="img" aria-label="夏普走势图">';
+    svg += '<line class="thr" x1="0" x2="' + CH_W + '" y1="' + y(TREND_THRESHOLD).toFixed(1) + '" y2="' + y(TREND_THRESHOLD).toFixed(1) + '"/>';
+    svg += '<polyline class="area" points="' + PAD + ',' + (CH_H - PAD) + ' ' + poly + ' ' + x(pts.length - 1).toFixed(1) + ',' + (CH_H - PAD) + '"/>';
+    svg += '<polyline class="line" points="' + poly + '"/>';
+    svg += '<circle class="dot" cx="' + x(pts.length - 1).toFixed(1) + '" cy="' + y(pts[pts.length - 1].sharpe).toFixed(1) + '" r="2.5"/>';
+    svg += '<text x="' + (CH_W - 2) + '" y="' + (y(TREND_THRESHOLD) - 3).toFixed(1) + '" text-anchor="end">0.8 达标线</text>';
+    svg += '<text x="' + PAD + '" y="' + (CH_H + 11) + '">' + fmtMD(pts[0].date) + '</text>';
+    svg += '<text x="' + (CH_W - PAD) + '" y="' + (CH_H + 11) + '" text-anchor="end">' + fmtMD(pts[pts.length - 1].date) + '</text>';
+    svg += '</svg>';
+    var box = document.getElementById('trend-chart');
+    box.innerHTML = svg;
+    box.hidden = false;
+  }
+  ['fund-body', 'board-body'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function (e) {
+      var row = e.target.closest('[data-trend-code]');
+      if (row) openTrend(row.dataset.trendCode, row.dataset.trendName || '');
+    });
+  });
+  document.getElementById('trend-close').addEventListener('click', closeTrend);
+  trendOverlay.addEventListener('click', closeTrend);
 
   /* ---- 购房概览视图（12-18-mobile-glance-housing） ----
      只复用 GET /api/map/second-hand-overview 完整响应；解析后仅保留汇总字段，
@@ -1827,7 +1935,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         un.textContent = '尚未配置四档位。推荐发起评估：报告生成后一键应用，四档自动填好。';
         secU.appendChild(un);
         var actU = document.createElement('div'); actU.className = 'sd-actions';
-        actU.appendChild(makeEvalButton(code, name));
+        actU.appendChild(makeEvalButton(code, name, 'quality'));
         secU.appendChild(actU);
         var hw = document.createElement('div'); hw.className = 'sd-note';
         hw.textContent = '也可去 web 端 /dividend 收藏跟踪页手动设置四档价格。';
@@ -1934,9 +2042,12 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       var b2 = document.createElement('button'); b2.textContent = '看估值报告';
       b2.addEventListener('click', function () { reportOpen(code, 'valuation'); });
       act.appendChild(b1); act.appendChild(b2);
-      /* 第三个按钮：发起重新评估（与报告区共用同一工厂与轮询） */
-      act.appendChild(makeEvalButton(code, name));
       body.appendChild(act);
+      /* 第二行：两个评估入口（估值/评级），与报告层共用工厂与轮询 */
+      var act2 = document.createElement('div'); act2.className = 'sd-actions';
+      act2.appendChild(makeEvalButton(code, name, 'valuation'));
+      act2.appendChild(makeEvalButton(code, name, 'quality'));
+      body.appendChild(act2);
     }
     renderAll(cached || null);
     if (!cached) {
@@ -2292,19 +2403,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     }
     /* 发起重新评估：与详情面板共用 makeEvalButton */
     var act = document.createElement('div'); act.className = 'sd-actions';
-    act.appendChild(makeEvalButton(code, rec && rec.name));
+    act.appendChild(makeEvalButton(code, rec && rec.name, 'valuation'));
     sec.appendChild(act);
     body.appendChild(sec);
   }
-  /* 评估按钮工厂：详情面板与四档位报告共用。轮询按当前所在层（报告或详情）刷新文字 */
-  function makeEvalButton(code, name) {
+  /* 评估按钮工厂：kind='valuation'（四档位估值）/ 'quality'（基本面评级），共用轮询 */
+  function makeEvalButton(code, name, kind) {
+    kind = kind || 'valuation';
     var btn = document.createElement('button');
-    var pc = dividendReports._perCode && dividendReports._perCode[code];
-    btn.textContent = '发起重新评估';
+    var perStore = kind === 'valuation' ? (dividendReports._perCode || {}) : (dividendReports._qPerCode || {});
+    var pc = perStore[code];
+    btn.textContent = kind === 'quality' ? '发起评级评估' : '发起估值评估';
     btn.addEventListener('click', function () {
-      if (!confirm('对「' + (name || code) + '」发起新一轮估值分析？将排队由 Hermes 执行，通常需数分钟。')) return;
+      var what = kind === 'quality' ? '基本面评级' : '四档位估值';
+      if (!confirm('对「' + (name || code) + '」发起新一轮' + what + '分析？将排队由 Hermes 执行，通常需数分钟。')) return;
       btn.disabled = true; btn.textContent = '提交中…';
-      fetch('/api/dividend/valuation/analyze', {
+      fetch('/api/dividend/' + kind + '/analyze', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ codes: [code] })
       }).then(function (res) {
@@ -2312,7 +2426,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         if (!res.ok) throw { message: '提交失败（HTTP ' + res.status + '）' };
         return res.json();
       }).then(function () {
-        pollValuationState(code, btn);
+        pollEvalState(kind, code, btn);
       }).catch(function (err) {
         btn.disabled = false; btn.textContent = '提交失败，点我重试';
         btn.title = (err && err.message) || '提交失败';
@@ -2321,26 +2435,32 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     if (pc && (pc.state === 'queued' || pc.state === 'running')) {
       btn.disabled = true;
       btn.textContent = pc.state === 'queued' ? '排队中…' : '分析中…';
-      pollValuationState(code, btn);
+      pollEvalState(kind, code, btn);
     }
     return btn;
   }
-  /* 评估状态轮询：每 10 秒查一次 per_code，完成/失败停止并提示 */
-  function pollValuationState(code, btn) {
+  /* 评估状态轮询：每 10 秒查一次对应接口的 per_code，完成/失败停止并提示 */
+  function pollEvalState(kind, code, btn) {
     var inReport = reportState.open && reportState.code === code;
     var inDetail = stockState.open && stockState.code === code;
     if (!inReport && !inDetail) return;
-    fetch('/api/dividend/valuation', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
-      dividendReports.valuation = d.reports || {};
-      dividendReports._perCode = d.per_code || {};
+    fetch('/api/dividend/' + kind, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (kind === 'valuation') {
+        dividendReports.valuation = d.reports || {};
+        dividendReports._perCode = d.per_code || {};
+      } else {
+        dividendReports.quality = d.scores || {};
+        dividendReports._qPerCode = d.per_code || {};
+      }
       var pc = (d.per_code || {})[code];
       inReport = reportState.open && reportState.code === code;
       inDetail = stockState.open && stockState.code === code;
       if (!pc || (!inReport && !inDetail)) return;
-      if (pc.state === 'queued') { btn.textContent = '排队中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
-      else if (pc.state === 'running') { btn.textContent = '分析中…'; setTimeout(function () { pollValuationState(code, btn); }, 10000); }
+      if (pc.state === 'queued') { btn.textContent = '排队中…'; setTimeout(function () { pollEvalState(kind, code, btn); }, 10000); }
+      else if (pc.state === 'running') { btn.textContent = '分析中…'; setTimeout(function () { pollEvalState(kind, code, btn); }, 10000); }
       else if (pc.state === 'ready') {
-        btn.textContent = '分析完成 ✓，可看报告并应用'; btn.disabled = false;
+        btn.textContent = '分析完成 ✓，可看报告' + (kind === 'valuation' ? '并应用' : '');
+        btn.disabled = false;
         ensureReports().then(function () {
           if (inReport && reportState.open && reportState.code === code) reportRender();
           else if (inDetail && stockState.open && stockState.code === code) showStockDetail(code);
@@ -2348,7 +2468,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }
       else if (pc.state === 'failed') { btn.textContent = '分析失败'; btn.disabled = false; }
       else { btn.textContent = '状态：' + pc.state; btn.disabled = false; }
-    }).catch(function () { setTimeout(function () { pollValuationState(code, btn); }, 15000); });
+    }).catch(function () { setTimeout(function () { pollEvalState(kind, code, btn); }, 15000); });
   }
   function reportOpen(code, type) {
     reportState.open = true;
@@ -2427,7 +2547,10 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
   function ensureReports() {
     var need = [];
     if (!dividendReports.quality) need.push(
-      fetchJson('/api/dividend/quality').then(function (d) { dividendReports.quality = d.scores || {}; })
+      fetchJson('/api/dividend/quality').then(function (d) {
+        dividendReports.quality = d.scores || {};
+        dividendReports._qPerCode = d.per_code || {};  /* 评级评估按钮初始状态用 */
+      })
     );
     if (!dividendReports.valuation) need.push(
       fetchJson('/api/dividend/valuation').then(function (d) {
