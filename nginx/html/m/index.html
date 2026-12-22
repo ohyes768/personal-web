@@ -1744,7 +1744,8 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
             /* 失效全部缓存并重拉：新股票以「未配置档位」出现在列表 */
             divAlertsCache = null; dividendPromise = null; dividendState = 'idle';
             dividendReports._last = null;
-            if (favState.open) closeFavSearch();
+            closeFavSearch();
+            history.back();  /* 消费掉搜索层的栈项，返回手势不残留 */
             loadDividend(true);
           }).catch(function (err) {
             row.style.opacity = ''; row.style.pointerEvents = '';
@@ -1824,8 +1825,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
         var tU = document.createElement('div'); tU.className = 'sd-title'; tU.textContent = '四档位'; secU.appendChild(tU);
         var un = document.createElement('div'); un.className = 'sd-note';
         un.textContent = '尚未配置四档位。推荐发起评估：报告生成后一键应用，四档自动填好。';
-        sec2_set(un);
-        function sec2_set() {}
+        secU.appendChild(un);
         var actU = document.createElement('div'); actU.className = 'sd-actions';
         actU.appendChild(makeEvalButton(code, name));
         secU.appendChild(actU);
@@ -2391,7 +2391,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
       }
     });
   });
-  /* popstate：返回手势/返回键统一还原——报告层 → 详情层 → 视图，逐层出栈 */
+  /* popstate：返回手势/返回键统一还原——搜索层/报告层/详情层/视图，逐层出栈 */
   window.addEventListener('popstate', function (e) {
     var st = e.state;
     if (st && st.rpt) {
@@ -2420,6 +2420,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
     }
     if (reportState.open) closeReportNoHistory();
     if (stockState.open) closeStockNoHistory();
+    if (favState.open) closeFavSearch();
     applyViewFromState(st && st.view ? st.view : 'index');
   });
   /* 两个报告接口拉取（懒加载，首次打开报告时） */
