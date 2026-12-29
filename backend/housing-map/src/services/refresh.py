@@ -256,15 +256,26 @@ def _still_collectible(data_path: Path, community_id: str, source_id: str) -> bo
             (str(source_id),)).fetchone()
         if not source or source["status"] != "matched" or source["cid"] != community_id:
             return False
-        community = db.execute(
-            "SELECT deleted, merged_to FROM communities WHERE id=?", (community_id,)).fetchone()
-        if not community or community["deleted"] or community["merged_to"]:
+        from src.services.community_admission import _project_views, property_facts, read_coordinates
+        from src.services.directory_policy import enabled
+
+        community = db.execute("SELECT * FROM communities WHERE id=? AND deleted=0 AND merged_to IS NULL",
+                               (community_id,)).fetchone()
+        if not community:
             return False
         admission = db.execute(
             "SELECT payload FROM community_admission WHERE cid=?", (community_id,)).fetchone()
-        if not admission or json.loads(admission["payload"]).get("state") != "admitted":
+        if not admission:
             return False
-    return True
+        # V2 stores a pending candidate even after dynamic admission. Reuse
+        # the same projection as the initial plan, in this binding snapshot.
+        sources = [registry._source(row) for row in db.execute(
+            "SELECT * FROM sources WHERE cid=? AND status='matched' ORDER BY source,sid", (community_id,))]
+        master = registry._community(community)
+        coords = read_coordinates(data_path) if master.get('longitude') is None else {}
+        view, = _project_views(registry, [master], sources, {community_id: json.loads(admission["payload"])},
+                               enabled(db), property_facts(data_path), coords, ())
+        return view["map_status"] == "displayed" and view.get("market_state") != "new_house"
 
 
 # ---------------------------------------------------------------------------

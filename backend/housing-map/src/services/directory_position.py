@@ -7,10 +7,9 @@ import threading
 from src.services.community_registry import dump, normalized, now
 from src.services.community_address import valid_address
 from src.services.directory_position_state import identity, position_view
-from src.services.community_admission import property_facts
+from src.services.community_admission import community_views, property_facts
 from src.services.community_enrichment import valid_position, qualified_address, read_json
 from src.services.directory_policy import enabled, eligibility
-from src.services.directory_workflow import admitted
 from src.services.amap_directory import AmapClient, normalize_poi
 from src.services.poi_names import flat_name, name_hit
 
@@ -55,6 +54,10 @@ def _revision(snapshot):
     return hashlib.sha256(dump(snapshot).encode()).hexdigest()
 
 
+def _can_position(row):
+    return row['admission_state'] == 'admitted' or row.get('qualification') == 'coverage_pending'
+
+
 def _target(store, data_dir, cid):
     from src.services.collection_pipeline import active
     with store.db() as db:
@@ -63,7 +66,7 @@ def _target(store, data_dir, cid):
             records = [store._source(r) for r in db.execute("SELECT * FROM sources WHERE cid=? AND status='matched'", (cid,))]
             if any(r['source'] == 'tmsf' for r in records):
                 return store._community(row)
-    target = next((c for c in admitted(store, data_dir) if c['community_id'] == cid), None)
+    target = next((c for c in community_views(store, data_dir) if c['community_id'] == cid and _can_position(c)), None)
     if not target:
         raise ValueError('小区已不符合收录条件')
     return target
@@ -155,7 +158,7 @@ def batch_targets(store):
     from src.services.directory_workflow import inventory
     from src.services.collection_pipeline import active
     return [c for c in inventory(store, store.path.parent)
-            if (c['admission_state'] == 'admitted' or active(c)) and not c.get('source_record_id')
+            if (_can_position(c) or active(c)) and not c.get('source_record_id')
             and (not active(c) or (c.get('workflow_state') != 'excluded'
                                   and c['qualification'] not in {'non_residential', 'manual_exclusion', 'region_conflict'}
                                   and not (c.get('use_review') or {}).get('auto_skip_reason')))]

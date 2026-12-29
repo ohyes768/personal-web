@@ -55,7 +55,7 @@ function render(props = {}) {
     searchQuery: '',
     onClearSearch() {},
     page: 1, setPage() {},
-    subdistrictFilter: '', setSubdistrictFilter() {},
+    districtFilter: 'all', subdistrictFilter: '', onAreaChange() {},
     priceFilter: '', setPriceFilter() {},
     scoreFilter: '', setScoreFilter() {},
     marketFilter: 'all', setMarketFilter() {},
@@ -69,17 +69,36 @@ test('the dashboard offers a housing-type filter with all four buckets', () => {
   const html = render();
   // F3: 筛选器改用可见短标签（与收录审核一致），不再只靠隐藏 aria-label
   assert.match(html, /<label[^>]*><span>房源类型<\/span>/);
-  assert.match(html, /<span>板块<\/span>/);
+  assert.match(html, /<span>区域<\/span>/);
+  assert.match(html, /<span>街道 \/ 板块<\/span>/);
   assert.match(html, /<span>价格区间<\/span>/);
   assert.match(html, /<span>评分区间<\/span>/);
   for (const label of ['全部', '二手房', '新房项目', '房源类型待核实']) {
     assert.match(html, new RegExp(`<option[^>]*>${label}</option>`));
   }
-  // N8: 价格/评分是二次细化, 收进 details 折叠组, 默认一行只剩 3 个决策点
+  // N8: 价格/评分是二次细化, 收进 details 折叠组
   assert.match(html, /<details class="filter-more"><summary>价格 \/ 评分/);
   const detailsOpen = html.indexOf('<details class="filter-more">');
   assert.ok(html.indexOf('<span>价格区间</span>') > detailsOpen, '价格区间应在折叠组内');
   assert.ok(html.indexOf('<span>评分区间</span>') > detailsOpen, '评分区间应在折叠组内');
+});
+
+test('萧山只列覆盖街道，统计和明细按行政街道过滤', () => {
+  const html = render({
+    communities: [
+      ...communities,
+      makeCommunity('甲', { district: '萧山', subdistrict: '开发区', coverage_street: '北干' }),
+      makeCommunity('乙', { district: '萧山', subdistrict: '北干', coverage_street: '城厢' }),
+    ],
+    districtFilter: '萧山', subdistrictFilter: '北干',
+  });
+  assert.match(html, /<span>街道<\/span>/);
+  for (const street of ['盈丰', '北干', '城厢', '闻堰']) {
+    assert.ok(html.includes(`value="${street}"`));
+  }
+  assert.doesNotMatch(html, /宁围|开发区|浦沿|小区乙|小区二手甲/);
+  assert.match(html, /小区甲/);
+  assert.match(html, /<div class="stat-value">1<\/div><div class="stat-label">小区总数<\/div>/);
 });
 
 test('the statistics split second-hand, new houses and unverified entries', () => {

@@ -4,6 +4,7 @@
 
 用法:
     python scripts/fetch_street_boundaries.py           # 拉取并打印抽稀后的 Python 字面量
+    python scripts/fetch_street_boundaries.py --write     # 校验接壤后同步更新前后端
     python scripts/fetch_street_boundaries.py --raw     # 附带打印原始点数
 
 坐标系: Nominatim/OSM 为 WGS-84, 项目围栏为 GCJ-02 (高德), 转换复用
@@ -30,11 +31,11 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from convert_osm_transit import wgs84_to_gcj02  # noqa: E402
 
-if sys.platform == "win32":
+if __name__ == "__main__" and sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
-# 萧山接壤滨江的板块 (parent PRD 2026-10-02 确认: 盈丰/宁围/闻堰)
-STREETS = ["闻堰街道", "宁围街道", "盈丰街道"]
+# 仅列入与滨江共享边界线段的行政街道。房产板块名由采集模块处理。
+STREETS = ["盈丰街道", "北干街道", "城厢街道", "闻堰街道"]
 UA = "housingmap-research/1.0"
 EPSILON = 1e-4  # DP 抽稀容差 (度)
 
@@ -92,14 +93,36 @@ def ensure_closed(ring: list[list[float]]) -> list[list[float]]:
     return ring
 
 
+def edges(ring):
+    return {frozenset((tuple(a), tuple(b))) for a, b in zip(ring, ring[1:]) if a != b}
+
+
+def write_boundaries(body: str) -> None:
+    """Python 和 TypeScript 共用同一份坐标字面量。"""
+    for path, marker in (
+        (PROJECT_ROOT / "src/core/boundary.py", "XIAOSHAN_BORDER_BOUNDARIES:"),
+        (PROJECT_ROOT.parents[1] / "apps/housing-map/src/lib/binjiang-boundary.ts",
+         "export const XIAOSHAN_BORDER_BOUNDARIES:"),
+    ):
+        source = path.read_text(encoding="utf-8")
+        start = source.index("= {", source.index(marker)) + 3
+        end = source.index("\n}", start)
+        path.write_text(source[:start] + "\n" + body + source[end:], encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--raw", action="store_true", help="附带打印原始点数")
+    parser.add_argument("--write", action="store_true", help="同步更新后端和前端围栏")
     args = parser.parse_args()
+    binjiang = edges(fetch_boundary("滨江区"))
+    time.sleep(1.5)
 
     lines = []
     for name in STREETS:
         ring_wgs = fetch_boundary(name)
+        if not binjiang.intersection(edges(ring_wgs)):
+            raise ValueError(f"{name} 与滨江区没有共享边界线段，请复核数据")
         ring_gcj = to_gcj02(ring_wgs)
         simplified = douglas_peucker(ensure_closed(ring_gcj), EPSILON)
         key = name.replace("街道", "")
@@ -112,6 +135,9 @@ def main() -> None:
         print(f"# {name}: 抽稀后 {len(simplified)} 点{raw_note}", file=sys.stderr)
         time.sleep(1.5)  # Nominatim 用法约定: 串行 >= 1s
 
+    if args.write:
+        write_boundaries("\n".join(lines))
+        return
     print("XIAOSHAN_BORDER_BOUNDARIES: dict[str, list[list[float]]] = {")
     print("\n".join(lines))
     print("}")

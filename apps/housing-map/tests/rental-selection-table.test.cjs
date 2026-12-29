@@ -12,7 +12,7 @@ const { RentalSelectionTable } = require('../src/components/rental/RentalAssocia
 
 test('pending selection shows four useful columns and opens the existing review by identity', () => {
   const calls = [];
-  const tree = RentalSelectionTable({ items: [{ community_id: 'c1', community_name: '风景蝶院', address: '测试路',
+  const tree = RentalSelectionTable({ items: [{ community_id: 'c1', community_name: '风景蝶院', district: '萧山', coverage_street: '盈丰', address: '测试路',
     candidates: [{ name: '留园' }, { name: '观园' }, { name: '其他园' }], candidate_count: 3, selectable_count: 2,
     selection_reason: '候选范围不同，请核对后选择对应分园' }], onReview: id => calls.push(id) });
   function visit(node) {
@@ -25,6 +25,7 @@ test('pending selection shows four useful columns and opens the existing review 
   assert.deepEqual(calls, ['c1']);
   const html = renderToStaticMarkup(tree);
   for (const title of ['小区', '候选情况', '待确认原因', '操作']) assert.match(html, new RegExp(`<th>${title}</th>`));
+  assert.match(html, /萧山 · 盈丰 · 测试路/);
   assert.match(html, /2 个可人工选择/);
   assert.match(html, /留园、观园等，共 3 个/);
   assert.doesNotMatch(html, /其他园|最近处理|相似度/);

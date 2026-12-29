@@ -3,6 +3,7 @@ import datetime as dt
 import json
 from collections import defaultdict
 
+from src.services.auction_scope import fits
 from src.services.auction_history import property_key
 from src.services.auction_store import read_store
 from src.services.rental_reference.statistics import is_stale, parse_utc, select_valid
@@ -29,7 +30,7 @@ def attach_coverage(rows, registry, data_dir, *, include_records=False):
     output = []
     for row in rows:
         cid = row['community_id']
-        records = auctions.get(cid, [])
+        records = [r for r in auctions.get(cid, []) if fits(r, row)]
         identified = {property_key(r) for r in records if r.get('asset_id')}
         unknown = {property_key(r) for r in records if not r.get('asset_id')}
         rental = rental_coverage(mappings.get(cid), entries, reviews.get(cid, {}), job, now=clock)

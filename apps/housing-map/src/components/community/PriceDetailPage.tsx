@@ -206,7 +206,8 @@ function AuctionView({ data, highlightRecordId }: {
     {(() => {
       const summary = data.discount_summary;
       if (!summary || summary.market_sample_count === 0 || summary.market_avg_ratio == null) return null;
-      const market = `滨江整体平均${summary.market_avg_ratio >= 0 ? '折价' : '溢价'} `
+      const region = summary.market_district === '萧山' ? '萧山接壤街道' : '滨江整体';
+      const market = `${region}平均${summary.market_avg_ratio >= 0 ? '折价' : '溢价'} `
         + `${Math.round(Math.abs(summary.market_avg_ratio) * 100)}%`
         + `（${summary.market_sample_count} 套成交单价可比样本，不含流拍）`;
       const community = summary.sample_count >= 2 && summary.avg_ratio != null

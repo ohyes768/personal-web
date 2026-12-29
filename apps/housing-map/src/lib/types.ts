@@ -3,7 +3,8 @@ export interface Community {
   community_id: string;
   community_name: string;
   district: string;       // 滨江 / 萧山
-  subdistrict: string;   // 滨江: 浦沿/长河/西兴/滨盛; 萧山: 钱江世纪城/开发区/宁围/闻堰
+  subdistrict: string;   // 原始房产板块
+  coverage_street?: string | null; // 按坐标确定的萧山行政街道
   address: string;
   latitude: number;       // 高德坐标
   longitude: number;

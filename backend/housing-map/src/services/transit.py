@@ -125,7 +125,7 @@ def build_subway_data(
 
 
 def boundary_points() -> int:
-    """围栏集合总点数 (meta 用; 滨江 334 + 萧山三街道抽稀点数)"""
+    """围栏集合总点数 (meta 用; 滨江 334 + 萧山接壤街道抽稀点数)"""
     return len(BINJIANG_BOUNDARY) + sum(
         len(p) for p in XIAOSHAN_BORDER_BOUNDARIES.values()
     )

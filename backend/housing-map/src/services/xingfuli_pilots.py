@@ -12,9 +12,9 @@ from src.services.rental_reference.association import eligible_communities
 from src.services.xingfuli_rentals import list_url
 
 PILOTS = (
-    dict(source_id='6581030816598458638', seed_listing_id='7502229388495274018', name='风雅钱塘',
+    dict(district='滨江', source_id='6581030816598458638', seed_listing_id='7502229388495274018', name='风雅钱塘',
          names=['风雅钱塘', '风雅钱塘世纪花园'], address='月明路1076号', longitude=120.20749, latitude=30.202261),
-    dict(source_id='6854812199240614151', seed_listing_id='7694922441520431153', name='欣盛东方郡',
+    dict(district='滨江', source_id='6854812199240614151', seed_listing_id='7694922441520431153', name='欣盛东方郡',
          names=['欣盛东方郡', '东方郡'], address='春晓路198号', longitude=120.213989, latitude=30.197716),
 )
 
@@ -62,9 +62,10 @@ def preview(registry):
     sources = registry.sources()
     report = []
     for pilot in PILOTS:
-        item = {k: pilot[k] for k in ('source_id', 'seed_listing_id', 'name', 'address')}
+        item = {k: pilot[k] for k in ('source_id', 'seed_listing_id', 'name', 'address', 'district')}
         item['source_url'] = list_url(pilot['seed_listing_id'])
-        matches = [c for c in eligible if {normalized(n) for n in [c['community_name'],
+        matches = [c for c in eligible if (c.get('district') or '').removesuffix('区') == pilot['district']
+                   and {normalized(n) for n in [c['community_name'],
                    c.get('community_alias'), *c.get('aliases', [])] if n}
                    & {normalized(n) for n in pilot['names']}]
         existing = next((r for r in sources if r['source'] == 'xingfuli' and r['source_id'] == pilot['source_id']), None)
@@ -101,7 +102,7 @@ def apply(registry):
             if db.execute("SELECT 1 FROM sources WHERE source='xingfuli' AND sid=?", (sid,)).fetchone():
                 raise ValueError('幸福里来源决定已变化，请重新预览')
             payload = dict(source='xingfuli', source_id=sid, source_kind='community', name=item['name'],
-                           district='滨江', address=item['address'], seed_listing_id=item['seed_listing_id'],
+                           district=item['district'], address=item['address'], seed_listing_id=item['seed_listing_id'],
                            source_url=item['source_url'], auto_association_disabled=True, updated_at=now())
             rid = uuid.uuid4().hex
             db.execute('INSERT INTO sources(id,source,kind,sid,payload) VALUES (?,?,?,?,?)',

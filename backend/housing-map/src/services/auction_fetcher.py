@@ -7,12 +7,24 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
+from src.services.auction_scope import DISTRICTS, district_of, fits, point_street
+
 BASE_URL = "https://api.faeping.com/api/webV1"
-BINJIANG_CODE = 330108
 
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _location(data):
+    """Upstream detail carries only location_xy "lng,lat"; it lands on the directory's GCJ-02 points."""
+    try:
+        lng, lat = (float(v) for v in str(data.get("location_xy") or "").split(","))
+    except ValueError:
+        return {}
+    if not (math.isfinite(lng) and math.isfinite(lat) and 0 < abs(lng) <= 180 and 0 < abs(lat) <= 90):
+        return {}
+    return {"coordinate_system": "gcj02", "longitude": lng, "latitude": lat}
 
 
 class AuctionClient:
@@ -55,7 +67,8 @@ class AuctionClient:
     def detail(self, auction_id):
         if not str(auction_id).isdigit():
             raise ValueError("invalid auction id")
-        return self._get("/auction/" + str(auction_id))
+        data = self._get("/auction/" + str(auction_id))
+        return {**data, **_location(data)}
 
 
 def positive_number(value):
@@ -117,7 +130,8 @@ def fuzzy_community_match(name, communities):
 
 
 def normalize_auction(data, communities):
-    if str(data.get("area_code")) != str(BINJIANG_CODE) or data.get("second_class") != "residence":
+    district = DISTRICTS.get(str(data.get("area_code")))
+    if not district or data.get("second_class") != "residence":
         return None
     if not str(data.get("auction_id", "")).isdigit() or not str(data.get("object_id", "")).isdigit():
         raise RuntimeError("missing auction identity")
@@ -125,7 +139,7 @@ def normalize_auction(data, communities):
     address = plain_text(data.get("object_address")) or title
     # 地址写法不规范（如"XX小区"不含"滨江区"全称）是单条数据质量问题：
     # 跳过该标的即可，不能终止整个采集任务。
-    if not title or ("区" in address and "滨江区" not in address):
+    if not title or ("区" in address and district + "区" not in address):
         return None
     status = data.get("auction_status")
     known = {"todo", "doing", "done", "pause", "failure", "break", "revocation", "debt"}
@@ -149,8 +163,21 @@ def normalize_auction(data, communities):
         area = positive_number(match.group(1)) if match else None
         area_source = "announcement" if area else None
     name = plain_text(data.get("cell_name"))
+    scope = {"district": district + "区", "address": address}
+    if district == "萧山" and data.get("coordinate_system") == "gcj02":
+        if not point_street(data):
+            return None
+        scope.update(coordinate_system="gcj02", longitude=data["longitude"], latitude=data["latitude"])
+    # An unlocated XS property needs one exact community/alias in the verified directory.
+    # Candidate names only identify a possible street; the registry owns actual binding.
+    if district == '萧山':
+        communities = [c for c in communities if name and
+                       name in (c.get('community_name'), c.get('community_alias'), *c.get('aliases', []))]
+    communities = [c for c in communities if district_of(c) == district and fits(scope, c)]
     matches = community_name_index(communities).get(name, set())
-    fuzzy = fuzzy_community_match(name, communities) if not matches else None
+    if district == "萧山" and len(matches) != 1 and not fits(scope):
+        return None
+    fuzzy = fuzzy_community_match(name, communities) if not matches and district == "滨江" else None
     community_id = next(iter(matches)) if len(matches) == 1 else (fuzzy or {}).get('community_id')
     deal_price = money(data.get("deal_price")) if status == "done" else None
     url = data.get("from_where_url")
@@ -164,8 +191,7 @@ def normalize_auction(data, communities):
         if text:
             risk[field] = re.sub(r"\d{7,}", "[已省略]", text)[:1000]
     return {"source": "laipai", "auction_id": str(data["auction_id"]),
-            "asset_id": str(data["object_id"]), "title": title, "address": address,
-            "district": "滨江区", "property_use": "residence", "community_name": name,
+            "asset_id": str(data["object_id"]), "title": title, **scope, "property_use": "residence", "community_name": name,
             "community_id": community_id, "match_confidence": 1 if community_id else 0,
             "status": status, "source_status": data.get("auction_status"), "round": data.get("bid_times"),
             "start_price_yuan": money(data.get("start_price")),

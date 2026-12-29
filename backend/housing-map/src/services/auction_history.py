@@ -8,6 +8,7 @@ from statistics import median
 from zoneinfo import ZoneInfo
 
 from src.services.auction_fetcher import positive_number, community_name_index
+from src.services.auction_scope import district_of, fits, home_street, point_street, targets
 from src.services.auction_store import AUCTION_PATH, read_store
 from src.services.data_loader import DATA_DIR, load_communities
 
@@ -67,10 +68,17 @@ def load_mappings(path, communities):
 def associate_records(rows, communities, mappings, *, keep_unmatched=False):
     from src.services.community_registry import existing_registry
     registry = existing_registry(MAPPING_PATH.parent)
-    names = community_name_index(communities)
+    if any(district_of(r) == "萧山" for r in rows):
+        communities = targets(registry, communities)
+    homes = {str(c['community_id']): c for c in communities}
+    by_district = {area: [c for c in communities if district_of(c) == area] for area in ('滨江', '萧山')}
+    names = {area: community_name_index(group) for area, group in by_district.items()}
     associated = []
     for row in rows:
         source = row['source']
+        area = district_of(row)
+        if area not in names:
+            continue
         if registry:
             identities = [('asset', str(row.get('asset_id'))), ('auction', str(row['auction_id']))]
             if any(registry.is_ignored(source, kind, sid) for kind, sid in identities):
@@ -78,14 +86,18 @@ def associate_records(rows, communities, mappings, *, keep_unmatched=False):
         cid = mappings.get((source, 'asset_id', str(row.get('asset_id'))))
         cid = cid or mappings.get((source, 'auction_id', str(row['auction_id'])))
         if not cid and not registry:
-            matches = names.get(row.get('community_name'), set())
+            matches = names[area].get(row.get('community_name'), set())
             if len(matches) == 1:
                 cid = next(iter(matches))
-            else:
+            elif area == '滨江':
                 from src.services.auction_fetcher import fuzzy_community_match
-                cid = (fuzzy_community_match(row.get('community_name') or '', communities) or {}).get('community_id')
-        if cid or keep_unmatched:
-            associated.append({**row, 'community_id': cid})
+                cid = (fuzzy_community_match(row.get('community_name') or '', by_district[area]) or {}).get('community_id')
+        home = homes.get(cid)
+        if cid and (not home or not fits(row, home)):
+            cid = home = None
+        if (cid or keep_unmatched) and fits(row, home):
+            street = (home_street(home) if home else point_street(row)) if area == '萧山' else None
+            associated.append({**row, 'community_id': cid, 'district': area + '区', 'coverage_street': street})
     return associated
 
 
@@ -134,7 +146,8 @@ def build_history(rows, communities, mappings, community_id, *, now=None, period
     if period not in {'12m', '24m', 'all'} or area_band not in {'all', 'lt90', '90to144', 'gte144'}:
         raise ValueError('invalid history filters')
     associated = associate_records(rows, communities, mappings)
-    records = [r for r in completed_properties(associated, now) if r['community_id'] == community_id]
+    completed = completed_properties(associated, now)
+    records = [r for r in completed if r['community_id'] == community_id]
     cutoff = months_before(now, int(period[:-1])) if period != 'all' else None
     filtered = []
     for record in records:
@@ -146,21 +159,23 @@ def build_history(rows, communities, mappings, community_id, *, now=None, period
         filtered.append(record)
     prices = [r['deal_price_yuan'] / r['area_m2'] for r in filtered if r['area_m2']]
     # 折价率（12-14）：逐条附 discount / appraisal_discount；汇总分小区与市场两层，
-    # 市场层跨全部已成交房源（不受 period / area_band / 分页过滤影响）。
+    # 市场层仅使用本区已成交房源，不受 period / area_band / 分页过滤影响。
     from src.services.auction_discount import discount_summary, market_summary, record_discounts
     for record in filtered:
         signed, appraisal = record_discounts(record, index)
         record['discount'] = signed
         record['appraisal_discount'] = appraisal
     summary = discount_summary(filtered, index)
-    market = market_summary(completed_properties(associated, now), index)
+    target = next(c for c in communities if str(c['community_id']) == community_id)
+    district = district_of(target)
+    market = market_summary([r for r in completed if district and district_of(r) == district], index)
     stats = {'deal_property_count': len(filtered), 'unit_price_sample_count': len(prices),
              'median_unit_price_yuan': rounded(median(prices)) if prices else None,
              'min_unit_price_yuan': rounded(min(prices)) if prices else None,
              'max_unit_price_yuan': rounded(max(prices)) if prices else None,
              'latest_end_at': filtered[0]['end_at'] if filtered else None,
              'sample_warning': '参考样本较少' if len(prices) < 3 else None}
-    discount_summary_out = {**summary, 'market_sample_count': market['sample_count'],
+    discount_summary_out = {**summary, 'market_district': district, 'market_sample_count': market['sample_count'],
                             'market_avg_ratio': market['avg_ratio']}
     start = (page - 1) * page_size
     return {'community_id': community_id, 'community_name': names.get(community_id),

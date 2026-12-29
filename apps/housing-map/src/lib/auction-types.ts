@@ -39,7 +39,8 @@ export interface AppraisalDiscount {
 export interface DiscountSummary {
   sample_count: number;      // 小区层成交单价可比样本数
   avg_ratio: number | null;  // 小区层平均折价率
-  market_sample_count: number; // 滨江整体跨小区样本数
+  market_district?: '滨江' | '萧山';
+  market_sample_count: number; // 同区跨小区样本数
   market_avg_ratio: number | null;
 }
 export interface AuctionHistory {
@@ -69,6 +70,8 @@ export interface AuctionSummary {
   counts: Record<string, number>;
 }
 export interface AuctionListRecord extends AuctionRound {
+  district?: string;
+  coverage_street?: string | null;
   address?: string | null;
   start_at?: string | null;
   appraisal_price_yuan?: number | null;

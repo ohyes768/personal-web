@@ -163,6 +163,8 @@ body {
 .control-panel .panel-section:last-child { margin-bottom: 0; }
 .control-panel .panel-title { margin-bottom: 6px; }
 .control-panel .poi-toggle { white-space: nowrap; }
+.control-panel .area-select { margin-top: 8px; }
+.control-panel .area-select select { width: 100%; padding: 5px 8px; }
 /* R10: 最近查看是动作按钮不是状态开关, 用链接式样式与 poi-toggle 区分 */
 .map-recent-item {
   display: block; width: 100%; padding: 4px 6px; margin: 0; border: 0; border-radius: 6px;
@@ -988,6 +990,7 @@ body {
 /* 筛选栏 */
 .filter-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 16px 20px;
@@ -995,7 +998,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-/* N8: 价格/评分是二次细化筛选, 收进折叠组, 默认一行只剩 3 个决策点 */
+/* N8: 价格/评分是二次细化筛选, 收进折叠组 */
 .filter-more {
   display: flex;
   align-items: center;

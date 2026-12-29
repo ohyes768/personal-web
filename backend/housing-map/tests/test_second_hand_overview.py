@@ -39,12 +39,12 @@ def overview(tmp_path, monkeypatch):
         if admitted:
             store.decide_admission(cid, 'admit', revision=1, property_type='住宅')
 
-    def query(*records):
+    def query(*records, district=None):
         write_jsonl(tmp_path / 'price_snapshots.jsonl', list(records))
         app = FastAPI()
         app.include_router(router, prefix='/api')
         with TestClient(app) as client:
-            response = client.get('/api/second-hand-overview')
+            response = client.get('/api/second-hand-overview', params={'district': district} if district else {})
         assert response.status_code == 200
         assert response.json()['success'] is True
         return response.json()['data']
@@ -58,6 +58,39 @@ def trend(cid, points, *, captured='2026-11-29T16:00:00+00:00', **kwargs):
                     'tendency': {'latest_month': points[-1][0]},
                     'monthly_trend': {'ticks': [m for m, _ in points], 'line': [p for _, p in points]},
                 }, **kwargs)
+
+
+def test_overview_district_scopes_every_aggregate_by_verified_street(overview):
+    add, query, directory = overview
+    add('bj', '西兴')
+    add('xs', '开发区', district='萧山')
+    add('outside', '北干', district='萧山')
+    add('missing', '盈丰', district='萧山')
+    (directory / 'binjiang_coordinates.json').write_text(json.dumps({
+        'xs': dict(longitude=120.265, latitude=30.168, formatted_address='杭州市萧山区市心路100号'),
+        'outside': dict(longitude=120.28, latitude=30.245, formatted_address='杭州市萧山区宁围街道'),
+    }), encoding='utf-8')
+    records = [trend(cid, [('2026-11', price)], deal_count=count) for cid, price, count in
+               [('bj', 60_000, 7), ('xs', 40_000, 3), ('outside', 80_000, 30), ('missing', 70_000, 20)]]
+    assert query(*records) == query(*records, district='滨江')
+    xs = query(*records, district='萧山')
+    assert [(r['district'], r['street'], r['community_id']) for r in xs['rows']] == [('萧山', '北干', 'xs')]
+    assert xs['latest_signings']['total'] == 3
+    assert xs['region_trend'][0]['avg_price'] == 40_000
+    assert {s['name'] for s in xs['streets']} == {'盈丰', '北干', '城厢', '闻堰'}
+    assert [s['name'] for s in xs['street_trends'] if s['points']] == ['北干']
+    both = query(*records, district='all')
+    assert {r['community_id'] for r in both['rows']} == {'bj', 'xs'}
+    assert len(both['streets']) == 8
+    assert both['latest_signings']['total'] == 10
+    assert both['region_trend'][0]['avg_price'] == 50_000
+
+
+def test_overview_rejects_unsupported_district():
+    app = FastAPI()
+    app.include_router(router, prefix='/api')
+    with TestClient(app) as client:
+        assert client.get('/api/second-hand-overview', params={'district': '余杭'}).status_code == 422
 
 
 def test_street_cards_use_one_month_and_count_each_master_once(overview):
@@ -177,7 +210,7 @@ def test_month_gaps_invalid_dates_and_independent_signed_counts(overview):
         trend('c', [('2026-05', 25_000), ('2026-06', 30_000)]),
     )
     rows = {r['community_id']: r for r in data['rows']}
-    assert rows['a'] == dict(community_id='a', community_name='住宅a', street='长河',
+    assert rows['a'] == dict(community_id='a', community_name='住宅a', district='滨江', street='长河',
                              deal_avg_price=40_000, deal_month='2026-11', mom_percent=None,
                              deal_count=0, counts_captured_at='2026-11-29T16:00:00+00:00',
                              rent_to_sale_ratio=None, rent_sample_count=None, rent_captured_at=None,

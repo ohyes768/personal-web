@@ -219,8 +219,8 @@ def test_transit_meta_and_structure():
     body = resp.json()
     assert body["success"] is True
     assert set(body["meta"].keys()) == {"route_count", "stop_count", "boundary_points"}
-    # 滨江 334 + 闻堰 200 + 宁围 100 + 盈丰 34 (2026-10 双围栏扩展)
-    assert body["meta"]["boundary_points"] == 668
+    # 滨江 334 + 闻堰 200 + 北干 124 + 城厢 255 + 盈丰 34
+    assert body["meta"]["boundary_points"] == 947
     assert body["meta"]["route_count"] > 0
     assert body["meta"]["stop_count"] > 0
     # 线路已几何截断: 每段至少 2 点, 节点不出滨江 bbox 太远
@@ -256,3 +256,20 @@ def test_refresh_status_initial_idle():
     assert job["phase"] in ("idle", "fetching", "merging", "done", "error", "cancelled")
     assert isinstance(job["eligible"], int)
     assert isinstance(job["missing"], int)
+
+def test_map_keeps_source_plate_and_filters_by_administrative_street(seeded_data_dir):
+    points = {
+        "1": (120.246, 30.238), "2": (120.265, 30.168),
+        "3": (120.24, 30.16), "4": (120.19, 30.135), "5": (120.28, 30.245),
+    }
+    rows = [{"community_id": cid, "community_name": f"测试花园{cid}", "district": "萧山区",
+             "subdistrict": "宁围"} for cid in points]
+    coordinates = {cid: {"longitude": x, "latitude": y, "formatted_address": "杭州市萧山区"}
+                   for cid, (x, y) in points.items()}
+    for filename, content in [("binjiang_communities.json", rows), ("binjiang_coordinates.json", coordinates)]:
+        (seeded_data_dir / filename).write_text(json.dumps(content), encoding="utf-8")
+    data = client.get("/api/communities").json()["data"]
+    assert {r["community_id"]: r["coverage_street"] for r in data} == {
+        "1": "盈丰", "2": "北干", "3": "城厢", "4": "闻堰",
+    }
+    assert all(r["district"] == "萧山" and r["subdistrict"] == "宁围" for r in data)

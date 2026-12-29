@@ -31,15 +31,13 @@ def test_seg_intersect_crossing_returns_point_near_boundary():
 
 
 def test_seg_intersect_crossing_into_yingfeng():
-    # 滨江 -> 东北远点: 直线依次穿过 滨江→盈丰→宁围 后出界 (板块间存在抽稀贴缝,
+    # 滨江 -> 东北远点: 直线依次穿过 滨江→盈丰 后出界 (板块间存在抽稀贴缝,
     # 二分定位到哪条边界取决于路径), 交点必须落在任一围栏顶点附近
     cut = seg_boundary_intersect(120.19, 30.20, 121.00, 30.50)
     assert cut is not None
     all_vertices = [
         *BINJIANG_BOUNDARY,
-        *XIAOSHAN_BORDER_BOUNDARIES["闻堰"],
-        *XIAOSHAN_BORDER_BOUNDARIES["宁围"],
-        *XIAOSHAN_BORDER_BOUNDARIES["盈丰"],
+        *(point for ring in XIAOSHAN_BORDER_BOUNDARIES.values() for point in ring),
     ]
     min_dist = min(
         ((cut[0] - v[0]) ** 2 + (cut[1] - v[1]) ** 2) ** 0.5
@@ -167,13 +165,13 @@ def test_build_subway_data_null_input():
 
 
 # ---------------------------------------------------------------------------
-# 萧山接壤板块 (盈丰/宁围/闻堰) — 2026-10 围栏扩展
+# 萧山接壤板块 (盈丰/北干/城厢/闻堰)
 # ---------------------------------------------------------------------------
 
 P_YINGFENG = [120.25, 30.235]    # 盈丰 (钱江世纪城) 腹地
 P_YINGFENG2 = [120.26, 30.245]
 P_WENYAN = [120.19, 30.135]      # 闻堰腹地
-P_XIAOSHAN_OUT = [120.27, 30.17]  # 萧山但板块外 (萧山城区南部方向)
+P_XIAOSHAN_OUT = [120.28, 30.245]  # 宁围
 
 
 def test_clip_keeps_yingfeng_segment():

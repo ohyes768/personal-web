@@ -40,6 +40,23 @@ const newHouse = makeCommunity('新房', { market_state: 'new_house', price: {},
 const unknown = makeCommunity('待核实', { market_state: 'unknown' });
 const missingState = makeCommunity('无字段', { market_state: undefined });
 
+test('map and dashboard use verified Xiaoshan streets and Binjiang plate names', () => {
+  const { matchesArea, areaBounds } = require('../src/lib/coverage.ts');
+  const xs = makeCommunity('萧', { district: '萧山', subdistrict: '开发区', coverage_street: '北干' });
+  const unverified = makeCommunity('缺', { district: '萧山', subdistrict: '北干' });
+  const rows = [secondHand, xs, unverified];
+  assert.deepEqual(filterWith(rows, { district: '萧山', subdistrict: '北干' }), [xs]);
+  assert.deepEqual(filterWith(rows, { district: '滨江', subdistrict: '浦沿' }), [secondHand]);
+  assert.deepEqual(rows.filter(c => matchesArea(c, 'all', '北干')), [xs]);
+  assert.equal(matchesArea(xs, '滨江', ''), false);
+  const all = areaBounds('all', '', rows);
+  const north = areaBounds('萧山', '北干', []);
+  assert.ok(all.west < north.west && all.east >= north.east);
+  assert.ok(all.south < north.south && all.north > north.north);
+  const single = areaBounds('滨江', '浦沿', rows);
+  assert.ok(single.west < secondHand.longitude && single.east > secondHand.longitude);
+});
+
 function ids(list) {
   return list.map(c => c.community_id).sort();
 }

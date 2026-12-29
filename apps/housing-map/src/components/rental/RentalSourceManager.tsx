@@ -41,7 +41,7 @@ export function RentalSourceAssociation({ communityId, onChanged }: { communityI
     {!current && <p role="status">正在加载来源关联…</p>}
     {current?.error && <p role="alert">{current.error} <button onClick={() => setRetry(v => v + 1)}>重试</button></p>}
     {data && <>
-      <p className="rental-meta">地图小区：{data.community?.community_name} · {data.community?.district} {data.community?.subdistrict}</p>
+      <p className="rental-meta">地图小区：{data.community?.community_name} · {data.community?.district} {data.community?.district?.startsWith('萧山') ? data.community.coverage_street : data.community?.subdistrict}</p>
       {data.mapping ? <div className="rental-source-current">
         <strong>已关联：{data.mapping.source_name} · {RENTAL_SOURCE_LABEL}</strong>
         <p>{data.mapping.source_address || '地址未记录'} · 确认时间 {data.mapping.verified_at?.slice(0, 10) || '—'}</p>

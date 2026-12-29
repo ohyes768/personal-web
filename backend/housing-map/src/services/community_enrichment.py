@@ -88,7 +88,8 @@ def _enrich_project_source(store, data_dir, record, tmsf_client):
     from src.services.tmsf_property_type import fetch_project_facts_by_id
     names = [record['name'], *record.get('aliases', [])]
     district = (record.get('district') or '').removesuffix('区')
-    if district not in {'滨江', '萧山'}:
+    from src.core.coverage import in_tmsf_scope
+    if not in_tmsf_scope(district, record.get('subdistrict'), kind='project'):
         raise ValueError('来源区域不在目录范围')
     update = dict(property_type_checked_at=now())
     errors = []

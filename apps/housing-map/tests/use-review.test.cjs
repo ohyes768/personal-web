@@ -244,3 +244,13 @@ test('the use review job card reports outcomes by result and falls back to the l
   assert.match(legacy, /已完成用途核对 2/);
   assert.doesNotMatch(legacy, /待人工确认 1/);
 });
+
+test('legacy Xiaoshan candidates can verify their street before admission', () => {
+  const { catalogCanPosition, pendingOperationBucket, pipelineStageLabel } = require('../src/components/community/DirectoryFlowWorkspace.tsx');
+  const candidate = { admission_state: 'excluded', qualification: 'coverage_pending' };
+  assert.equal(catalogCanPosition(candidate), true);
+  assert.equal(pendingOperationBucket(candidate), 'position');
+  assert.equal(pipelineStageLabel(candidate), '待核实街道');
+  assert.equal(catalogCanPosition({ ...candidate, source_record_id: 'unlinked' }), false);
+  assert.equal(catalogCanPosition({ ...candidate, qualification: 'manual_exclusion' }), false);
+});

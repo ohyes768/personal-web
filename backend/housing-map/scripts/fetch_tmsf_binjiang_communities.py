@@ -16,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.core.coverage import in_tmsf_scope
 from src.services.tmsf_fetcher import (
     BASE_URL,
     PriceSnapshot,
@@ -27,19 +28,14 @@ from scripts.fetch_tmsf_price_snapshot import fetch_html
 
 
 COMMUNITY_LIST_URL = f"{BASE_URL}/include/hzweb/index_search_newCommunitylist.js"
-# 萧山接壤板块 (tmsf 口径; 行政"盈丰"街道在 tmsf 记作"钱江世纪城", "开发区"部分落宁围,
-# "湘湖"实测全在围栏外不取 — 见 .trellis/tasks/10-02-housing-collect-xs/research/tmsf-plate-mapping.md)
-XIAOSHAN_PLATES = {"钱江世纪城", "开发区", "宁围", "闻堰"}
 
 
-def in_collect_scope(area_remark: str) -> bool:
+def in_collect_scope(area_remark: str, area_name: str | None = None) -> bool:
     """采集范围: 滨江全区 + 萧山接壤板块"""
     parts = area_remark.split()
     district = parts[0] if parts else None
-    subdistrict = parts[1] if len(parts) > 1 else None
-    if district == "滨江":
-        return True
-    return district == "萧山" and subdistrict in XIAOSHAN_PLATES
+    subdistrict = parts[1] if len(parts) > 1 else area_name
+    return in_tmsf_scope(district, subdistrict)
 
 
 @dataclass
@@ -74,7 +70,7 @@ def normalize_community(row: dict[str, Any], crawled_at: str) -> Community:
     district = subdistrict = None
     if area_remark:
         area_parts = area_remark.split()
-        district = area_parts[0] if area_parts else None
+        district = area_parts[0].removesuffix("区") if area_parts else None
         subdistrict = area_parts[1] if len(area_parts) > 1 else clean_string(row.get("areaname"))
     return Community(
         community_id=str(row["communityid"]),
@@ -116,7 +112,7 @@ def fetch_binjiang_communities() -> list[Community]:
     seen_ids: set[str] = set()
     for row in parse_community_list_js(js_text):
         area_remark = clean_string(row.get("arearmk")) or ""
-        if not area_remark or not in_collect_scope(area_remark):
+        if not area_remark or not in_collect_scope(area_remark, clean_string(row.get("areaname"))):
             continue
         community = normalize_community(row, crawled_at)
         if community.community_id in seen_ids:

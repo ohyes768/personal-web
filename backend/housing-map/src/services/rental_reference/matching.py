@@ -67,6 +67,7 @@ def source_reviews(registry):
                   'search_deferred' if stage in {'cooling_down', 'deferred', 'interrupted', 'cancelled'} else 'missing')
         summary = selection_summary(community, state) if reason == 'needs_selection' else {'candidates': []}
         items.append(dict(community_id=cid, community_name=community['community_name'],
+                          district=community.get('district'), coverage_street=community.get('coverage_street'),
                           address=community.get('address') or '',
                           reason=reason, message=state.get('message', ''), **summary))
     return items

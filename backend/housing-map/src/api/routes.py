@@ -5,11 +5,12 @@
 """
 
 from collections import Counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from src.core.boundary import is_in_scope, xiaoshan_street
 from src.api.models import MOCK_COMMUNITIES, RefreshLimit, ScoreWeights
 from src.services import boundary_refresh
 from src.services import refresh as refresh_service
@@ -105,10 +106,16 @@ def _assemble_community(
     is_deal_price = (price_data or {}).get("price_type") == "monthly_deal_avg_latest"
     price_val = price_data.get("price") if price_data else None
 
+    district = (c.get("district") or "").removesuffix("区")
+    street = c.get("subdistrict")
+    if district == "萧山":
+        street = xiaoshan_street((coord or {}).get("longitude"), (coord or {}).get("latitude"))
+
     record: dict = {
         "community_id": cid,
         "community_name": c.get("community_name"),
-        "district": c.get("district"),
+        "district": district,
+        "coverage_street": street,
         "subdistrict": c.get("subdistrict"),
         "address": c.get("address") or "",
         "latitude": (coord or {}).get("latitude") or 0,
@@ -186,8 +193,9 @@ async def get_market_reference():
 
 
 @router.get('/second-hand-overview')
-def get_second_hand_overview():
-    return {'success': True, 'data': load_second_hand_overview(get_data_paths()['price_snapshots'])}
+def get_second_hand_overview(district: Literal['滨江', '萧山', 'all'] = '滨江'):
+    return {'success': True, 'data': load_second_hand_overview(
+        get_data_paths()['price_snapshots'], district=district)}
 
 
 @router.get('/communities/{community_id}/signed-history')
@@ -208,12 +216,11 @@ def get_signed_history(community_id: str):
 
 @router.get("/communities")
 async def get_communities():
-    from src.core.boundary import is_in_scope
 
     property_types = load_property_types()
     coordinates = load_coordinates()
     # 展示口径 = 有效住宅收录 + 真实小区 + 未被合并 + 坐标在覆盖范围内。
-    # 围栏外多为地理编码失准或板块外 (tmsf"开发区"口径大于宁围街道), 地图渲染无意义。
+    # 房产板块可能跨街道，按坐标判断实际覆盖范围。
     communities_list = [
         c for c in load_display_communities(drop_ids=MERGE_DROP_IDS)
         if is_real_community(c)

@@ -259,7 +259,7 @@ class ProbeService:
         communities, _ = eligible_communities(self.registry)
         community = next((c for c in communities if c['community_id'] == community_id), None)
         if not community:
-            raise ProbeInvalid('小区已删除或不是有效滨江住宅，请刷新')
+            raise ProbeInvalid('小区已删除或不属于覆盖范围内的有效住宅，请刷新')
         # A community that already has a source keeps it; the probe never
         # replaces an existing association.
         from src.services.rental_reference.xingfuli_sources import active_source

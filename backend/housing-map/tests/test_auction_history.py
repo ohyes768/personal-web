@@ -134,3 +134,26 @@ def test_history_routes_validate_and_distinguish_missing_store(tmp_path, monkeyp
         assert result['available'] is True
         history.AUCTION_PATH.write_text('bad')
         assert client.get('/api/communities/c/auction-history').status_code == 503
+
+
+def test_list_filters_verified_district_and_street_before_pagination(tmp_path, monkeypatch):
+    path = tmp_path / 'auctions.json'
+    monkeypatch.setattr(auction_routes, 'AUCTION_PATH', path)
+    monkeypatch.setattr(history, 'load_communities', lambda: COMMUNITIES)
+    rows = [row(1), row(2, district='萧山区', coordinate_system='gcj02', longitude=120.265, latitude=30.168),
+            row(3, district='萧山区', coordinate_system='gcj02', longitude=120.246, latitude=30.238),
+            row(4, district='萧山区', coordinate_system='gcj02', longitude=120.28, latitude=30.245)]
+    path.write_text(json.dumps({'version': 1, 'records': rows}))
+    app = FastAPI()
+    app.include_router(auction_routes.router, prefix='/api')
+    with TestClient(app) as client:
+        url = '/api/auctions'
+        data = client.get(url, params={'district': '萧山', 'page_size': 1}).json()['data']
+        assert (data['overall_total'], data['total'], len(data['records'])) == (3, 2, 1)
+        data = client.get(url, params={'district': '萧山', 'street': '北干'}).json()['data']
+        assert [r['auction_id'] for r in data['records']] == ['2']
+        assert data['records'][0]['coverage_street'] == '北干'
+        assert data['records'][0]['community_id'] is None
+        assert client.get(url, params={'district': '滨江'}).json()['data']['total'] == 1
+        for params in ({'district': '滨江', 'street': '北干'}, {'street': '宁围'}, {'district': '上城'}):
+            assert client.get(url, params=params).status_code == 422

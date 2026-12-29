@@ -32,7 +32,7 @@ class SourceStore:
 
     def all_mappings(self) -> dict:
         from src.services.rental_reference.providers import active_sources
-        return {cid: self._rental(r) for cid, r in active_sources(self.registry).items()}
+        return {cid: self._rental(r) for cid, r in active_sources(self.registry, include_conflicts=True).items()}
 
     def pending_counts(self) -> dict:
         return {}
@@ -40,7 +40,7 @@ class SourceStore:
     def remove(self, community_id: str) -> None:
         """Unlink the current (Xingfuli) source; never falls back to Fang."""
         from src.services.rental_reference.providers import active_sources
-        r = active_sources(self.registry).get(community_id)
+        r = active_sources(self.registry, include_conflicts=True).get(community_id)
         if r:
             self.registry.unlink(r['id'])
 

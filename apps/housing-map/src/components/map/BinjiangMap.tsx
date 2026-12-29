@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Community, MapPOI } from '@/lib/types';
 import { getDisplayPrice, getPriceColor, SCHOOL_LEVEL_COLORS, SCHOOL_LEVEL_LABELS } from '@/lib/types';
-import { BINJIANG_BOUNDARY } from '@/lib/binjiang-boundary';
+import type { areaBounds } from '@/lib/coverage';
 import { isNewHouse, marketStateOf } from '@/lib/market-map';
 import { buildNewHouseMarkerContent, escapeHtml, newHouseLabel, NEW_HOUSE_LABEL_MIN_ZOOM } from './NewHouseLayer';
 
@@ -30,6 +30,7 @@ export interface BoundaryPreview {
 }
 
 interface BinjiangMapProps {
+  bounds: ReturnType<typeof areaBounds>;
   auctionCounts?: Record<string, number>;
   communities: Community[];
   pois?: MapPOI[];
@@ -44,14 +45,6 @@ interface BinjiangMapProps {
 }
 
 const GAODE_MAP_KEY = process.env.NEXT_PUBLIC_GAODE_MAP_KEY || '';
-// 首页聚焦滨江区: 中心取行政边界外接框, zoom 12 完整展示全区。
-// 不随萧山接壤板块扩大初始视野; 保留手动缩放和平移查看周边。
-const BINJIANG_LNGS = BINJIANG_BOUNDARY.map(([lng]) => lng);
-const BINJIANG_LATS = BINJIANG_BOUNDARY.map(([, lat]) => lat);
-const BINJIANG_CENTER: [number, number] = [
-  (Math.min(...BINJIANG_LNGS) + Math.max(...BINJIANG_LNGS)) / 2,
-  (Math.min(...BINJIANG_LATS) + Math.max(...BINJIANG_LATS)) / 2,
-];
 
 // POI 圆点配色，与 page.tsx 的 POI_CONFIG 保持一致 (浅色底图上适当加深保证对比度)
 const POI_MARKER_COLORS: Record<string, string> = {
@@ -142,6 +135,7 @@ interface AMapMap {
   remove: (overlay: AMapOverlay) => void;
   on: (event: string, handler: () => void) => void;
   getZoom: () => number;
+  setBounds: (bounds: object, immediately?: boolean) => void;
   setZoomAndCenter: (zoom: number, center: number[], immediately?: boolean) => void;
   lngLatToContainer: (lnglat: number[]) => { x: number; y: number };
   addControl: (control: object) => void;
@@ -152,6 +146,7 @@ declare global {
   interface Window {
     AMap: {
       Map: new (container: HTMLElement, options: Record<string, unknown>) => AMapMap;
+      Bounds: new (southWest: number[], northEast: number[]) => object;
       Scale: new () => object;
       ToolBar: new (options?: Record<string, unknown>) => object;
       Polygon: new (options: Record<string, unknown>) => AMapOverlay;
@@ -166,7 +161,7 @@ declare global {
   }
 }
 
-export default function BinjiangMap({ communities, pois, transit, onCommunityClick, selectedCommunity, focus, priceMode = 'all', auctionCounts, boundaryPreview = null, onOpenDashboard }: BinjiangMapProps) {
+export default function BinjiangMap({ communities, bounds, pois, transit, onCommunityClick, selectedCommunity, focus, priceMode = 'all', auctionCounts, boundaryPreview = null, onOpenDashboard }: BinjiangMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<AMapMap | null>(null);
   const markersRef = useRef<AMapMarker[]>([]);
@@ -250,8 +245,6 @@ export default function BinjiangMap({ communities, pois, transit, onCommunityCli
     if (!mapLoaded || !mapRef.current || mapInstanceRef.current) return;
 
     const map = new window.AMap.Map(mapRef.current, {
-      zoom: 12,
-      center: BINJIANG_CENTER,
       mapStyle: 'amap://styles/whitesmoke',
       viewMode: '2D',
     });
@@ -595,6 +588,14 @@ export default function BinjiangMap({ communities, pois, transit, onCommunityCli
       map.add(circleRef.current);
     }
   }, [selectedCommunity, mapLoaded]);
+
+  // 只在区域变化时适配视野，详情页或看板跳转的小区定位优先。
+  const { west, south, east, north } = bounds;
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapLoaded || focus) return;
+    map.setBounds(new window.AMap.Bounds([west, south], [east, north]), true);
+  }, [west, south, east, north, focus, mapLoaded]);
 
   // 外部触发的飞行定位 (数据看板"查看"): 放大到社区级视野(zoom 16)
   useEffect(() => {

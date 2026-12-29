@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties, 
 import type { Community, MapPOI, SchoolLevel, MapAdmissionStats } from '@/lib/types';
 import { getDisplayPrice, getSchoolLevel, formatAdmissionStats, SCHOOL_LEVEL_LABELS, SCHOOL_LEVEL_COLORS } from '@/lib/types';
 import { isInScope } from '@/lib/binjiang-boundary';
+import { AREA_OPTIONS, areaBounds, areaLabel, DISTRICTS, matchesArea, type DistrictFilter } from '@/lib/coverage';
 import {
   isNewHouse,
   isSecondHand,
@@ -222,7 +223,7 @@ function CommunityPopup({
       <div className="popup-header">
         <div>
           <span className="popup-title">{community.community_name}</span>
-          <span className="popup-subdistrict">{community.subdistrict}</span>
+          <span className="popup-subdistrict">{areaLabel(community) || community.district}</span>
         </div>
         <div className="popup-score">
           <span className="score-badge">{community.score.total_score}</span>
@@ -292,7 +293,27 @@ function CommunityPopup({
   );
 }
 
-// 主页面组件
+function AreaSelect({ district, value, onChange }: {
+  district: DistrictFilter;
+  value: string;
+  onChange: (street: string) => void;
+}) {
+  return (
+    <label className="directory-filter-field area-select">
+      <span>{district === '萧山' ? '街道' : district === '滨江' ? '板块' : '街道 / 板块'}</span>
+      <select className="select-input" value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">全部</option>
+        {Object.entries(AREA_OPTIONS).map(([name, streets]) => (
+          (district === 'all' || district === name) &&
+          <optgroup key={name} label={name}>
+            {streets.map(street => <option key={street} value={street}>{street}</option>)}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export default function BinjiangMapPage() {
   const [auctionCounts, setAuctionCounts] = useState<Record<string, number>>({});
   const loadAuctionCounts = useCallback(async () => {
@@ -425,7 +446,8 @@ export default function BinjiangMapPage() {
     try { window.sessionStorage.setItem(HMAP_SESSION_KEY, JSON.stringify({ tab: activeTab, search: searchQuery })); } catch { /* 隐私模式下不可用, 忽略 */ }
   }, [activeTab, searchQuery, sessionRestored]);
   // 区筛选: 全部 / 滨江 / 萧山 (district 字段取值"滨江"/"萧山", 后端已按围栏过滤下发)
-  const [districtFilter, setDistrictFilter] = useState<'all' | '滨江' | '萧山'>('all');
+  const [districtFilter, setDistrictFilter] = useState<DistrictFilter>('all');
+  const [streetFilter, setStreetFilter] = useState('');
   // 默认仅住宅类（与旧后端白名单口径一致，默认视野不变）；商办类需手动勾选类型或"全部"
   const [propertyTypes, setPropertyTypes] = useState<Set<string>>(
     new Set(['住宅', '别墅', '排屋'])
@@ -458,7 +480,6 @@ export default function BinjiangMapPage() {
   }, [activeTab, loading, loadError, communities.length]);
   // 数据看板的筛选/分页/排序状态: 提到主组件, 切到地图不卸载看板组件时仍能保留
   const [dashPage, setDashPage] = useState(1);
-  const [dashSubdistrict, setDashSubdistrict] = useState('');
   const [dashPrice, setDashPrice] = useState('');
   const [dashScore, setDashScore] = useState('');
   // 看板的房源类型筛选: 全部 / 二手房 / 新房项目 / 房源类型待核实
@@ -629,11 +650,15 @@ export default function BinjiangMapPage() {
   }, [refreshJob?.running, applyRefreshPayload]);
 
   // 过滤结果用 memo 固定引用: 否则每次渲染都换新数组, 地图图层会被整层重建
-  const filteredCommunities = useMemo(() => communities.filter(c =>
+  const propertyCommunities = useMemo(() => communities.filter(c =>
+    propertyTypes.has('全部') || propertyTypes.has(c.property_type ?? '')
+  ), [communities, propertyTypes]);
+  const filteredCommunities = useMemo(() => propertyCommunities.filter(c =>
     c.community_name.toLowerCase().includes(searchQuery.toLowerCase()) &&
-    (districtFilter === 'all' || c.district === districtFilter) &&
-    (propertyTypes.has('全部') || propertyTypes.has(c.property_type ?? ''))
-  ), [communities, searchQuery, districtFilter, propertyTypes]);
+    matchesArea(c, districtFilter, streetFilter)
+  ), [propertyCommunities, searchQuery, districtFilter, streetFilter]);
+  const mapBounds = useMemo(() => areaBounds(districtFilter, streetFilter, communities),
+    [districtFilter, streetFilter, communities]);
   const mapCommunities = filteredCommunities;
 
   // F9: 搜索无匹配时给一个可见提示, 而不是让用户对着空地图猜 (派生值, 不走 effect)
@@ -757,22 +782,31 @@ export default function BinjiangMapPage() {
       return next;
     });
   }, [selectedCommunity]);
+  // 缺失地块轮廓:生成 → 预览 → 确认应用 → 撤销
+  // 预览态按小区存档: 切到别的小区即自动退出预览, 不用 effect 重置状态
+  const [previewCommunityId, setPreviewCommunityId] = useState<string | null>(null);
+  const changeArea = useCallback((district: DistrictFilter, street = '') => {
+    setDistrictFilter(district);
+    setStreetFilter(street);
+    setDashPage(1);
+    setMapFocus(null);
+    setSelectedCommunity(null);
+    setNearbyAnchorId(null);
+    setPreviewCommunityId(null);
+  }, []);
   const focusCommunityById = useCallback((id: string) => {
     const community = communities.find(c => String(c.community_id) === id);
     if (!community) return;
     setSearchQuery('');
-    setDistrictFilter('all');
+    changeArea('all');
     setPropertyTypes(new Set(['全部']));
     setCameFromDashboard(false);
     ensureMarketVisible(community);
     setSelectedCommunity(community);
     setActiveTab('map');
     if (community.latitude && community.longitude) setMapFocus({ lng: community.longitude, lat: community.latitude, key: Date.now() });
-  }, [communities, ensureMarketVisible]);
+  }, [communities, ensureMarketVisible, changeArea]);
 
-  // 缺失地块轮廓:生成 → 预览 → 确认应用 → 撤销
-  // 预览态按小区存档: 切到别的小区即自动退出预览, 不用 effect 重置状态
-  const [previewCommunityId, setPreviewCommunityId] = useState<string | null>(null);
   const [referenceVisibility, setReferenceVisibility] = useState<{ communityId: string; visible: boolean } | null>(null);
   const [positionFocus, setPositionFocus] = useState<{ communityId: string; key: number } | null>(null);
   const [boundaryNotice, setBoundaryNotice] = useState<string | null>(null);
@@ -803,9 +837,10 @@ export default function BinjiangMapPage() {
     const parts: string[] = [];
     parts.push(searchQuery.trim() ? `名称含「${searchQuery.trim()}」` : '名称不限');
     parts.push(districtFilter === 'all' ? '全部区域' : `区域 ${districtFilter}`);
+    if (streetFilter) parts.push(streetFilter);
     parts.push(propertyTypes.has('全部') ? '全部物业类型' : `物业类型 ${[...propertyTypes].join('/')}`);
     return parts.join(' · ');
-  }, [searchQuery, districtFilter, propertyTypes]);
+  }, [searchQuery, districtFilter, streetFilter, propertyTypes]);
 
   // 比较锚点(新房项目): 选中附近二手房后仍要能找回这个锚点, 否则用户不知道在跟谁比
   const nearbyAnchor = useMemo(
@@ -907,7 +942,7 @@ export default function BinjiangMapPage() {
           避免 overflow-x:hidden 把 y 轴隐式抬成 auto 影响弹框/提示。 */}
       {/* N5: 给读屏用户一个内容大纲——每页签一个视觉隐藏的 h2 + main 地标; 不新增任何可见标签 */}
       <div role="main" style={{ flex: 1, position: 'relative', display: 'flex', overflowX: 'hidden' }}>
-        <h2 className="visually-hidden">{activeTab === 'map' ? '地图查看' : activeTab === 'dashboard' ? '数据看板' : activeTab === 'market' ? '滨江二手房全览' : activeTab === 'auction' ? '法拍数据' : activeTab === 'prices' ? '价格详情' : activeTab === 'review' ? '小区收录审核' : '小区数据维护'}</h2>
+        <h2 className="visually-hidden">{activeTab === 'map' ? '地图查看' : activeTab === 'dashboard' ? '数据看板' : activeTab === 'market' ? '二手房全览' : activeTab === 'auction' ? '法拍数据' : activeTab === 'prices' ? '价格详情' : activeTab === 'review' ? '小区收录审核' : '小区数据维护'}</h2>
         {activeTab === 'review' || activeTab === 'maintenance' ? <CommunityManagement key={`${activeTab}:${managementMode}`} initialMode={managementMode} focusPosition={positionFocus} onChanged={() => {
           setSelectedCommunity(null);
           void fetchCommunities().then(({ communities, stats, ok }) => {
@@ -927,7 +962,7 @@ export default function BinjiangMapPage() {
               if (!community) { setAuctionMapError('该小区暂未在地图名录中，仍可查看法拍记录。'); return; }
               setAuctionMapError(null);
               setSearchQuery('');
-              setDistrictFilter('all');
+              changeArea('all');
               setPropertyTypes(new Set(['全部']));
               setCameFromDashboard(false);
               ensureMarketVisible(community);
@@ -949,12 +984,13 @@ export default function BinjiangMapPage() {
         ) : activeTab === 'dashboard' ? (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             <DashboardPage
-              communities={filteredCommunities}
+              communities={propertyCommunities}
               dataLoadedAt={dataLoadedAt}
               searchQuery={searchQuery}
               onClearSearch={() => setSearchQuery('')}
               page={dashPage} setPage={setDashPage}
-              subdistrictFilter={dashSubdistrict} setSubdistrictFilter={setDashSubdistrict}
+              districtFilter={districtFilter} onAreaChange={changeArea}
+              subdistrictFilter={streetFilter}
               priceFilter={dashPrice} setPriceFilter={setDashPrice}
               scoreFilter={dashScore} setScoreFilter={setDashScore}
               marketFilter={dashMarket} setMarketFilter={setDashMarket}
@@ -1062,6 +1098,7 @@ export default function BinjiangMapPage() {
               <>
                 <BinjiangMap
                   communities={marketVisible}
+                  bounds={mapBounds}
                   pois={visiblePOIs}
                   transit={transit ?? undefined}
                   onCommunityClick={handleCommunityClick}
@@ -1103,7 +1140,7 @@ export default function BinjiangMapPage() {
                         className="btn btn-secondary"
                         onClick={() => {
                           setSearchQuery('');
-                          setDistrictFilter('all');
+                          changeArea('all');
                           setPropertyTypes(new Set(['全部']));
                           setMarketMode('all');
                         }}
@@ -1138,17 +1175,19 @@ export default function BinjiangMapPage() {
               <div className="panel-section">
                 <div className="panel-title">区域</div>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  {(['all', '滨江', '萧山'] as const).map(d => (
+                  {DISTRICTS.map(d => (
                     <button
                       key={d}
                       className={`poi-toggle ${districtFilter === d ? 'active' : ''}`}
                       style={{ padding: '4px 10px', fontSize: '12px' }}
-                      onClick={() => setDistrictFilter(d)}
+                      aria-pressed={districtFilter === d}
+                      onClick={() => changeArea(d)}
                     >
                       {d === 'all' ? '全部' : d}
                     </button>
                   ))}
                 </div>
+                <AreaSelect district={districtFilter} value={streetFilter} onChange={s => changeArea(districtFilter, s)} />
               </div>
 
               {recentCommunities.length > 0 && (
@@ -1664,7 +1703,7 @@ export function DashboardPage({
   searchQuery,
   onClearSearch,
   page, setPage,
-  subdistrictFilter, setSubdistrictFilter,
+  districtFilter = 'all', subdistrictFilter, onAreaChange,
   priceFilter, setPriceFilter,
   scoreFilter, setScoreFilter,
   marketFilter, setMarketFilter,
@@ -1679,7 +1718,9 @@ export function DashboardPage({
   searchQuery: string;
   onClearSearch: () => void;
   page: number; setPage: (v: number | ((p: number) => number)) => void;
-  subdistrictFilter: string; setSubdistrictFilter: (v: string) => void;
+  districtFilter: DistrictFilter;
+  subdistrictFilter: string;
+  onAreaChange: (district: DistrictFilter, street?: string) => void;
   priceFilter: string; setPriceFilter: (v: string) => void;
   scoreFilter: string; setScoreFilter: (v: string) => void;
   marketFilter: DashMarketFilter; setMarketFilter: (v: DashMarketFilter) => void;
@@ -1715,6 +1756,7 @@ export function DashboardPage({
   // 应用筛选 (口径集中在 lib/dashboard-filter.ts, 与地图共用同一套房源类型判定)
   const filtered = filterDashboardCommunities(communities, {
     searchQuery,
+    district: districtFilter,
     subdistrict: subdistrictFilter,
     priceRange: priceFilter as DashPriceRange,
     scoreRange: scoreFilter as DashScoreRange,
@@ -1803,24 +1845,13 @@ export function DashboardPage({
             ))}
           </select>
         </label>
-        <label className="directory-filter-field"><span>板块</span>
-          <select className="select-input" value={subdistrictFilter} onChange={e => { setSubdistrictFilter(e.target.value); setPage(1); }}>
-            <option value="">全部</option>
-            <optgroup label="滨江">
-              <option value="浦沿">浦沿</option>
-              <option value="长河">长河</option>
-              <option value="西兴">西兴</option>
-              <option value="滨盛">滨盛</option>
-            </optgroup>
-            <optgroup label="萧山">
-              <option value="钱江世纪城">钱江世纪城</option>
-              <option value="开发区">开发区</option>
-              <option value="宁围">宁围</option>
-              <option value="闻堰">闻堰</option>
-            </optgroup>
+        <label className="directory-filter-field"><span>区域</span>
+          <select className="select-input" value={districtFilter} onChange={e => onAreaChange(e.target.value as DistrictFilter)}>
+            {DISTRICTS.map(d => <option key={d} value={d}>{d === 'all' ? '全部' : d}</option>)}
           </select>
         </label>
-        {/* N8: 价格/评分是二次细化, 收进折叠组——同一行只剩 3 个决策点, 已选时摘要给出提示 */}
+        <AreaSelect district={districtFilter} value={subdistrictFilter} onChange={s => onAreaChange(districtFilter, s)} />
+        {/* N8: 价格/评分是二次细化, 收进折叠组 */}
         <details className="filter-more">
           <summary>价格 / 评分{priceFilter || scoreFilter ? '（已筛选）' : ''}</summary>
           <label className="directory-filter-field"><span>价格区间</span>
@@ -1869,14 +1900,14 @@ export function DashboardPage({
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
               {communities.length === 0
                 ? '后台数据源还没有可展示的小区。到「小区收录审核」页启动「收录采集」，采集完成后再回看板看数据'
-                : `${searchQuery ? `搜索「${searchQuery}」` : '当前筛选'} + 板块/价格/评分组合下无结果`}
+                : `${searchQuery ? `搜索「${searchQuery}」` : '当前筛选'} + 区域/街道/价格/评分组合下无结果`}
             </div>
-            {(searchQuery || subdistrictFilter || priceFilter || scoreFilter || marketFilter !== 'all') && (
+            {(searchQuery || districtFilter !== 'all' || subdistrictFilter || priceFilter || scoreFilter || marketFilter !== 'all') && (
               <button className="btn btn-secondary" style={{ padding: '6px 16px', fontSize: '13px' }}
                 onClick={() => {
                   // F8: 头部搜索也算筛选条件，清筛选时必须一并清掉
                   onClearSearch();
-                  setSubdistrictFilter('');
+                  onAreaChange('all');
                   setPriceFilter('');
                   setScoreFilter('');
                   setMarketFilter('all');
@@ -1891,7 +1922,7 @@ export function DashboardPage({
           <thead>
             <tr>
               <Th label="小区名" k="name" sortKey={sortKey} sortOrder={sortOrder} onToggle={toggleSort} />
-              <th>板块</th>
+              <th>街道 / 板块</th>
               <th>物业类型</th>
               <Th label="均价 (元/㎡)" k="price" sortKey={sortKey} sortOrder={sortOrder} onToggle={toggleSort} />
               <Th label="综合评分" k="total_score" sortKey={sortKey} sortOrder={sortOrder} onToggle={toggleSort} />
@@ -1922,7 +1953,7 @@ export function DashboardPage({
                     )}
                   </td>
                   <td>
-                    <span className={`tag ${community.district === '萧山' ? 'tag-xiaoshan' : 'tag-subway'}`}>{community.subdistrict}</span>
+                    <span className={`tag ${community.district === '萧山' ? 'tag-xiaoshan' : 'tag-subway'}`}>{areaLabel(community) || community.district}</span>
                   </td>
                   <td>
                     <span style={{ fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>{community.property_type || '-'}</span>

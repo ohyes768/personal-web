@@ -295,3 +295,10 @@ test('auction discount: premium (negative ratio) is labelled 溢价', () => {
   assert.match(html, /签约折价 <strong>\+5%<\/strong>/);
   assert.match(html, /滨江整体平均溢价 5%/);
 });
+
+test('Xiaoshan auction comparison names the covered streets only', () => {
+  const auction = { ...discountData, discount_summary: { ...discountData.discount_summary, market_district: '萧山' } };
+  const html = render({ communityId: 'xs', source: 'auction', auction, loading: false });
+  assert.match(html, /萧山接壤街道平均折价 15%/);
+  assert.doesNotMatch(html, /滨江整体平均/);
+});

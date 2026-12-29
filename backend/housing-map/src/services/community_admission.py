@@ -11,7 +11,7 @@ from src.services.tmsf_property_type import effective_market_state
 from src.services.community_listing import listing_gate
 from src.services.community_enrichment import source_position, qualified_address
 
-from src.core.boundary import is_in_scope, is_in_xiaoshan_border
+from src.core.boundary import is_in_scope, is_in_xiaoshan_border, xiaoshan_street
 from src.services.community_filters import is_real_community
 from src.services.community_registry import dump, now
 from src.services.residential_classifier import RESIDENTIAL_TYPES, classify_sources
@@ -98,10 +98,27 @@ def map_status(community, admission, coordinate=None, *, drop_ids=()):
     return 'displayed' if is_in_scope(lng, lat) else 'outside_scope'
 
 
+def read_coordinates(data_dir):
+    # A damaged legacy geocoder export must not hide registry-backed positions.
+    try:
+        data = json.loads((Path(data_dir) / 'binjiang_coordinates.json').read_text(encoding='utf-8-sig'))
+    except (FileNotFoundError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return {key: value for key, value in data.items() if isinstance(value, dict)} if isinstance(data, dict) else {}
+
+
+def _coverage_street(coordinate):
+    if not coordinate or coordinate.get('coordinate_conflict') or coordinate.get('coordinate_system', 'gcj02') != 'gcj02':
+        return None
+    lng, lat = coordinate.get('longitude'), coordinate.get('latitude')
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in (lng, lat)):
+        return None
+    return xiaoshan_street(lng, lat)
+
+
 def community_views(store, data_dir, *, deleted=False, coordinates=None, drop_ids=()):
     if coordinates is None:
-        coordinate_path = Path(data_dir) / 'binjiang_coordinates.json'
-        coordinates = json.loads(coordinate_path.read_text(encoding='utf-8-sig')) if coordinate_path.exists() else {}
+        coordinates = read_coordinates(data_dir)
     facts = property_facts(data_dir)
     # One consistent read transaction; opening one connection per master slows inventory queries.
     with store.db() as db:
@@ -110,6 +127,10 @@ def community_views(store, data_dir, *, deleted=False, coordinates=None, drop_id
         from src.services.directory_policy import enabled
         directory_mode = enabled(db)
         admissions = {r['cid']: json.loads(r['payload']) for r in db.execute('SELECT * FROM community_admission')}
+    return _project_views(store, communities, sources, admissions, directory_mode, facts, coordinates, drop_ids)
+
+
+def _project_views(store, communities, sources, admissions, directory_mode, facts, coordinates, drop_ids):
     matched = defaultdict(list)
     for record in sources:
         if record['status'] == 'matched':
@@ -121,8 +142,15 @@ def community_views(store, data_dir, *, deleted=False, coordinates=None, drop_id
         if community.get('longitude') is not None and community.get('latitude') is not None:
             coordinate = {**community, 'formatted_address': community.get('geographic_address') or community.get('address', '')}
         records = matched[cid]
+        district = (community.get('district') or '').removesuffix('区')
         if community.get('longitude') is None and community.get('latitude') is None:
-            point = source_position(community, records)
+            # A rental or auction may have its own point. It cannot establish
+            # the administrative street of the master community.
+            location_records = records
+            if district == '萧山':
+                location_records = [r for r in records if r.get('source') in {'tmsf', 'amap'}
+                                    and (r.get('district') or '').removesuffix('区') == district]
+            point = source_position(community, location_records)
             if point:
                 community = {**community, **point}
                 coordinate = {**point, 'formatted_address': qualified_address(effective_address(community.get('address'), records), (community.get('district') or '').removesuffix('区'))}
@@ -130,7 +158,6 @@ def community_views(store, data_dir, *, deleted=False, coordinates=None, drop_id
         # Detail pages often give street text without repeating the district. A
         # separately parsed district from that same page can qualify the position.
         actual_address = effective_address(community.get('address'), records)
-        district = (community.get('district') or '').removesuffix('区')
         if coordinate and any(r.get('address_district') == district and
                               r.get('address') == actual_address for r in records):
             coordinate = {**coordinate, 'formatted_address': qualified_address(actual_address, district)}
@@ -172,7 +199,17 @@ def community_views(store, data_dir, *, deleted=False, coordinates=None, drop_id
             policy = eligibility(community, records, facts, admission)
             effective_admission = {**effective_admission, 'state': policy['admission_state']}
             prop = policy['effective_property_type']
-        result.append({**community, 'address': address, 'address_missing': not bool(address), 'exclusion_reason': '缺少有效地址' if not address else listing_reason, 'admission': admission, 'admission_state': effective_admission['state'],
+        street = _coverage_street(coordinate) if district == '萧山' else None
+        if district == '萧山' and not street and effective_admission['state'] == 'admitted':
+            # V1 admits before location. Keep the stored decision and allow POI
+            # lookup, but never expose an unverified or out-of-scope residence.
+            effective_admission = {**effective_admission, 'state': 'excluded'}
+            prop = None
+            policy.update(admission_state='excluded', qualification='coverage_pending', facts_state='incomplete',
+                          exclusion_reason='请核实小区位置是否位于萧山接壤街道', effective_property_type=None)
+            if 'workflow_state' in policy:
+                policy['workflow_state'] = 'pending'
+        result.append({**community, 'coverage_street': street, 'address': address, 'address_missing': not bool(address), 'exclusion_reason': '缺少有效地址' if not address else listing_reason, 'admission': admission, 'admission_state': effective_admission['state'],
                        'source_address': community.get('address'), 'address_evidence': address_info,
                        'admission_conflict': conflict, 'residential_state': classification,
                        'effective_property_type': prop,

@@ -6,6 +6,7 @@ import sqlite3
 import threading
 from types import SimpleNamespace
 
+from src.core.coverage import in_tmsf_scope
 from src.services.community_registry import now, dump
 from src.services.source_collection_state import collection_resolution
 
@@ -29,16 +30,14 @@ def pause(cancel):
 def retryable_sources(records):
     """Stored failures, counted once per active source identity (not per error)."""
     return [r for r in records if r['source'] == 'tmsf' and r.get('status') != 'ignored'
-            and r.get('source_kind', 'community') in {'community', 'project'}
-            and (r.get('district') or '').removesuffix('区') == '滨江'
+            and in_tmsf_scope(r.get('district'), r.get('subdistrict'), kind=r.get('source_kind', 'community'))
             and collection_resolution(r)['retryable']]
 
 
 def continuable_sources(records):
     """Known unfinished details plus retryable failures; never human/source gaps."""
     return [r for r in records if r['source'] == 'tmsf' and r.get('status') != 'ignored'
-            and r.get('source_kind', 'community') in {'community', 'project'}
-            and (r.get('district') or '').removesuffix('区') == '滨江'
+            and in_tmsf_scope(r.get('district'), r.get('subdistrict'), kind=r.get('source_kind', 'community'))
             and (collection_resolution(r)['retryable'] or
                  (collection_resolution(r)['state'] == 'facts_pending'
                   and not r.get('property_type_checked_at')
@@ -59,7 +58,7 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
     try:
         targets = (continuable_sources(existing.values()) if resume else retryable_sources(existing.values())) if retry_failed else []
         discovered = [SimpleNamespace(community_id=r['source_id'], community_name=r['name'],
-                         community_alias='', district='滨江', subdistrict=r.get('subdistrict', ''),
+                         community_alias='', district=r['district'], subdistrict=r.get('subdistrict', ''),
                          source_url=r.get('source_url')) for r in targets if r['source_kind'] == 'community'] \
             if retry_failed else list(fetch_binjiang_communities())
         discovered_ids = {str(c.community_id) for c in discovered}
@@ -71,12 +70,13 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
                     source_url=previous.get('source_url')))
         for c in discovered:
             check(cancel)
-            if c.district != '滨江':
+            if not in_tmsf_scope(c.district, c.subdistrict):
                 continue
+            district = c.district.strip().removesuffix('区')
             previous = existing.get(('community', str(c.community_id)), {})
             row = dict(source='tmsf', source_kind='community', source_id=c.community_id,
                        name=c.community_name, aliases=previous.get('aliases', []) if retry_failed else ([c.community_alias] if c.community_alias else []),
-                       district=c.district, subdistrict=c.subdistrict, source_url=c.source_url)
+                       district=district, subdistrict=c.subdistrict, source_url=c.source_url)
             for field in ('property_type', 'property_type_url', 'property_type_captured_at', 'address', 'address_origin', 'address_checked_at', 'address_verification_pending',
                           'market_state', 'market_state_url', 'market_state_captured_at',
                           'listing_count', 'listing_count_checked_at', 'listing_count_error',
@@ -117,9 +117,9 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
                     pause(cancel)
                     if ignored('tmsf', 'community', c.community_id):
                         continue
-                    row.update(project_identity(find_project(projects, [c.community_name, *row['aliases']], c.district)),
+                    row.update(project_identity(find_project(projects, [c.community_name, *row['aliases']], district)),
                                market_state_captured_at=now())
-                    detail = fetch_project_facts(client, [c.community_name, *row['aliases']], c.district,
+                    detail = fetch_project_facts(client, [c.community_name, *row['aliases']], district,
                                                  projects=projects, previous=previous, supplement_address=False)
                     detail['market_state_captured_at'] = now()
                     detail['market_state_error'] = None
@@ -140,7 +140,7 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
                     try:
                         if project_index_error:
                             raise ValueError('新房索引获取失败')
-                        identity = project_identity(find_project(projects or [], [c.community_name, *row['aliases']], c.district))
+                        identity = project_identity(find_project(projects or [], [c.community_name, *row['aliases']], district))
                         if identity['market_state'] == 'unknown':
                             identity.pop('market_state')
                         detail.update(identity, market_state_captured_at=now(), market_state_error=None)
@@ -184,7 +184,8 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
         check(cancel)
         if retry_failed:
             projects = [dict(propertyid=r['source_id'], siteid=r.get('project_siteid', ''),
-                            propertyname=r['name'], districtname='滨江', propertystateid=2)
+                            propertyname=r['name'], districtname=r['district'],
+                            areaname=r.get('subdistrict'), propertystateid=2)
                         for r in targets if r['source_kind'] == 'project']
             project_index_error = False
         if projects is None and not project_index_error:
@@ -198,33 +199,42 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
                        _collection_errors=[dict(source='tmsf', stage='newhouse_index', source_id='index',
                                                 message='新房项目索引获取失败，本轮未发现新房候选')])
             return
-        esf_names = {normalized(n) for c in discovered for n in [c.community_name, c.community_alias] if n}
-        esf_names |= {normalized(n) for (kind, _), prev in existing.items() if kind == 'community'
+        # Same-name estates in the other district do not cover this project.
+        esf_names = {(normalized(c.district).removesuffix('区'), normalized(n))
+                     for c in discovered for n in [c.community_name, c.community_alias] if n}
+        esf_names |= {(normalized(prev.get('district')).removesuffix('区'), normalized(n))
+                      for (kind, _), prev in existing.items() if kind == 'community'
                       for n in [prev.get('name'), *prev.get('aliases', [])] if n}
         for project in projects:
             check(cancel)
-            if normalized(project.get('districtname')).removesuffix('区') != '滨江':
+            district = normalized(project.get('districtname')).removesuffix('区')
+            plate = normalized(project.get('areaname'))
+            if not in_tmsf_scope(district, plate, kind='project'):
+                continue
+            if not retry_failed and not all(str(project.get(key, '')).isdigit() for key in ('propertyid', 'siteid')):
                 continue
             status = {2: '在售', 3: '尾盘', 4: '售完', 5: '待售'}.get(project.get('propertystateid'), '未知')
             if status not in {'在售', '尾盘', '待售'}:
                 continue  # 首期只发现未售完项目；售完项目由既有条目继续跟踪状态。
             try:
                 identity = project_identity(project)
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, IndexError):
                 continue
             pid = str(project['propertyid'])
             names = identity['project_aliases']
-            if not retry_failed and {normalized(n) for n in names if n} & esf_names:
+            if not retry_failed and any((district, normalized(n)) in esf_names for n in names if n):
                 continue  # 名录已覆盖的项目走既有补充匹配，不产生重复候选。
             if ignored('tmsf', 'project', pid):
                 continue
+            previous = existing.get(('project', pid), {})
+            if previous and normalized(previous.get('district')).removesuffix('区') != district:
+                continue  # Never reuse a different district's facts or binding for a recycled ID.
             row = dict(source='tmsf', source_kind='project', source_id=pid, name=identity['project_name'],
-                       aliases=names, district='滨江', source_url=identity['project_url'],
+                       aliases=names, district=district, subdistrict=plate, source_url=identity['project_url'],
                        market_state=identity['market_state'], market_state_url=identity['market_state_url'],
                        market_state_captured_at=now(), project_sale_status=status, project_id=pid,
                        project_siteid=str(project['siteid']), project_name=identity['project_name'],
                        project_aliases=names)
-            previous = existing.get(('project', pid), {})
             if retry_failed:
                 metadata = {'id', 'community_id', 'status', 'method', 'evidence'}
                 row = {**{k: v for k, v in previous.items() if k not in metadata},
@@ -251,7 +261,7 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
             row.update(_stage='property_type', property_type_checked_at=now())
             try:
                 detail = fetch_project_facts_by_id(client, siteid=project['siteid'], propertyid=project['propertyid'],
-                                                   names=[identity['project_name'], *names], district='滨江', previous=previous,
+                                                   names=[identity['project_name'], *row['aliases']], district=district, previous=previous,
                                                    supplement_address=False)
             except InterruptedError:
                 raise
@@ -287,7 +297,8 @@ def tmsf_names(cancel, ignored, existing=None, *, retry_failed=False, resume=Fal
         client.close()
 
 
-def laipai_names(cancel, ignored):
+def laipai_names(cancel, ignored, *, communities=()):
+    from src.services.auction_scope import DISTRICTS, district_of
     from src.services.auction_fetcher import AuctionClient, normalize_auction
     client = AuctionClient()
     scanned = 0
@@ -299,28 +310,33 @@ def laipai_names(cancel, ignored):
             data = client.list_page(page)
             identities = tuple(sorted(str(item.get('auction_id')) for item in data['list']))
             if identities and identities in visited:
-                raise DiscoveryTruncated('来拍分页重复，滨江名称覆盖不完整')
+                raise DiscoveryTruncated('来拍分页重复，服务范围内名称覆盖不完整')
             visited.add(identities)
             for item in data['list']:
-                if str(item.get('area_code')) != '330108':
+                district = DISTRICTS.get(str(item.get('area_code')))
+                if not district:
                     continue
                 aid = str(item.get('auction_id'))
                 asset = str(item.get('object_id') or '')
                 if ignored('laipai', 'auction', aid) or (asset and ignored('laipai', 'asset', asset)):
                     yield dict(source='laipai', source_kind='asset' if asset else 'auction',
-                               source_id=asset or aid, name=item.get('cell_name') or '已删除标的', district='滨江')
+                               source_id=asset or aid, name=item.get('cell_name') or '已删除标的', district=district)
                     continue
                 pause(cancel)
-                row = normalize_auction(client.detail(aid), [])
+                detail = client.detail(aid)
+                if str(detail.get("auction_id")) != aid or str(detail.get("area_code")) != str(item.get("area_code")):
+                    continue
+                row = normalize_auction(detail, communities)
                 if row and row.get('community_name'):
                     yield dict(source='laipai', source_kind='asset', source_id=row['asset_id'],
                                auction_ids=[row['auction_id']],
-                               name=row['community_name'], district='滨江', address=row['address'],
+                               name=row['community_name'], district=district_of(row), address=row['address'],
+                               **{k: row[k] for k in ('longitude', 'latitude', 'coordinate_system') if k in row},
                                source_url=row['source_url'])
             scanned += len(data['list'])
             if not data['list']:
                 if scanned < data['count']:
-                    raise DiscoveryTruncated('来拍列表提前结束，滨江名称覆盖不完整')
+                    raise DiscoveryTruncated('来拍列表提前结束，服务范围内名称覆盖不完整')
                 return
             if scanned >= data['count']:
                 return
@@ -369,6 +385,9 @@ def collect_names(store, sources, *, cancel=None, adapters=None, progress=None, 
             try:
                 adapter = adapters[source]
                 kwargs = {}
+                if adapter is laipai_names:
+                    from src.services.auction_scope import targets
+                    kwargs['communities'] = targets(store, store.communities())
                 if adapter is tmsf_names:
                     from src.services.residential_classifier import _load_property_types
                     legacy = _load_property_types(store.path.parent / 'property_types.json')

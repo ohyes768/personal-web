@@ -68,6 +68,7 @@ def prepare_directory(data_dir):
             db.execute("INSERT OR IGNORE INTO sources(id,source,kind,sid,payload,cid,status,method) VALUES (?,'tmsf','community',?,?,?,'matched','import')",
                        ('tmsf-' + cid, cid, dump(source_payload), cid))
         # 房天下已退役：旧租金映射/候选库不再导入，只保留文件备份。
+        from src.services.auction_scope import district_of, fits
         auctions = read(data_dir / 'auction_records.json', {}).get('records', [])
         explicit = {}
         for m in read(data_dir / 'auction_community_mappings.json', {}).get('mappings', []):
@@ -79,7 +80,12 @@ def prepare_directory(data_dir):
             kind = 'asset' if item.get('asset_id') else 'auction'
             sid = str(item.get(kind + '_id'))
             cid = explicit.get((kind, sid))
-            payload = {'name': item['community_name'], 'district': '滨江', 'address': item.get('address'), 'source_url': item.get('source_url'), 'auction_ids': [str(item['auction_id'])]}
+            if cid:
+                target = db.execute('SELECT * FROM communities WHERE id=?', (cid,)).fetchone()
+                if not target or not fits(item, store._community(target)):
+                    cid = None
+            payload = {'name': item['community_name'], 'district': district_of(item),
+                       **{k: item[k] for k in ('longitude', 'latitude', 'coordinate_system') if k in item}, 'address': item.get('address'), 'source_url': item.get('source_url'), 'auction_ids': [str(item['auction_id'])]}
             db.execute("INSERT OR IGNORE INTO sources(id,source,kind,sid,payload,cid,status,method) VALUES (?,'laipai',?,?,?,?,?,?)",
                        ('laipai-' + kind + '-' + sid, kind, sid, dump(payload), cid, 'matched' if cid else 'pending', 'manual' if cid else None))
             old = db.execute("SELECT id,payload FROM sources WHERE source='laipai' AND kind=? AND sid=?", (kind, sid)).fetchone()

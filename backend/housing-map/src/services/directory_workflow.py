@@ -41,6 +41,7 @@ def materialize(store, db, facts):
         if store._review_locked(db, row['id']) or db.execute('SELECT 1 FROM rejected WHERE rid=?', (row['id'],)).fetchone():
             continue
         c = dict(community_name=record['name'], district=record.get('district'), address=record.get('address'),
+                 subdistrict=record.get('subdistrict') or '',
                  aliases=record.get('aliases', []))
         if pipeline:
             c[PIPELINE_KEY] = RULE
@@ -154,7 +155,9 @@ def auction_tasks(store, data_dir, *, include_skipped=False):
 
 
 def _auction_tasks(store, data_dir, *, include_skipped=False):
+    from src.services.auction_scope import fits
     targets = admitted(store, data_dir)
+    homes = {c['community_id']: c for c in targets}
     result = []
     with store.db() as db:
         skipped = {r['key'].removeprefix('auction_skip:'): json.loads(r['value'])
@@ -164,7 +167,7 @@ def _auction_tasks(store, data_dir, *, include_skipped=False):
     for r in store.sources():
         if r['source'] != 'laipai' or r['status'] == 'ignored':
             continue
-        if r['status'] == 'matched' and r['community_id'] in {c['community_id'] for c in targets}:
+        if r['status'] == 'matched' and r['community_id'] in homes and fits(r, homes[r['community_id']]):
             continue
         from src.services.community_review import fingerprint
         fp = fingerprint([r])

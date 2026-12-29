@@ -4,6 +4,7 @@ from src.core.boundary import (
     BINJIANG_BOUNDARY,
     XIAOSHAN_BORDER_BOUNDARIES,
     is_in_binjiang,
+    xiaoshan_street,
     is_in_scope,
     is_in_xiaoshan_border,
 )
@@ -39,11 +40,11 @@ def test_community_coordinates_inside():
 
 
 # ---------------------------------------------------------------------------
-# 萧山接壤板块 (盈丰/宁围/闻堰) — 2026-10 围栏扩展
+# 萧山接壤板块 (盈丰/北干/城厢/闻堰)
 # ---------------------------------------------------------------------------
 
 def test_xiaoshan_plates_present_and_closed():
-    assert set(XIAOSHAN_BORDER_BOUNDARIES) == {"闻堰", "宁围", "盈丰"}
+    assert set(XIAOSHAN_BORDER_BOUNDARIES) == {"闻堰", "北干", "城厢", "盈丰"}
     for name, polygon in XIAOSHAN_BORDER_BOUNDARIES.items():
         assert len(polygon) >= 30, f"{name} 围栏点数异常少: {len(polygon)}"
         assert polygon[0] == polygon[-1], f"{name} 围栏未闭合"
@@ -54,21 +55,21 @@ def test_scope_covers_binjiang_and_plates():
     assert is_in_scope(120.18, 30.18) is True
     # 盈丰 (钱江世纪城核心, 市民中心一带)
     assert is_in_xiaoshan_border(120.246, 30.238) is True
-    # 宁围
-    assert is_in_xiaoshan_border(120.28, 30.245) is True
+    assert xiaoshan_street(120.265, 30.168) == "北干"
+    assert xiaoshan_street(120.24, 30.16) == "城厢"
     # 闻堰
     assert is_in_xiaoshan_border(120.19, 30.135) is True
     # 以上均计入 scope
-    for lng, lat in [(120.246, 30.238), (120.28, 30.245), (120.19, 30.135)]:
+    for lng, lat in [(120.246, 30.238), (120.265, 30.168), (120.24, 30.16), (120.19, 30.135)]:
         assert is_in_scope(lng, lat) is True
 
 
 def test_scope_excludes_non_border_xiaoshan():
-    # 萧山城区 (北干/市心路一带) 在板块外
-    assert is_in_xiaoshan_border(120.265, 30.168) is False
+    # 宁围不接壤
+    assert is_in_xiaoshan_border(120.28, 30.245) is False
     # 义桥 (闻堰以南) 在板块外
     assert is_in_xiaoshan_border(120.16, 30.08) is False
-    assert is_in_scope(120.265, 30.168) is False
+    assert is_in_scope(120.28, 30.245) is False
     # 杭州主城 (西湖边)
     assert is_in_scope(120.15, 30.25) is False
 

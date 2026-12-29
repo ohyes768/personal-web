@@ -64,6 +64,8 @@ def community_history(community_id: str, period: Literal['12m', '24m', 'all'] = 
 def list_auctions(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
                   status: str | None = None, community_id: str | None = None,
                   q: str = Query('', max_length=200),
+                  district: Literal['all', '滨江', '萧山'] = 'all',
+                  street: str = Query('', max_length=20),
                   association: Literal['all', 'matched', 'unmatched'] = 'all'):
     try:
         store = read_store(AUCTION_PATH)
@@ -73,12 +75,17 @@ def list_auctions(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, l
     except (ValueError, OSError) as exc:
         raise HTTPException(503, "auction store unavailable") from exc
     names = {str(c['community_id']): c['community_name'] for c in communities}
+    from src.core.boundary import XIAOSHAN_BORDER_BOUNDARIES
+    if street and (district == '滨江' or street not in XIAOSHAN_BORDER_BOUNDARIES):
+        raise HTTPException(422, '请选择萧山接壤街道')
     overall_total = len(rows)
     keyword = q.strip().casefold()
     for row in rows:
         row['community_display_name'] = names.get(row['community_id'])
         row['association_status'] = 'matched' if row['community_id'] else 'unmatched'
     rows = [r for r in rows if (status is None or r['status'] == status)
+            and (district == 'all' or r['district'].removesuffix('区') == district)
+            and (not street or r.get('coverage_street') == street)
             and (community_id is None or r['community_id'] == community_id)
             and (association == 'all' or r['association_status'] == association)
             and (not keyword or any(keyword in str(r.get(k) or '').casefold()

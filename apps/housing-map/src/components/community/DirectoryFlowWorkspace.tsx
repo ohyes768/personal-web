@@ -102,8 +102,8 @@ const tasks: CollectionTask[] = [
     detail: '不会改动来源关联；租金样本 30 天有效，过期后全览页租售比显示 —，重新采集即恢复。更新全部重采所有已关联小区；继续采集只补尚未采集、失败或未完成项，已查完但无房源的不重复采集。',
     group: 'rental', scope: 'maintenance' },
   { id: 'auction', label: '采集法拍', short: '法拍', stop: '停止采集法拍', path: '/auctions/refresh',
-    hint: '采集滨江法拍，匹配住宅，未匹配进入待关联。',
-    tip: '采集滨江法拍，匹配住宅，未匹配进入待关联。',
+    hint: '采集滨江和萧山接壤街道的法拍住宅，按区匹配小区。',
+    tip: '采集滨江和萧山接壤街道的法拍住宅，按区匹配小区。',
     scope: 'maintenance' },
 ];
 /** 每个页签的采集入口叫法: 按钮短, 弹层标题说全。 */
@@ -350,6 +350,12 @@ export function CollectionTasksButton({ jobs, errors, onOpen, scope = 'admission
   </button>;
 }
 
+// 旧目录中的萧山候选要先能核实位置，才能满足收录条件。
+export function catalogCanPosition(row: CatalogRow): boolean {
+  return !row.source_record_id && (row.admission_state === 'admitted'
+    || !!row.collection_pipeline_version || row.qualification === 'coverage_pending');
+}
+
 export function pipelineStageLabel(row: Pick<CatalogRow, 'workflow_state' | 'qualification' | 'position'>): string {
   if (row.workflow_state === 'pending' && row.qualification === 'type_uncertain' && row.position && !row.position.selected) {
     if (row.position.query_history) return '待重查地点';
@@ -358,7 +364,7 @@ export function pipelineStageLabel(row: Pick<CatalogRow, 'workflow_state' | 'qua
   }
   if (row.workflow_state === 'admitted') return '已收录';
   if (row.workflow_state === 'excluded') return '明确不收录';
-  return ({ position_pending: '待匹配地点', position_review: '待确认地点', position_type_missing: '待补主体类型',
+  return ({ coverage_pending: '待核实街道', position_pending: '待匹配地点', position_review: '待确认地点', position_type_missing: '待补主体类型',
     manual_review: '待人工复核', use_conflict: '待确认用途', use_uncertain: '待确认用途', type_uncertain: '待确认用途',
     type_missing: '待补用途资料', type_conflict: '待核实用途', region_conflict: '待核实区域' } as Record<string, string>)[row.qualification] || '待补资料';
 }
@@ -389,7 +395,7 @@ export function CatalogUseReviewSection({ row, busy, open, onToggle, onRecheck, 
 /** 待处理行按操作三桶分类，分支顺序与 pipelineStageLabel 一致，也与后端 operation 筛选对齐：所见即所筛。 */
 export function pendingOperationBucket(row: Pick<CatalogRow, 'qualification' | 'position'>): 'position' | 'use' | 'facts' {
   if (row.qualification === 'type_uncertain' && row.position && !row.position.selected) return 'position';
-  if (['position_pending', 'position_review', 'position_type_missing'].includes(row.qualification)) return 'position';
+  if (['coverage_pending', 'position_pending', 'position_review', 'position_type_missing'].includes(row.qualification)) return 'position';
   if (['use_conflict', 'use_uncertain', 'type_uncertain'].includes(row.qualification)) return 'use';
   return 'facts';
 }
@@ -470,24 +476,25 @@ export function CatalogTable({ items, excluded, pending = false, select, busy, p
 function AuctionPanel({ row, target, onTargetChange }: { row: Auction;
   target: string; onTargetChange: (value: string) => void }) {
   const [keyword, setKeyword] = useState('');
+  const district = (row.district || '滨江').replace(/区$/, '');
   const [targets, setTargets] = useState<Community[]>(row.candidates);
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      workflowRequest<Page<Community>>(`/directory/workflow/catalog?state=admitted&page_size=100&q=${encodeURIComponent(keyword)}`, 'GET', undefined, controller.signal)
+      workflowRequest<Page<Community>>(`/directory/workflow/catalog?state=admitted&page_size=100&district=${encodeURIComponent(district)}&q=${encodeURIComponent(keyword)}`, 'GET', undefined, controller.signal)
         .then(p => { if (!controller.signal.aborted) { setTargets(p.items); setError(''); } })
         .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [keyword]);
-  return <><p>{row.address || '法拍地址缺失'}</p><p className="directory-warning">{row.reason}</p>
+  }, [keyword, district]);
+  return <><p>{district} · {row.address || '法拍地址缺失'}</p><p className="directory-warning">{row.reason}</p>
     {safeDirectoryLink(row.source_url) && <a href={row.source_url} target="_blank" rel="noopener noreferrer">查看来拍呀原文 ↗</a>}
     <p>房产来源 ID：{row.source_id} · {row.auction_ids?.length || 0} 条拍卖轮次</p>
     {row.rounds?.map(r => <p key={r.auction_id}>{r.round ? `第${r.round}轮 · ` : ''}{r.title || r.auction_id}</p>)}
     <label>搜索已收录小区<input value={keyword} onChange={e => { setKeyword(e.target.value); onTargetChange(''); }} /></label>
     <label>关联到<select value={target} onChange={e => onTargetChange(e.target.value)}><option value="">请选择已收录小区</option>
-      {targets.map(c => <option value={c.community_id} key={c.community_id}>{c.community_name} · {c.address || '地址待核对'}</option>)}</select></label>
+      {targets.filter(c => (c.district || '滨江').replace(/区$/, '') === district).map(c => <option value={c.community_id} key={c.community_id}>{c.community_name} · {c.coverage_street || district} · {c.address || '地址待核对'}</option>)}</select></label>
     <p className="directory-muted">这里只建立法拍关联；找不到目标时可先跳过，不会新增住宅。绑定后可在已收录小区的资料弹框中解除，解除后会回到待关联列表重新核对。</p>
     {error && <p role="alert">{error}</p>}
   </>;
@@ -622,7 +629,7 @@ export default function DirectoryFlowWorkspace({ onChanged, initialMode = 'admit
     try {
       const path = `/directory/workflow/catalog/${encodeURIComponent(row.community_id)}`;
       const value = await workflowRequest<CatalogRow>(path);
-      if (value.admission_state === 'admitted' || (value.collection_pipeline_version && !value.source_record_id)) value.position = await workflowRequest<Position>(path + '/position');
+      if (catalogCanPosition(value)) value.position = await workflowRequest<Position>(path + '/position');
       if (detailVersion.current === version) setDetail(value);
     }
     catch (e) { if (detailVersion.current === version) setError(e instanceof Error ? e.message : '详情加载失败'); }
@@ -655,7 +662,7 @@ export default function DirectoryFlowWorkspace({ onChanged, initialMode = 'admit
       setRevision(v => v + 1); onChanged();
       const freshPath = outcome?.community_id ? `/directory/workflow/catalog/${encodeURIComponent(outcome.community_id)}` : path;
       const fresh = await workflowRequest<CatalogRow>(freshPath);
-      if (fresh.admission_state === 'admitted' || (fresh.collection_pipeline_version && !fresh.source_record_id)) {
+      if (catalogCanPosition(fresh)) {
         fresh.position = await workflowRequest<Position>(freshPath + '/position');
       }
       if (detailVersion.current === version) {
@@ -861,7 +868,7 @@ export default function DirectoryFlowWorkspace({ onChanged, initialMode = 'admit
           onToggle={mode === 'admitted' || mode === 'pending' || mode === 'excluded' ? (id => setSelection(v => v.includes(id) ? v.filter(k => k !== id) : [...v, id])) : undefined}
           selectPurpose={mode === 'pending' ? 'exclude' : mode === 'excluded' ? 'resume' : 'merge'} />
           : <div className="directory-table-wrap"><table className="review-table"><thead><tr><th>地址</th><th>轮次</th><th>待关联原因</th><th>操作</th></tr></thead><tbody>{auctions.map(r => <tr key={r.id}>
-            <td data-label="地址">{r.address || r.name || '暂无地址'}</td><td data-label="轮次">{r.auction_ids?.length || 0} 条轮次{r.skipped ? ' · 已跳过' : ''}</td><td data-label="待关联原因">{r.reason}</td>
+            <td data-label="地址">{r.district || '滨江'} · {r.address || r.name || '暂无地址'}</td><td data-label="轮次">{r.auction_ids?.length || 0} 条轮次{r.skipped ? ' · 已跳过' : ''}</td><td data-label="待关联原因">{r.reason}</td>
             <td data-label="操作"><button className="btn btn-secondary" onClick={() => { detailVersion.current += 1; setError(''); setAuction(r); setDetail(null); }}>核对关联</button></td></tr>)}</tbody></table></div>}
         {total === 0 && (mode === 'admitted' && !filters.q ? <div className="directory-empty">
           <p>还没有已收录小区。</p>
@@ -889,7 +896,7 @@ export default function DirectoryFlowWorkspace({ onChanged, initialMode = 'admit
         <h4>基本信息</h4>
         <dl>
           <div className="directory-info-wide"><dt>小区名称</dt><dd>{detail.community_name}</dd></div>
-          <div><dt>区域</dt><dd>{detail.district || '待补充'}</dd></div>
+          <div><dt>区域</dt><dd>{[detail.district, detail.coverage_street].filter(Boolean).join(' · ') || '待补充'}</dd></div>
           <div><dt>{detail.collection_pipeline_version ? '透明售房网用途' : '用途'}</dt><dd>{detail.property_types?.join(' / ') || detail.effective_property_type || [...new Set(detail.sources?.filter(s => s.source === 'tmsf').map(s => s.property_type).filter(Boolean))].join(' / ') || '用途资料缺失'}</dd></div>
           {detail.collection_pipeline_version && <div><dt>处理状态</dt><dd>{pipelineStageLabel(detail)}</dd></div>}
           <div><dt>新房 / 二手房</dt><dd>{marketLabels[detail.market_state || 'unknown'] || marketLabels.unknown}</dd></div>
@@ -906,7 +913,7 @@ export default function DirectoryFlowWorkspace({ onChanged, initialMode = 'admit
       </section>
         <CatalogTmsfDetails sources={detail.sources} busy={busy} updating={updatingTmsf} collecting={!!jobs.tmsf?.running}
           onUpdate={() => void updateTmsfDetails()} />
-        {(detail.admission_state === 'admitted' || (detail.collection_pipeline_version && !detail.source_record_id)) && detail.position && <PositionPanel key={`${detail.community_id}-${detail.position.revision}`} position={detail.position} busy={busy || !!jobs.amap?.running} address={detail.geographic_address} communityName={detail.community_name} confirm={body => void positionAction(body)} onQuery={detail.collection_pipeline_version ? () => void queryDetailPosition() : undefined} />}
+        {catalogCanPosition(detail) && detail.position && <PositionPanel key={`${detail.community_id}-${detail.position.revision}`} position={detail.position} busy={busy || !!jobs.amap?.running} address={detail.geographic_address} communityName={detail.community_name} confirm={body => void positionAction(body)} onQuery={detail.collection_pipeline_version || detail.qualification === 'coverage_pending' ? () => void queryDetailPosition() : undefined} />}
         <CatalogUseReviewSection key={detail.community_id} row={detail} busy={busy || !!jobs.use?.running} open={useConfirmOpen}
           onToggle={setUseConfirmOpen} onRecheck={() => void reviewAction('recheck')}
           onConfirm={body => void reviewAction('confirm', body)} />

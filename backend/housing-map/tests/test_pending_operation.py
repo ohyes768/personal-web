@@ -8,7 +8,7 @@ def row(qualification, **extra):
             'admission_state': 'excluded', 'workflow_state': 'pending', 'district': '滨江', 'sources': [], **extra}
 
 
-@pytest.mark.parametrize('qualification', ['position_pending', 'position_review', 'position_type_missing'])
+@pytest.mark.parametrize('qualification', ['coverage_pending', 'position_pending', 'position_review', 'position_type_missing'])
 def test_position_qualifications_are_location_work(qualification):
     assert pending_operation_bucket(row(qualification)) == 'position'
 

@@ -71,13 +71,8 @@ def load_verified_mappings(path: Path) -> list[tuple[str, str]]:
     registry = existing_registry(path.parent)
     if not registry:
         return []
-    from src.services.community_address import effective_address
-    sources = registry.sources()
-    valid_ids = {c['community_id'] for c in registry.communities() if effective_address(c.get('address'),
-                 [r for r in sources if r['community_id'] == c['community_id'] and r['status'] == 'matched'])}
-    from src.services.directory_workflow import is_enabled, admitted
-    if is_enabled(registry):
-        valid_ids = {c['community_id'] for c in admitted(registry, path.parent)}
+    from src.services.rental_reference.association import eligible_communities
+    valid_ids = {c['community_id'] for c in eligible_communities(registry)[0]}
     return [(r['source_id'], cid) for cid, r in active_sources(registry).items() if cid in valid_ids]
 
 
@@ -179,8 +174,12 @@ class RentalRefreshService:
 
     def _scope_key(self):
         from src.services.community_registry import registry_path
-        return (self._file_key(registry_path(self.mappings_path.parent)),
-                self._file_key(self.mappings_path))
+        data = self.mappings_path.parent
+        database = registry_path(data)
+        return tuple(self._file_key(path) for path in (
+            database, Path(str(database) + '-wal'), self.mappings_path,
+            data / 'binjiang_coordinates.json', data / 'property_types.json',
+        ))
 
     def _scope(self):
         """采集范围：已收录住宅 × 已关联来源。

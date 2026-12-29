@@ -16,7 +16,7 @@ export type Source = { id: string; source: string; source_kind: string; source_i
   poi_type?: string; poi_typecode?: string; residential_hint?: boolean;
   community_name_missing?: boolean; auction_title?: string;
   property_type_captured_at?: string; property_type_error?: string };
-export type Community = { community_id: string; community_name: string; aliases?: string[]; district?: string;
+export type Community = { community_id: string; community_name: string; aliases?: string[]; district?: string; coverage_street?: string | null;
   address_evidence?: { origin?: string | null; valid?: boolean; reason?: string } | null;
   address?: string; deleted?: boolean; sources?: Source[]; eligible?: boolean; evidence?: string[];
   longitude?: number; latitude?: number; has_boundary?: boolean; residential_state?: 'residential' | 'pending' | 'non_residential' | 'deleted' | 'unknown';

@@ -100,7 +100,7 @@ def reference_pois(rows, district, names, subjects):
     return list(related.values())
 
 
-_POSITION_OPERATIONS = {'position_pending', 'position_review', 'position_type_missing'}
+_POSITION_OPERATIONS = {'coverage_pending', 'position_pending', 'position_review', 'position_type_missing'}
 _USE_OPERATIONS = {'use_conflict', 'use_uncertain', 'type_uncertain'}
 
 

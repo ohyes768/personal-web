@@ -33,8 +33,8 @@ if sys.platform == 'win32':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
-# 覆盖范围 bbox: 滨江 + 萧山接壤板块 (盈丰/宁围/闻堰, 2026-10 扩展)
-# 西/南界沿用旧滨江 bbox 的外扩 (滨江最西 120.124), 北/东界扩到宁围北界
+# 覆盖范围 bbox: 滨江 + 萧山接壤板块 (盈丰/北干/城厢/闻堰)
+# 沿用原始采集框，已覆盖四街道，展示时按多边形裁剪
 BBOX = '30.0950,120.1176,30.2950,120.3700'
 OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 DATA_DIR = Path(__file__).parent.parent / 'data'

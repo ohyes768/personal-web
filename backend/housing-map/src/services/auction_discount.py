@@ -152,7 +152,7 @@ def discount_summary(records: list[dict], index: SnapshotIndex) -> dict:
 
 
 def market_summary(records: list[dict], index: SnapshotIndex) -> dict:
-    """滨江整体折价概况：跨小区全部有效样本，不受单小区查询过滤影响。"""
+    """同区整体折价概况：跨小区全部有效样本，不受单小区查询过滤影响。"""
     return discount_summary(records, index)
 
 

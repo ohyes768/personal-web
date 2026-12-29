@@ -13,9 +13,9 @@ import logging
 import math
 
 from src.services.community_registry import normalized, now
-from src.services.rental_reference.providers import rejected_rental_communities
+from src.services.rental_reference.providers import rejected_rental_communities, rental_region_conflicts
 from src.services.xingfuli_discovery import (
-    CHANNEL_ORDER, QUALIFIER, address_district, phase_of, without_community_type_label,
+    CHANNEL_ORDER, QUALIFIER, phase_of, without_community_type_label,
 )
 from src.services.xingfuli_rentals import list_url
 
@@ -92,13 +92,7 @@ def evaluate(community, candidate, *, allow_name_only=False, allow_partial_name=
     if qualifier and not manual_scope and not any(qualifier in str(name or '') for name in names):
         conflicts.append(f'平台名称带分期标记“{qualifier}”，与目录小区不是同一范围')
 
-    internal_district = (community.get('district') or '').removesuffix('区')
-    candidate_district = address_district(candidate.get('address'))
-    if candidate_district and candidate_district.removesuffix('区') != internal_district:
-        conflicts.append(f'平台地址位于{candidate_district}，与目录区域{internal_district}不一致')
-    api_district = (candidate.get('district') or '').removesuffix('区')
-    if api_district and api_district != internal_district:
-        conflicts.append(f'平台区域为{api_district}，与目录区域{internal_district}不一致')
+    conflicts.extend(rental_region_conflicts(community, candidate))
 
     same_address = bool(normalized(candidate.get('address'))) and \
         normalized(candidate.get('address')) == normalized(community.get('address'))
@@ -194,7 +188,19 @@ def bind_source(registry, community, candidate, *, seed, method='manual', eviden
     of this contract decides instead, and the human decisions the registry's
     automatic branch protects are checked above.
     """
+    conflicts = rental_region_conflicts(community, candidate)
+    if conflicts:
+        raise ValueError(conflicts[0])
+    # A rejected attempt must not rewrite the existing owner's evidence.
+    with registry.db() as db:
+        existing = db.execute("SELECT * FROM sources WHERE source='xingfuli' AND kind='community' AND sid=?",
+                              (candidate['neighborhood_id'],)).fetchone()
+    if existing is not None and existing['status'] != 'pending':
+        reason = _human_veto(registry, community['community_id'], registry._source(existing),
+                             allow_reprocessed=allow_reprocessed)
+        raise ValueError(reason or '该幸福里来源已有有效关联，请先核对')
     record = registry.ingest(dict(
+        district=(community.get('district') or '').removesuffix('区'),
         source='xingfuli', source_kind='community', source_id=candidate['neighborhood_id'],
         name=candidate['name'], platform_address=candidate['address'],
         coordinate_system=candidate['coordinate_system'],

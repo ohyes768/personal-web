@@ -2,6 +2,7 @@
 from collections import defaultdict
 import sqlite3
 
+from src.services.auction_scope import district_of, targets
 from src.services.auction_store import read_store
 from src.services.community_directory import prepare_directory
 from src.services.community_registry import existing_registry
@@ -31,6 +32,9 @@ def sync_records(path):
                 store.is_ignored(source, 'auction', r['auction_id']) for r in rounds):
             report['ignored'] += 1
             continue
+        if len({district_of(r) for r in rounds}) != 1:
+            report['ignored'] += 1
+            continue
         decisions_consistent = kind != 'asset' or store.promote_auction_source(sid, [str(r['auction_id']) for r in rounds])
         latest = max(rounds, key=lambda r: (r.get('captured_at') or '', str(r['auction_id'])))
         named = [r for r in rounds if (r.get('community_name') or '').strip()]
@@ -39,7 +43,8 @@ def sync_records(path):
             name=name_row.get('community_name') or latest.get('title') or '小区名称缺失',
             community_name_missing=not bool(named), auction_title=latest.get('title'),
             auto_association_disabled=not bool(named) or not decisions_consistent,
-            association_identity_conflict=not decisions_consistent, district='滨江',
+            association_identity_conflict=not decisions_consistent, district=district_of(latest),
+            **{k: latest[k] for k in ('longitude', 'latitude', 'coordinate_system') if k in latest},
             address=latest.get('address') or '', source_url=latest.get('source_url'),
             auction_ids=list(dict.fromkeys(str(r['auction_id']) for r in rounds))))
         report[item['status'] if item['status'] in ('matched', 'ignored') else 'pending'] += 1
@@ -63,6 +68,7 @@ def pending_records(path):
         return [], bool(grouped)
     sources = {(r['source'], r['source_kind'], r['source_id']): r for r in store.sources()}
     pending, needs_sync = [], False
+    homes = targets(store, store.communities()) if any(district_of(r) == '萧山' for r in rows) else None
     for key, rounds in grouped.items():
         source, kind, sid = key
         if store.is_ignored(source, kind, sid) or any(
@@ -76,7 +82,7 @@ def pending_records(path):
             needs_sync = True
         if item['status'] != 'pending':
             continue
-        candidates = store.candidates(item)
+        candidates = store.candidates(item, communities=homes)
         if item.get('association_identity_conflict'):
             reason = '旧拍卖轮次存在独立关联决定，请人工核对房产归属'
         elif item.get('auto_association_disabled'):

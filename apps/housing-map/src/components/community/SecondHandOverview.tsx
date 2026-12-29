@@ -2,10 +2,12 @@
 
 import { useEffect, useState, type MouseEvent, type TouchEvent } from 'react';
 import { compareNumericMissingLast } from '../../lib/rental-dashboard';
+import { DISTRICTS, type DistrictFilter as District } from '../../lib/coverage';
 import { buildDetailUrl } from '../../lib/price-detail-links';
 import styles from './SecondHandOverview.module.css';
 
 type Row = {
+  district: Exclude<District, 'all'>;
   community_id: string; community_name: string; street: string | null;
   deal_avg_price: number | null; deal_month: string | null; mom_percent: number | null;
   deal_count: number | null; counts_captured_at: string | null;
@@ -93,6 +95,7 @@ function Sparkline({ trend }: { trend: { month: string; avg_price: number }[] })
 // 区域走势图: 每条线一个街道, 同月收录小区等权平均; 参与小区数逐月不同, 只作趋势参考。
 const STREET_COLORS: Record<string, string> = {
   西兴: '#17664e', 长河: '#3B76D2', 浦沿: '#D94F7E', 滨盛: '#DE8F0E',
+  盈丰: '#8148bd', 北干: '#008f9c', 城厢: '#ad4828', 闻堰: '#737e19',
 };
 
 type TrendPoint = { month: string; avg_price: number; community_count: number };
@@ -264,8 +267,19 @@ function MomTag({ value, prefix = '环比', lowSample = false }: { value: number
   return <span className={`${styles.mom} ${cls}`}>{prefix} {arrow} {magnitude.format(Math.abs(value))}%</span>;
 }
 
-export function SecondHandOverviewView({ data, onOpenPriceDetail, globalQuery, onGlobalQueryChange }: {
+function DistrictSwitch({ district, onChange }: { district: District; onChange: (value: District) => void }) {
+  return <div className={styles.rangeSwitch} role="group" aria-label="二手房统计区域">
+    {DISTRICTS.map(value => <button key={value} type="button"
+      aria-pressed={district === value} onClick={() => onChange(value)}>
+      {value === 'all' ? '全部' : value}
+    </button>)}
+  </div>;
+}
+
+export function SecondHandOverviewView({ data, district = '滨江', onDistrictChange, onOpenPriceDetail, globalQuery, onGlobalQueryChange }: {
   data: Overview;
+  district?: District;
+  onDistrictChange?: (value: District) => void;
   // 应用内打开价格详情(签 getSource=signed); 未传时退化为普通锚点跳独立页。
   onOpenPriceDetail?: (communityId: string, month: string | null) => void;
   // F1: 与顶部全局搜索双向同步——两个输入框是同一个查询，不再出现"其中一个被静默忽略"
@@ -297,7 +311,8 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail, globalQuery, o
   const signings = data.latest_signings;
   return <main className={styles.overview}>
     <header className={styles.header}>
-      <h1>滨江二手房全览</h1>
+      <h1>二手房全览</h1>
+      {onDistrictChange && <DistrictSwitch district={district} onChange={onDistrictChange} />}
       <span className={styles.headerMeta}>
         数据来源：透明售房网 · 区域统计月份：{data.month ?? '—'}
         {signings && <span className={styles.signingsChip}>
@@ -307,10 +322,11 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail, globalQuery, o
         </span>}
       </span>
     </header>
-    {/* 顶部卡片区: 4 街道卡, auto-fit 自适应换行 */}
     <section aria-label="各街道成交概览">
-      {/* F7: 街道(行政)与看板里的板块(数据划分)是两套口径, 给一行说明避免混用 */}
-      <p className={styles.streetHint} style={{ margin: '0 0 8px', fontSize: '12px', color: 'var(--text-muted)' }}>按行政街道统计；数据看板的「板块」是另一套划分（滨江 4 + 萧山 4），两处口径不同。</p>
+      <p className={styles.note}>
+        {district !== '萧山' && '滨江按街道和滨盛板块分组。'}
+        {district !== '滨江' && '萧山仅统计与滨江接壤的街道，按小区坐标归属。'}
+      </p>
       {/* F6: 全部街道都没有价格与套数时, 一排灰卡没有信息量, 给一句说明 */}
       {data.streets.every(item => item.current.avg_price === null && item.current.deal_count === null
         && item.previous.avg_price === null && item.previous.deal_count === null)
@@ -380,7 +396,7 @@ export function SecondHandOverviewView({ data, onOpenPriceDetail, globalQuery, o
             return <tr key={row.community_id} className={allMissing ? styles.rowAllMissing : undefined}>
             {/* data-label: 窄屏堆叠卡片模式用（与法拍/收录表同款），桌面端无感 */}
             <th scope="row" data-label="小区">{row.community_name}</th>
-            <td data-label="街道">{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
+            <td data-label="街道">{district === 'all' && row.district + ' · '}{row.street ?? <span className={styles.streetPending} title="地址证据无法唯一确定街道归属">待确认</span>}</td>
             <td data-label="均价走势">{row.price_trend && row.price_trend.length >= 2
               ? <a className={styles.trendLink}
                 href={buildDetailUrl(row.community_id, 'signed', { month: row.deal_month })}
@@ -414,25 +430,34 @@ export default function SecondHandOverview({ onOpenPriceDetail, globalQuery, onG
   globalQuery?: string;
   onGlobalQueryChange?: (value: string) => void;
 } = {}) {
-  const [result, setResult] = useState<{ data: Overview | null } | null>(null);
+  const [district, setDistrict] = useState<District>('滨江');
+  const [result, setResult] = useState<{ district: District; data: Overview | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/api/map/second-hand-overview', { signal: controller.signal, cache: 'no-store' });
+        const response = await fetch(`/api/map/second-hand-overview?district=${encodeURIComponent(district)}`, { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) throw new Error('overview request failed');
         const payload = await response.json();
         if (payload?.success !== true || !Array.isArray(payload.data?.streets) || !Array.isArray(payload.data?.rows)) throw new Error('invalid overview payload');
-        if (!controller.signal.aborted) setResult({ data: payload.data });
+        if (!controller.signal.aborted) setResult({ district, data: payload.data });
       } catch {
-        if (!controller.signal.aborted) setResult({ data: null });
+        if (!controller.signal.aborted) setResult({ district, data: null });
       }
     }
     void load();
     return () => controller.abort();
-  }, [attempt]);
-  if (!result) return <p className={styles.empty} role="status">正在加载二手房全览…</p>;
-  if (!result.data) return <div className={styles.empty} role="status">二手房全览暂时无法加载。 <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</button></div>;
-  return <SecondHandOverviewView data={result.data} onOpenPriceDetail={onOpenPriceDetail} globalQuery={globalQuery} onGlobalQueryChange={onGlobalQueryChange} />;
+  }, [attempt, district]);
+  if (result?.district !== district || !result.data) return <main className={styles.overview}>
+    <header className={styles.header}>
+      <h1>二手房全览</h1>
+      <DistrictSwitch district={district} onChange={setDistrict} />
+    </header>
+    {result?.district !== district
+      ? <p className={styles.empty} role="status">正在加载二手房全览…</p>
+      : <div className={styles.empty} role="status">二手房全览暂时无法加载。 <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</button></div>}
+  </main>;
+  return <SecondHandOverviewView key={district} district={district} onDistrictChange={setDistrict}
+    data={result.data} onOpenPriceDetail={onOpenPriceDetail} globalQuery={globalQuery} onGlobalQueryChange={onGlobalQueryChange} />;
 }

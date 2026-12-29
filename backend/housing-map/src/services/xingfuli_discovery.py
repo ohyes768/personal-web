@@ -113,7 +113,7 @@ def phase_of(name):
 
 def address_district(address):
     """Administrative district the platform address names, if any."""
-    match = re.search(r'([一-龥]{2,4}区)', str(address or ''))
+    match = re.search(r'((?:滨江|萧山|上城|拱墅|西湖|钱塘|余杭|临平|富阳|临安)区)', str(address or ''))
     return match.group(1) if match else ''
 
 

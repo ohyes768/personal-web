@@ -8,8 +8,13 @@ import { XingfuliProbe } from './XingfuliProbe';
 
 type Candidate = { id: string; name: string; address?: string; district?: string; similarity?: number; manual_selectable?: boolean; manual_scope?: string };
 export type RentalReview = { community_id: string; community_name: string; reason: string;
+  district?: string; coverage_street?: string | null;
   message?: string; address?: string; candidates: Candidate[];
   candidate_count?: number; selectable_count?: number; selection_reason?: string };
+function locationText(entry: RentalReview) {
+  return [entry.district, entry.coverage_street, entry.address].filter(Boolean).join(' · ');
+}
+
 const reasons: Record<string, string> = { needs_selection: '请选择对应小区', missing: '暂无租金来源', no_listings: '暂无在租房源',
   search_failed: '来源查找失败', search_deferred: '未查完或未查询，可继续匹配', skipped: '已跳过' };
 const filterLabels: Record<string, string> = { needs_selection: '待选择', missing: '未找到', no_listings: '暂无在租',
@@ -32,6 +37,7 @@ export function RentalCandidateChoice({ item }: {
 }) {
   return <div className="directory-candidate">
     <h4>{item.community_name} · {reasons[item.reason] || '待处理'}</h4>
+    {locationText(item) && <p>{locationText(item)}</p>}
     {item.message && <p className="directory-warning">{item.message}</p>}
     <p className="directory-muted">在下方核对幸福里主页的名称、地址和范围；拿不准可以跳过。</p>
   </div>;
@@ -46,7 +52,7 @@ export function RentalSelectionTable({ items, onReview }: {
       const total = entry.candidate_count ?? entry.candidates.length;
       const names = entry.candidates.slice(0, 2).map(c => c.name).join('、');
       return <tr key={entry.community_id}>
-        <td data-label="小区"><strong>{entry.community_name}</strong><small>{entry.address || '地址待补充'}</small></td>
+        <td data-label="小区"><strong>{entry.community_name}</strong><small>{locationText(entry) || '地址待补充'}</small></td>
         <td data-label="候选情况">{total ? `${total} 个候选` : '候选资料待刷新'}
           {entry.selectable_count !== undefined && total > 0 && <small>{entry.selectable_count} 个可人工选择</small>}
           {names && <small>{names}{total > 2 ? `等，共 ${total} 个` : ''}</small>}</td>
@@ -63,6 +69,7 @@ const ALL_FILTER = 'all';
 export default function RentalAssociationReview({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<RentalReview[]>([]);
   const [associatedCount, setAssociatedCount] = useState(0);
+  const [district, setDistrict] = useState('');
   const [reasonFilter, setReasonFilter] = useState(ALL_FILTER);
   const [selectedCommunity, setSelectedCommunity] = useState('');
   const [candidate, setCandidate] = useState('');
@@ -84,13 +91,14 @@ export default function RentalAssociationReview({ onChanged }: { onChanged?: () 
     return () => { controller.abort(); window.removeEventListener('housing-rental-data-changed', changed); };
   }, [load]);
   const counts: Record<string, number> = {};
-  for (const entry of items) counts[entry.reason] = (counts[entry.reason] || 0) + 1;
-  const visible = reasonFilter === ALL_FILTER ? items : items.filter(i => i.reason === reasonFilter);
+  const scoped = district ? items.filter(i => i.district?.replace(/区$/, '') === district) : items;
+  for (const entry of scoped) counts[entry.reason] = (counts[entry.reason] || 0) + 1;
+  const visible = reasonFilter === ALL_FILTER ? scoped : scoped.filter(i => i.reason === reasonFilter);
   const item = visible.find(i => i.community_id === selectedCommunity);
   function pickFilter(reason: string) { setReasonFilter(reason); setSelectedCommunity(''); setCandidate(''); }
   // F5: 与收录审核同一套 SubTabs (tablist 语义), 不再各写一份 role=group
   const filterTabs: [string, string, number | undefined][] = [
-    [ALL_FILTER, '全部', items.length],
+    [ALL_FILTER, '全部', scoped.length],
     ...filterOrder.filter(reason => (counts[reason] || 0) > 0)
       .map(reason => [reason, filterLabels[reason], counts[reason]] as [string, string, number | undefined]),
   ];
@@ -115,11 +123,16 @@ export default function RentalAssociationReview({ onChanged }: { onChanged?: () 
       {/* F11: 只渲染有数据的分类页签 + 全部, 不再让 6 个「（0）」同屏; F5: 标准 tablist 语义 */}
       <SubTabs tabs={filterTabs} active={reasonFilter} onChange={pickFilter} label="租金分类" />
       <div className="directory-tabs-row-actions">
+        <label className="directory-filter-field"><span>区域</span>
+          <select className="select-input" value={district} onChange={e => { setDistrict(e.target.value); pickFilter(ALL_FILTER); }}>
+            <option value="">全部区域</option><option value="滨江">滨江</option><option value="萧山">萧山接壤街道</option>
+          </select>
+        </label>
         <button type="button" className="btn btn-secondary directory-refresh" aria-label="刷新清单" title="刷新清单" onClick={() => void load()}>↻</button>
       </div>
     </div>
     {/* F4: 「已采集」是清单统计不是操作, 放页签行脚注, 不与刷新按钮挤在同一行动作区 */}
-    <p className="directory-muted" style={{ margin: '6px 0 0', fontSize: '12px' }} title="已关联幸福里租金来源的小区数（含等待下一轮采集）">已采集（{associatedCount}）</p>
+    <p className="directory-muted" style={{ margin: '6px 0 0', fontSize: '12px' }} title="已关联幸福里租金来源的小区数（含等待下一轮采集）">全部区域已关联（{associatedCount}）</p>
     {error && !item && <p role="alert" className="directory-warning">{error}</p>}
     {visible.length ? <div className="directory-workspace"><div className="directory-list-panel">
       {reasonFilter === 'needs_selection' ? <RentalSelectionTable items={visible} onReview={id => { setSelectedCommunity(id); setCandidate(''); }} />
@@ -128,7 +141,7 @@ export default function RentalAssociationReview({ onChanged }: { onChanged?: () 
         return <button key={entry.community_id} type="button"
           aria-pressed={selectedCommunity === entry.community_id}
           onClick={() => { setSelectedCommunity(entry.community_id === selectedCommunity ? '' : entry.community_id); setCandidate(''); }}>
-          <span>{entry.community_name}</span><small>{filterLabels[entry.reason] || entry.reason}{top > 0 ? ` · ${Math.round(top * 100)}%` : ''}</small></button>;
+          <span>{entry.community_name}</span>{entry.district && <small>{[entry.district, entry.coverage_street].filter(Boolean).join(' · ')}</small>}<small>{filterLabels[entry.reason] || entry.reason}{top > 0 ? ` · ${Math.round(top * 100)}%` : ''}</small></button>;
       })}</div>}
     </div>
       {item && <DirectoryDialog title={item.community_name} onClose={() => { setSelectedCommunity(''); setCandidate(''); }}

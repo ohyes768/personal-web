@@ -7,7 +7,7 @@ export type AppTab = 'map' | 'dashboard' | 'market' | 'auction' | 'prices' | 're
 const tabs: { key: AppTab; label: string }[] = [
   { key: 'map', label: '地图查看' },
   { key: 'dashboard', label: '数据看板' },
-  { key: 'market', label: '滨江二手房全览' },
+  { key: 'market', label: '二手房全览' },
   { key: 'auction', label: '法拍数据' },
   // 价格详情通常由小区卡片点入; 有打开的详情时显示页签，让"切回别处再回来"不用重新点卡片。
   { key: 'prices', label: '价格详情' },

@@ -22,12 +22,13 @@ test('list preserves unmatched rounds and hides non-deal prices and unsafe links
   const html = renderToStaticMarkup(React.createElement(AuctionListContent, { onView: () => {}, data: {
     available: true, overall_total: 4, total: 2, records: [
       { source: 'laipai', auction_id: '1', title: '<住宅>', status: 'todo', area_m2: null, deal_price_yuan: 9999999, original_url: 'javascript:alert(1)', risk_notes: { rent_desc: '<script>风险</script>' } },
-      { source: 'laipai', auction_id: '2', title: '已成交', status: 'done', area_m2: 149.3, deal_price_yuan: 4760000, deal_unit_price: 31882, community_id: 'c', community_display_name: '花园' }
+      { source: 'laipai', auction_id: '2', district: '萧山区', coverage_street: '城厢', title: '已成交', status: 'done', area_m2: 149.3, deal_price_yuan: 4760000, deal_unit_price: 31882, community_id: 'c', community_display_name: '花园' }
     ]
   }}));
   assert.match(html, /累计 4 条拍卖记录/);
   assert.match(html, /未关联小区/);
   assert.match(html, /面积未知/);
+  assert.match(html, /萧山区 · 城厢/);
   assert.match(html, /476.00万/);
   assert.match(html, /31,882/);
   assert.match(html, /地图查看/);

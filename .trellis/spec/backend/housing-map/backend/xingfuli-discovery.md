@@ -296,3 +296,44 @@ GET `/rentals/association-tasks` 返回体增加顶层 `associated_count:int` = 
 `test_review_api_reports_associated_count`（test_rental_association_flow.py）断言绑定1个来源后 items 只剩其余小区且 associated_count==1。
 ### Wrong vs Correct
 Wrong：把"已采集"做成disabled筛选按钮（假按钮），或把人工跳过计入已采集。Correct：静态只读标签加悬浮说明写明口径。
+
+## 萧山接壤街道的租金来源资格与区域冲突（2026-12-29）
+
+### Scope
+滨江规则不变。萧山只有盈丰、北干、城厢、闻堰四个街道能发现、绑定、采集幸福里租金：以 GCJ-02 坐标落在围栏内为准（目录视图的 `coverage_street`），透明售房网板块名、平台地址文字都不算归属证据。
+### Signatures
+- `association.rental_area(community) -> bool`：滨江恒 True；萧山要求 `coverage_street` 非空。
+- `association.eligible_communities(registry)`：两种模式都返回目录视图（带 `coverage_street`），第二个返回值是视图条数。
+- `association.check_rental_binding(registry, db, community)`：在关联事务内重算萧山小区的当前准入，失败抛 `ValueError`。
+- `providers.rental_region_conflicts(community, source) -> list[str]`：唯一的区域否决实现，候选评估（`evaluate`）、绑定（`bind_source`）、台账关联（`_associate`）和历史关联复核共用。
+- `providers.active_sources(registry, *, include_conflicts=False)`：默认剔除区域冲突或已不再合格的萧山绑定；`include_conflicts=True` 只供来源管理页展示与解除。
+- `xingfuli_discovery.address_district`：只识别杭州真实行政区名（滨江/萧山/上城/拱墅/西湖/钱塘/余杭/临平/富阳/临安 + "区"）。
+- `core.coverage.XIAOSHAN_STREET_PATTERN`：匹配地址里的"北干街道""瓜沥镇"，返回裸街道名；必须覆盖萧山**全部**街道和镇，法拍与租金共用。
+### Contracts
+一条萧山来源与目录小区冲突，任一成立即否决：
+1. 平台地址的行政区 ≠ 目录行政区；
+2. 平台区域字段 ≠ 目录行政区；
+3. 平台带 GCJ-02 坐标时，坐标所在街道 ≠ 目录 `coverage_street`，或坐标不在四街道内；
+4. 地址里出现的街道/镇名 ≠ 目标街道（宁围、蜀山等非接壤街道同样算冲突）；
+5. 既无坐标，也无平台区域或地址行政区可核对。
+
+- 名称一致不能覆盖区域冲突；`xingfuli_pilots` 的试点按 district 匹配目录小区。绑定记录写入不带"区"的 `district`。
+- 被否决的既有绑定**保留在台账**：来源管理页仍显示"已关联"，但不进入刷新范围、租售比历史和全览统计；改绑前必须先解除原关联（台账的"一小区一幸福里来源"约束仍生效）。
+- `load_yield_history` 对萧山只采用与当前有效来源一致的 run 样本；没有有效来源直接返回 `available: False`。
+### Validation / Errors
+| 条件 | 结果 |
+|---|---|
+| 萧山小区未定位或坐标在四街道外 | 不在待处理清单；`check_rental_binding` 抛"请先核实小区位置是否位于萧山接壤街道" |
+| 候选触发任一冲突 | `evaluate` 返回 conflicts，`selectable=False`、`strong=False`；`bind_source`/`_associate` 抛第一条冲突 |
+| 既有绑定后来出现冲突 | 不出现在 `active_sources(registry)`，出现在 `active_sources(registry, include_conflicts=True)` |
+| 同一小区已有幸福里来源再绑 | "该小区已有幸福里关联，请先解除原关联" |
+| 同名小区分属两区 | 滨江的小区不能匹配萧山的试点或候选 |
+### Cases
+- Good：目录小区在北干，平台坐标在北干、地址"萧山区北干街道…" → 无冲突。
+- Base：平台无坐标，区域"萧山区"、地址"萧山区金城路1号"，目录在北干 → 仅凭区域证据放行。
+- Bad：目录在北干，地址写"萧山区宁围街道…"（坐标仍在北干）→ 冲突，名称一致也不可选。
+### Tests
+`tests/test_xiaoshan_rental.py`：未定位时资格为空；定位后发现→绑定→刷新全链路且 `load_verified_mappings` 只含有效来源；小区重新定位到四街道外后映射清空而 `include_conflicts=True` 仍可见；六种区域变化（坐标出界、宁围街道地址、滨江区、带"市"前缀的滨江地址、无坐标、无任何证据）均不可选且关联抛错；试点必须匹配已知行政区。
+### Wrong vs Correct
+Wrong：`from src.core.coverage import XIAOSHAN_STREET_PATTERN` 这类跨模块常量只写导入不写定义，或各模块各抄一份街道清单。Correct：街道匹配模式只定义在 `core/coverage.py`，由围栏字典和一份非接壤街道名单生成；改接壤范围时两处自动同步。
+Wrong：区域否决只在候选评估时做，历史绑定不再复核。Correct：候选、绑定、台账关联、`active_sources` 四处调用同一个 `rental_region_conflicts`。

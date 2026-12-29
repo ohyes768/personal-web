@@ -15,6 +15,7 @@ export interface SourceCommunity {
   community_alias?: string;
   district?: string;
   subdistrict?: string;
+  coverage_street?: string | null;
   mapping?: RentalSource | null;
   candidate_count?: number;
 }

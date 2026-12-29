@@ -302,3 +302,76 @@ def test_newhouse_review_member_keeps_type_without_legacy_leak():
     assert classify_sources([record], legacy) == 'pending', 'project 来源无用途时不得继承小区历史类型'
     typed = {**record, 'property_type': '住宅', 'property_type_checked_at': '2026-01-01T00:00:00+00:00'}
     assert classify_sources([typed], legacy) == 'residential'
+
+
+@pytest.mark.parametrize('plate', ['钱江世纪城', '萧山市北', '萧山老城区', '萧山新区', '萧山湘湖', '闻堰', '宁围'])
+def test_xiaoshan_project_discovery_uses_real_index_plates_and_district(tmp_path, monkeypatch, plate):
+    store = CommunityRegistry(tmp_path / 'registry.sqlite3')
+    project = dict(XIAOSHAN, siteid=330181, districtname='萧山区', areaname=plate)
+    outside = dict(project, propertyid=9876, areaname='萧山科技城')
+    missing = dict(project, propertyid=7654, areaname=None)
+    index = 'var data_auto = ' + json.dumps([project, outside, missing])
+    calls = []
+
+    def fetch(url, timeout):
+        calls.append(url)
+        if url == PROJECT_INDEX_URL:
+            return index
+        return page('萧然府', address='杭州市萧山区金城路66号').replace('滨江楼盘', '萧山区楼盘')
+
+    # A namesake in Binjiang must not suppress discovery in Xiaoshan.
+    store.ingest(dict(source='tmsf', source_kind='community', source_id='7', district='滨江', name='萧然府'))
+    patch(monkeypatch, SimpleNamespace(fetch_text=fetch, close=lambda: None), [])
+    collect_names(store, ['tmsf'])
+    row, = project_rows(store).values()
+    assert (row['district'], row['subdistrict'], row['project_siteid']) == ('萧山', plate, '330181')
+    assert row['market_state'] == 'new_house' and row['property_type'] == '住宅'
+    assert calls == [PROJECT_INDEX_URL, row['source_url']]
+    assert row['source_url'].endswith('/property_330181_3000000004_infoUpgrade.htm')
+
+
+@pytest.mark.parametrize('mode', ['retry_failed', 'continue'])
+def test_xiaoshan_project_resume_uses_saved_identity_and_checks_detail(tmp_path, monkeypatch, mode):
+    store = CommunityRegistry(tmp_path / 'registry.sqlite3')
+    record = dict(source='tmsf', source_kind='project', source_id='310', district='萧山', name='萧然府',
+                  subdistrict='萧山市北', project_siteid='330181', project_id='310', property_type_error='timeout',
+                  project_sale_status='待售', market_state='new_house', aliases=['萧然花园'])
+    store.ingest(record)
+    store.ingest(dict(record, source_id='311', subdistrict='义桥'))
+    calls = []
+
+    def fetch(url, timeout):
+        calls.append(url)
+        return page('萧然花园', address='杭州市萧山区金城路66号').replace('滨江楼盘', '萧山楼盘')
+
+    patch(monkeypatch, SimpleNamespace(fetch_text=fetch, close=lambda: None), [])
+    collect_names(store, ['tmsf'], mode=mode)
+    assert calls == ['https://www.tmsf.com/newhouse/property_330181_310_infoUpgrade.htm']
+    row = project_rows(store)['310']
+    assert row['district'] == '萧山' and row['property_type'] == '住宅' and not row.get('property_type_error')
+
+
+@pytest.mark.parametrize('source', ['xingfuli', 'laipai', 'fang'])
+def test_xiaoshan_newhouse_requires_authoritative_location(tmp_path, source):
+    store = CommunityRegistry(tmp_path / 'registry.sqlite3')
+    address = '杭州市萧山区金城路66号'
+    cid = store.create('萧然府', district='萧山', address=address)['community_id']
+    project = store.ingest(dict(source='tmsf', source_kind='project', source_id='310', district='萧山',
+                                name='萧然府', project_id='310', project_sale_status='在售', market_state='new_house',
+                                property_type='住宅', address=address, address_origin='source_detail'))
+    store.associate(project['id'], cid)
+    store.decide_admission(cid, 'admit', revision=1, property_type='住宅')
+    # Historical bindings can predate the current association guards (including retired Fang).
+    with store.db() as db:
+        db.execute("INSERT INTO sources(id,source,kind,sid,payload,cid,status) VALUES(?,?,?,?,?,?,?)",
+                   ('legacy', source, 'community', '2', json.dumps(dict(
+                       district='萧山', name='萧然府', address=address, longitude=120.246,
+                       latitude=30.238, coordinate_system='gcj02')), cid, 'matched'))
+    view, = community_views(store, tmp_path)
+    assert view['admission_state'] != 'admitted' and view['coverage_street'] is None
+    for x, y, expected in [(120.28, 30.245, None), (120.265, 30.168, '北干')]:
+        view, = community_views(store, tmp_path, coordinates={
+            cid: dict(longitude=x, latitude=y, coordinate_system='gcj02', formatted_address=address)})
+        assert view['coverage_street'] == expected
+        assert (view['map_status'] == 'displayed') == bool(expected)
+        assert view['market_state'] == 'new_house'

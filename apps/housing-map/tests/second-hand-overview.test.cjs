@@ -29,6 +29,19 @@ const data = {
   rows,
 };
 
+test('district selection exposes the active scope and distinguishes the same name across districts', () => {
+  const render = district => renderToStaticMarkup(React.createElement(SecondHandOverviewView, {
+    data: { ...data, rows: [{ ...rows[0], district: '萧山', street: '北干' }, { ...rows[0], community_id: 'c', district: '滨江' }] },
+    district, onDistrictChange: () => {},
+  }));
+  assert.match(render('萧山'), /aria-pressed="true">萧山/);
+  const html = render('all');
+  assert.match(html, /二手房统计区域/);
+  assert.match(html, /萧山仅统计与滨江接壤的街道/);
+  assert.match(html, /萧山 · 北干/);
+  assert.match(html, /滨江 · 西兴/);
+});
+
 test('street cards render dual-month comparison with prices, counts, signings and mom', () => {
   const empty = { avg_price: null, community_count: 0, deal_count: null, captured_date: null };
   const dual = renderToStaticMarkup(React.createElement(SecondHandOverviewView, { data: {

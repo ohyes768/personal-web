@@ -1,6 +1,8 @@
 # Housing-map backend
 
 ## Pre-Development Checklist
+- Read [Service coverage](./coverage-scope.md) before adding any area check, widening/narrowing the covered streets or adding a data source. It defines Binjiang plus the four adjoining Xiaoshan streets, the plate-vs-street distinction and the single entry points (`in_tmsf_scope`, `coverage_street`, `xiaoshan_street`).
+- Read [Auction sources](./auction-sources.md) before changing auction collection, area evidence, association, list filters or discount statistics. It defines the upstream `location_xy` contract, the strict Xiaoshan keep rule and per-district statistics.
 - Read [Boundary generation workflow](./boundary-workflow.md) before changing missing-boundary detection, the manual confirmation overlay, candidate apply/revert, or the "?" placeholder on the map. It defines the base+overlay data model, the public no-token routes, and the single definition of a displayable boundary.
 - Read [Candidate-to-admission pipeline v2](./collection-pipeline.md) before changing the versioned candidate identity, selected-POI use evidence, strict admission or full re-review migration. It supersedes v1 position/use behavior only after explicit activation.
 - Read [Amap position status](./directory-position.md) for catalog POI states, per-community query/confirmation, historical coordinates and manual position protection.

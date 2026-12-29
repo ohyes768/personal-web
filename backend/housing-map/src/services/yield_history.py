@@ -32,7 +32,7 @@ def _round(value, digits=2):
     return round(value, digits) if value is not None else None
 
 
-def _load_runs(rentals_dir: Path, community_id: str):
+def _load_runs(rentals_dir: Path, community_id: str, *, mapping=None):
     """(published_at, samples) 升序列表；单个 run 文件损坏跳过，不拖垮整条曲线。"""
     runs_dir = Path(rentals_dir) / 'runs'
     if not runs_dir.exists():
@@ -54,6 +54,10 @@ def _load_runs(rentals_dir: Path, community_id: str):
         entry = communities.get(community_id) if isinstance(communities, dict) else None
         if not isinstance(entry, dict) or not isinstance(entry.get('samples'), list):
             continue
+        if mapping:
+            from src.services.rental_reference.providers import same_source
+            if not same_source(entry, mapping['source'], mapping['source_id']):
+                continue
         entries.append((published, payload['published_at'], entry['samples']))
     entries.sort(key=lambda item: item[0])
     return entries
@@ -65,15 +69,22 @@ def load_yield_history(community_id: str, *, rentals_dir, price_path, today=None
     from src.services.data_loader import load_communities
 
     registry = existing_registry(price_path.parent, read_only=True)
+    mapping = None
     if registry is not None:
-        if community_id not in {c['community_id'] for c in registry.communities()}:
+        community = next((c for c in registry.communities() if c['community_id'] == community_id), None)
+        if not community:
             raise KeyError(community_id)
+        if (community.get('district') or '').removesuffix('区') == '萧山':
+            from src.services.rental_reference.providers import active_sources
+            mapping = active_sources(registry).get(community_id)
+            if not mapping:
+                return {'community_id': community_id, 'available': False, 'points': []}
     elif community_id not in {str(c.get('community_id')) for c in load_communities()}:
         raise KeyError(community_id)
 
     index = SnapshotIndex(price_path)
     points = []
-    for published, published_at, samples in _load_runs(rentals_dir, community_id):
+    for published, published_at, samples in _load_runs(rentals_dir, community_id, mapping=mapping):
         valid, _audit = select_valid(samples)
         rows = [row for row in valid if area_band_for(row.get('area_m2')) == RENTAL_BAND]
         if not rows:

@@ -53,19 +53,27 @@ def community_exists(community_id: str) -> bool:
 
 @router.get('/rentals/sources')
 def sources():
+    from src.services.community_admission import community_views
     source_store = store()
+    views = community_views(source_store.registry, source_store.registry.path.parent)
     mappings = source_store.all_mappings()
     pending = source_store.pending_counts()
     return {'success': True, 'data': {'communities': [
         {'community_id': c['community_id'], 'community_name': c['community_name'],
-         'district': c.get('district'), 'subdistrict': c.get('subdistrict'),
-         'mapping': mappings.get(c['community_id']), 'candidate_count': pending.get(c['community_id'], 0)} for c in load_communities()]}}
+         'district': c.get('district'), 'subdistrict': c.get('subdistrict'), 'coverage_street': c.get('coverage_street'),
+         'mapping': mappings.get(c['community_id']), 'candidate_count': pending.get(c['community_id'], 0)} for c in views]}}
 
 
 @router.get('/communities/{community_id}/rental-source')
 def source(community_id: str):
     item = community(community_id)
-    return {'success': True, 'data': {**store().get(community_id), 'community': item}}
+    from src.services.community_admission import community_views
+    source_store = store()
+    if (item.get('district') or '').removesuffix('区') == '萧山':
+        views = community_views(source_store.registry, source_store.registry.path.parent)
+        item = {**item, 'coverage_street': next((c.get('coverage_street') for c in views
+                                               if c['community_id'] == community_id), None)}
+    return {'success': True, 'data': {**source_store.get(community_id), 'community': item}}
 
 
 @router.post('/communities/{community_id}/rental-source/search')

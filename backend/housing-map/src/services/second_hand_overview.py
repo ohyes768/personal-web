@@ -7,6 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
+from src.core.boundary import XIAOSHAN_BORDER_BOUNDARIES
 from src.services import price_policy
 from src.services.community_admission import community_views
 from src.services.community_filters import is_real_community
@@ -110,11 +111,14 @@ def _previous_month(month):
     return f'{year:04d}-{number - 1:02d}'
 
 
-def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = None) -> dict:
+def load_second_hand_overview(price_path: Path, *, district: str = '滨江', now: dt.datetime | None = None) -> dict:
     """Compose eligible rows and a single shared month for the street cards."""
     now = now or dt.datetime.now(dt.UTC)
     today = price_policy.shanghai_today(now.astimezone(price_policy.SHANGHAI_TZ).date())
     data_dir = price_path.parent
+    groups = {'滨江': STREETS, '萧山': tuple(XIAOSHAN_BORDER_BOUNDARIES)}
+    districts = groups if district == 'all' else {district: groups[district]}
+    street_names = [name for names in districts.values() for name in names]
     registry = existing_registry(data_dir, read_only=True)
     rows = []
     month = None
@@ -125,12 +129,19 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     # Per-street, per-month signed-count totals for the card's dual-month display.
     street_counts = defaultdict(lambda: defaultdict(int))
     street_count_months = defaultdict(lambda: defaultdict(list))
+    count_observations = {}
     if registry:
-        communities = [community for community in community_views(registry, data_dir, coordinates={})
-                       if community['admission_state'] == 'admitted'
-                       and (community.get('district') or '').removesuffix('区') == '滨江'
-                       and community['market_state'] == 'second_hand'
-                       and is_real_community(community)]
+        # Select masters before reading their snapshots so every aggregate shares
+        # the same population. A portal label alone never qualifies a 萧山 record.
+        communities = []
+        for community in community_views(registry, data_dir, coordinates={} if district == '滨江' else None):
+            area = (community.get('district') or '').removesuffix('区')
+            if area not in districts or community['admission_state'] != 'admitted':
+                continue
+            if area == '萧山' and community.get('coverage_street') not in groups['萧山']:
+                continue
+            if community['market_state'] == 'second_hand' and is_real_community(community):
+                communities.append(community)
         community_ids = {community['community_id'] for community in communities}
         source_owners = {}
         sources = defaultdict(list)
@@ -144,7 +155,8 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         rents = _rent_metrics(data_dir, registry, community_ids, now)
         for community in communities:
             cid = community['community_id']
-            street = _street(community, sources[cid])
+            area = community['district'].removesuffix('区')
+            street = community['coverage_street'] if area == '萧山' else _street(community, sources[cid])
             series = prices[cid]
             deal_month = max(series, default=None)
             if not price_policy.deal_month_is_current(deal_month, today=today):
@@ -165,7 +177,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             price_series = sorted((month, value) for month, (_, value) in prices[cid].items())
             for series_month, series_price in price_series:
                 region_months[series_month].append((street, series_price))
-            rows.append(dict(community_id=cid, community_name=community['community_name'], street=street,
+            rows.append(dict(community_id=cid, community_name=community['community_name'], district=area, street=street,
                              deal_avg_price=price, deal_month=deal_month, mom_percent=mom,
                              deal_count=count, counts_captured_at=counts_captured,
                              rent_to_sale_ratio=ratio if _positive(ratio) else None,
@@ -221,7 +233,7 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
         captures = street_count_months[street].get(target or '', [])
         return max(captures)[:10] if captures else None
 
-    for street in STREETS:
+    for street in street_names:
         current_prices = street_prices[street]
         current_month = month
         previous_month = _previous_month(month) if month else None
@@ -266,15 +278,15 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
             signings_trend.append({'month': m, 'total': month_totals[m],
                                    'captured_date': max(caps)[:10] if caps else None})
     # Region-level monthly average: equal-weight mean of communities priced in that
-    # month, split per street for the four-line chart and overall for the summary.
+    # month, split per street for the chart and overall for the summary.
     # Membership varies month to month (crawls and deal activity differ), so the
     # caller must present this as a trend reference, not exact YoY data.
     region_trend = []
-    street_trends = {street: [] for street in STREETS}
+    street_trends = {street: [] for street in street_names}
     for m, entries in sorted(region_months.items()):
         region_trend.append({'month': m, 'avg_price': int(mean(v for _, v in entries)),
                              'community_count': len(entries)})
-        for street in STREETS:
+        for street in street_names:
             values = [v for s, v in entries if s == street]
             if values:
                 street_trends[street].append({'month': m, 'avg_price': int(mean(values)),
@@ -282,4 +294,4 @@ def load_second_hand_overview(price_path: Path, *, now: dt.datetime | None = Non
     return {'month': month, 'rows': rows, 'streets': streets, 'latest_signings': monthly,
             'signings_trend': signings_trend, 'rent_summary': rent_summary,
             'region_trend': region_trend,
-            'street_trends': [{'name': s, 'points': street_trends[s]} for s in STREETS]}
+            'street_trends': [{'name': s, 'points': street_trends[s]} for s in street_names]}

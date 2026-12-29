@@ -308,6 +308,10 @@ class CommunityRegistry:
                 continue
             district = normalized(record.get('district')).removesuffix('区')
             same_area = bool(district) and district == normalized(c.get('district')).removesuffix('区')
+            if record.get('source') == 'laipai':
+                from src.services.auction_scope import fits
+                if not fits(record, c):
+                    continue
             same_address = bool(normalized(record.get('address'))) and normalized(record.get('address')) == normalized(c.get('address'))
             same_position = False
             if record.get('coordinate_system') == c.get('coordinate_system') == 'gcj02':
@@ -432,6 +436,13 @@ class CommunityRegistry:
                 # 历史关联原样保留：幂等返回，既不迁移也不改写人工审核证据。
                 return
             raise ValueError('房天下来源已退役，不能建立新的关联')
+        if r['source'] == 'xingfuli':
+            from src.services.rental_reference.association import check_rental_binding
+            from src.services.rental_reference.providers import rental_region_conflicts
+            target = check_rental_binding(self, db, self._community(c))
+            conflicts = rental_region_conflicts(target, self._source(r))
+            if conflicts:
+                raise ValueError(conflicts[0])
         from src.services.directory_policy import enabled, eligibility
         directory_mode = enabled(db)
         if directory_mode and r['source'] in {'laipai', 'xingfuli'}:
@@ -440,6 +451,9 @@ class CommunityRegistry:
             a = db.execute('SELECT payload FROM community_admission WHERE cid=?', (cid,)).fetchone()
             if eligibility(self._community(c), members, property_facts(self.path.parent), json.loads(a[0]) if a else {})['admission_state'] != 'admitted':
                 raise ValueError('目标必须是当前已收录住宅')
+        if r['source'] == 'laipai':
+            from src.services.auction_scope import check_binding
+            check_binding(self, db, self._source(r), self._community(c))
         if not review_override and self._review_locked(db, rid):
             raise ValueError('人工审核决定优先，请到待审核小区处理')
         if method == 'auto' and (r['status'] != 'pending' or db.execute(

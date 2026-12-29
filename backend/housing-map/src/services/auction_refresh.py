@@ -5,6 +5,8 @@ import time
 from contextlib import nullcontext
 
 from src.services.auction_fetcher import AuctionClient, normalize_auction, now_iso
+from src.services.auction_scope import DISTRICTS, targets
+from src.services.community_registry import existing_registry
 from src.services.auction_store import AUCTION_PATH, StoreLock, write_store
 from src.services.data_loader import load_communities
 
@@ -25,8 +27,9 @@ def collect_auctions(path=AUCTION_PATH, *, client=None, communities=None, max_pa
     with nullcontext() if reserved_lock else StoreLock(path):
         check()
         client = client or AuctionClient()
-        communities = load_communities() if communities is None else communities
         try:
+            registry = existing_registry(path.parent)
+            communities = targets(registry, load_communities() if communities is None else communities)
             for page in range(1, max_pages + 1):
                 check()
                 data = client.list_page(page)
@@ -45,10 +48,8 @@ def collect_auctions(path=AUCTION_PATH, *, client=None, communities=None, max_pa
                     if aid in seen:
                         continue
                     seen.add(aid)
-                    if str(item.get("area_code")) != "330108":
+                    if str(item.get("area_code")) not in DISTRICTS:
                         continue
-                    from src.services.community_registry import existing_registry
-                    registry = existing_registry(path.parent)
                     if registry and (registry.is_ignored('laipai', 'auction', aid)
                             or registry.is_ignored('laipai', 'asset', str(item.get('object_id')))):
                         continue
@@ -58,6 +59,8 @@ def collect_auctions(path=AUCTION_PATH, *, client=None, communities=None, max_pa
                     detail = client.detail(aid)
                     if str(detail.get("auction_id")) != aid:
                         raise RuntimeError("auction detail identity mismatch")
+                    if str(detail.get("area_code")) != str(item.get("area_code")):
+                        continue
                     row = normalize_auction(detail, communities)
                     if row:
                         rows.append(row)

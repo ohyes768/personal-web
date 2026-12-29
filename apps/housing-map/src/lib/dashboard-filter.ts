@@ -9,6 +9,7 @@ import { getDisplayPrice } from './types';
 import type { Community } from './types';
 import { marketStateOf } from './market-map';
 import { normalizePriceBlock } from './price-freshness';
+import { matchesArea, type DistrictFilter } from './coverage';
 
 // 看板的房源类型筛选值: 三个显式房源类型 + 全部
 export type DashMarketFilter = 'all' | 'second_hand' | 'new_house' | 'unknown';
@@ -44,6 +45,7 @@ export function matchesDashMarket(community: Community, filter: DashMarketFilter
  */
 export interface DashFilterState {
   searchQuery: string;
+  district?: DistrictFilter;
   subdistrict: string;
   priceRange: DashPriceRange;
   scoreRange: DashScoreRange;
@@ -64,7 +66,7 @@ export function filterDashboardCommunities(
   const query = filters.searchQuery.trim().toLowerCase();
   return communities.filter(c => {
     if (!matchesDashMarket(c, filters.market)) return false;
-    if (filters.subdistrict && c.subdistrict !== filters.subdistrict) return false;
+    if (!matchesArea(c, filters.district ?? 'all', filters.subdistrict)) return false;
     if (filters.priceRange) {
       const price = getDisplayPrice(c.price) ?? 0;
       if (filters.priceRange === '0-20000' && (price <= 0 || price >= 20000)) return false;

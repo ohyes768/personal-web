@@ -164,3 +164,21 @@ def test_dirty_records_never_crash_summary(index):
     junk = [{'community_id': 'a', 'status': 'done', 'end_at': 'garbage', 'deal_unit_price': None},
             {'community_id': None, 'status': 'done', 'end_at': '2026-11-01', 'deal_unit_price': -5}]
     assert market_summary(junk, index) == {'sample_count': 0, 'avg_ratio': None}
+
+
+def test_discount_market_samples_are_local_to_the_selected_district(tmp_path, monkeypatch, index):
+    monkeypatch.setattr(auction_history, 'MAPPING_PATH', tmp_path / 'mappings.json')
+    communities = [dict(community_id='a', community_name='同名花园', district='滨江'),
+                   dict(community_id='b', community_name='同名花园', district='萧山区',
+                        coordinate_system='gcj02', longitude=120.265, latitude=30.168)]
+    rows = [dict(deal('a', '2026-10-15', 24000), district='滨江区'),
+            dict(deal('b', '2026-10-15', 22000), district='萧山区',
+                 coordinate_system='gcj02', longitude=120.265, latitude=30.168)]
+    mappings = {('laipai', 'auction_id', row['auction_id']): row['community_id'] for row in rows}
+    for cid, district, ratio in [('a', '滨江', 0.2), ('b', '萧山', -0.1)]:
+        data = auction_history.build_history(rows, communities, mappings, cid, index=index,
+                                             now=dt.datetime(2026, 12, 14, tzinfo=dt.UTC))
+        summary = data['discount_summary']
+        assert summary['market_district'] == district
+        assert summary['market_sample_count'] == 1
+        assert summary['market_avg_ratio'] == pytest.approx(ratio)

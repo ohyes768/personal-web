@@ -409,15 +409,12 @@ def _mapped_entry(current: dict | None, community_id: str, source_ids: dict) -> 
     entry = _entry_of(current, community_id)
     if community_id not in source_ids:
         return None
-    from src.services.community_registry import existing_registry
-    registry = existing_registry(_mappings_path.parent)
-    mapping = active_sources(registry).get(community_id) if registry else None
     # 唯一当前来源是幸福里；快照必须显式带 provider 才能复用，缺 provider 的
     # 旧快照与房天下快照都不参与当前统计。
-    provider = mapping['source'] if mapping else 'xingfuli'
+    provider = 'xingfuli'
     if entry and not same_source(entry, provider, source_ids[community_id]):
         entry = None
-    if not entry and registry:
+    if not entry:
         entry = next((e for e in (current or {}).get('communities', {}).values()
                       if same_source(e, provider, source_ids[community_id])), None)
     return entry
