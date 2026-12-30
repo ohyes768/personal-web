@@ -81,7 +81,9 @@ app.include_router(scheduler_router, prefix="/api/funds")
 # FastAPI 按注册顺序匹配，后注册会被 /{code} 吞掉当基金代码查（404）
 # /replacement/* 同理须在通用 /{code} 之前注册
 from src.api.replacement_routes import router as replacement_router
+from src.api.weekly_report_routes import router as weekly_report_router
 
+app.include_router(weekly_report_router, prefix="/api/funds")
 app.include_router(replacement_router, prefix="/api/funds")
 app.include_router(sharpe_board_router, prefix="/api/funds")
 app.include_router(sharpe_trend_router, prefix="/api/funds")

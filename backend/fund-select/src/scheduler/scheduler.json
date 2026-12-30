@@ -60,6 +60,16 @@
       "cron_human": "每周六 11:45（北京时间）",
       "enabled": true,
       "description": "按雪球同类排名和基金业绩基准检查本地观察名单。静默试跑，仅记录，不推送。"
+    },
+    {
+      "id": "weekly_report_snapshot",
+      "name": "大浪淘基·周报记账快照",
+      "tab": "weekly-report",
+      "target": "weekly_report",
+      "cron": "10 12 * * sat",
+      "cron_human": "每周六 12:10（北京时间）",
+      "enabled": true,
+      "description": "冻结当周纯化主动股基严选池，推进等权净值记账曲线并记录全池风险雷达。"
     }
   ]
 }

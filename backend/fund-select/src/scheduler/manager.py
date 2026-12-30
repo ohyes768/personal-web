@@ -38,11 +38,11 @@ class SchedulerManager:
         settings = json.loads(self.settings_path.read_text(encoding='utf-8')) if self.settings_path.exists() else {}
         for spec in config['jobs']:
             default = spec.get('enabled', True)
-            if spec['target'] != 'replacement_check':
+            if spec['target'] not in ('replacement_check', 'weekly_report'):
                 default = settings.get(LEGACY_JOB_ID, default)
             enabled = settings.get(spec['id'], default)
             spec = {**spec, 'enabled': enabled}
-            if spec['target'] not in ('refresh_tab', 'refresh_managers', 'replacement_check'):
+            if spec['target'] not in ('refresh_tab', 'refresh_managers', 'replacement_check', 'weekly_report'):
                 raise ValueError(f"未知定时任务 target: {spec['target']}")
             self.jobs_meta[spec['id']] = spec
             self.scheduler.add_job(
@@ -93,6 +93,9 @@ class SchedulerManager:
                 elif target == 'replacement_check':
                     from src.scheduler.fund_replacement import replacement_check_sync
                     runner, kwargs = replacement_check_sync, {}
+                elif target == 'weekly_report':
+                    from src.scheduler.weekly_report import weekly_report_snapshot_sync
+                    runner, kwargs = weekly_report_snapshot_sync, {}
                 else:
                     runner, kwargs = refresh_tab_sync, {'tab': self.jobs_meta[job_id]['tab']}
                 result = await asyncio.to_thread(

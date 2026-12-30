@@ -331,3 +331,31 @@ class SharpeBoardObservation(Base):
     evidence_json = Column(Text, nullable=True)  # 筛选字段 + 来源刷新 ID（JSON）
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC),
                         onupdate=lambda: datetime.now(UTC))
+
+
+class WeeklyReportSnapshot(Base):
+    """每周严选股基周报冻结快照与等权净值账本（每周一行，week_start 主键）。
+
+    第 1 期起点 pool_nav = bench_fund_nav = bench_hs300_nav = 1.000；
+    第 N 期严格用第 N-1 期冻结的 pool_codes_json 计算等权周涨跌（零未来函数）。
+    """
+    __tablename__ = "weekly_report_snapshots"
+
+    week_start = Column(String(10), primary_key=True)       # 周一 YYYY-MM-DD（对齐 sharpe_board_weeks）
+    episode_no = Column(Integer, nullable=False, index=True)
+    as_of_date = Column(String(10), nullable=False)         # 统计截止日 YYYY-MM-DD
+    pool_count = Column(Integer, nullable=False, default=0)
+    pool_nav = Column(Float, nullable=False, default=1.0)
+    bench_fund_nav = Column(Float, nullable=False, default=1.0)
+    bench_hs300_nav = Column(Float, nullable=False, default=1.0)
+    pool_weekly_return_pct = Column(Float, nullable=True)
+    bench_fund_weekly_return_pct = Column(Float, nullable=True)
+    bench_hs300_weekly_return_pct = Column(Float, nullable=True)
+    pool_codes_json = Column(Text, nullable=False, default="[]")
+    entered_json = Column(Text, nullable=False, default="[]")
+    exited_json = Column(Text, nullable=False, default="[]")
+    alerts_json = Column(Text, nullable=False, default="[]")
+    payload_json = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at = Column(DateTime, default=lambda: datetime.now(UTC),
+                        onupdate=lambda: datetime.now(UTC))

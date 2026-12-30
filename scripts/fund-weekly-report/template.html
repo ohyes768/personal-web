@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>大浪淘基研究室 · 每周严选股基周报（9:16 正式渲染模板）</title>
+<style>
+  :root {
+    --paper: #FBFAF6;
+    --paper-deep: #F1ECE1;
+    --paper-card: #FFFFFF;
+    --paper-tint: #F7F3EA;
+
+    --ink: #2B2A28;
+    --ink-strong: #171614;
+    --ink-muted: #65615B;
+    --ink-soft: #7E786F;
+
+    --rule: #E6DFD2;
+    --rule-strong: #C9C0B0;
+
+    --accent: #B85C38;
+    --accent-soft: #F8EAE3;
+    --accent-tint: #F6E6DE;
+    --up: #2D5C40;
+    --up-tint: #E5F0E8;
+    --ret: #B84232;
+    --down: #8C3528;
+    --down-mid: #B44332;
+    --down-tint: #F7E8E5;
+    --warn: #A36812;
+    --warn-tint: #FBF0DC;
+    --info: #3A5D7A;
+    --info-tint: #E8EFF5;
+
+    --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+    --font-sans: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Mono", "Consolas", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+
+  .slide-wrap { display: none; }
+  .slide-wrap.active { display: block; }
+
+  /* 核心画布：1080 × 1920（全套 6 页统一视觉与抖音安全区规范） */
+  .video-canvas {
+    width: 1080px; height: 1920px;
+    background: var(--paper); color: var(--ink);
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    padding: 158px 148px 396px 54px;
+    background-image:
+      radial-gradient(circle at 90% 8%, rgba(184, 92, 56, 0.068), transparent 36%),
+      radial-gradient(circle at 8% 76%, rgba(45, 92, 64, 0.05), transparent 32%);
+  }
+  .video-canvas::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 12px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 32%, var(--ink-strong) 32%, var(--ink-strong) 100%);
+  }
+
+  .v-masthead {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 18px; border-bottom: 2.5px solid var(--ink-strong);
+    margin-bottom: 22px; margin-right: -86px;
+  }
+  .v-brand { display: flex; align-items: center; gap: 16px; }
+  .v-seal {
+    width: 44px; height: 44px; border-radius: 8px;
+    background: var(--ink-strong); color: var(--paper);
+    font-family: var(--font-serif); font-size: 27px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .v-brand-name { font-size: 29px; font-weight: 700; color: var(--ink-strong); letter-spacing: 0.05em; }
+  .v-brand-en { font-family: var(--font-mono); font-size: 16px; color: var(--ink-soft); letter-spacing: 0.14em; margin-top: 2px; }
+  .v-issue { text-align: right; }
+  .v-issue-no { font-family: var(--font-mono); font-size: 24px; font-weight: 700; color: var(--accent); }
+  .v-issue-date { font-family: var(--font-mono); font-size: 19px; color: var(--ink-muted); margin-top: 2px; }
+
+  .v-header {
+    margin-bottom: 20px; margin-right: -86px;
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 20px;
+  }
+  .v-eyebrow { font-size: 22px; font-weight: 700; color: var(--accent); letter-spacing: 0.04em; margin-bottom: 6px; }
+  .v-eyebrow.is-red { color: var(--down-mid); }
+  .v-eyebrow.is-safe { color: var(--up); }
+  .v-title { font-family: var(--font-serif); font-size: 54px; font-weight: 700; color: var(--ink-strong); line-height: 1.12; }
+  .v-subtitle { font-size: 22px; color: var(--ink-muted); margin-top: 8px; font-weight: 500; }
+  .v-page-tag {
+    font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--ink-strong);
+    background: var(--paper-deep); padding: 8px 18px; border-radius: 999px; white-space: nowrap;
+  }
+
+  .v-bottom-note {
+    margin-top: auto; padding-top: 14px;
+    font-size: 17px; color: var(--ink-soft);
+    display: flex; justify-content: space-between;
+  }
+
+  /* ==================== P1 封面 ==================== */
+  .p1-pill {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 25px; font-weight: 700; padding: 12px 24px;
+    border-radius: 999px; align-self: flex-start;
+    margin-top: 10px; margin-bottom: 38px; letter-spacing: 0.05em;
+  }
+  .p1-pill::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+  .p1-hero {
+    font-family: var(--font-serif);
+    font-size: 84px; font-weight: 700; line-height: 1.24;
+    color: var(--ink-strong); letter-spacing: -0.01em;
+    margin-bottom: 42px; margin-right: -40px;
+  }
+  .p1-hero .muted { color: var(--ink-muted); font-weight: 500; font-size: 64px; }
+  .p1-hero .giant-num {
+    font-family: var(--font-mono); font-size: 122px; font-weight: 800;
+    color: var(--accent); line-height: 0.95; vertical-align: -8px; margin: 0 10px;
+  }
+  .p1-hook {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-left: 10px solid var(--accent); border-radius: 18px;
+    padding: 30px 34px; margin-bottom: 40px;
+    box-shadow: 0 10px 28px rgba(23, 22, 20, 0.045);
+  }
+  .p1-hook-lbl { font-size: 21px; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; margin-bottom: 12px; }
+  .p1-hook-txt { font-size: 31px; font-weight: 700; color: var(--ink-strong); line-height: 1.48; }
+  .p1-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 36px; }
+  .p1-kpi {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-top: 6px solid var(--ink-strong); border-radius: 18px;
+    padding: 26px 22px 22px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .p1-kpi.hl { border-top-color: var(--accent); }
+  .p1-kpi.green { border-top-color: var(--up); }
+  .p1-kpi-lbl { font-size: 21px; font-weight: 600; color: var(--ink-muted); }
+  .p1-kpi-val { font-family: var(--font-mono); font-size: 54px; font-weight: 800; color: var(--ink-strong); line-height: 1.05; }
+  .p1-kpi.hl .p1-kpi-val { color: var(--accent); }
+  .p1-kpi.green .p1-kpi-val { color: var(--up); }
+  .p1-kpi-sub { font-size: 19px; color: var(--ink-soft); }
+  .p1-bar {
+    background: var(--ink-strong); color: var(--paper);
+    border-radius: 16px; padding: 24px 30px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 25px; font-weight: 700;
+  }
+  .p1-bar .arrow { color: #F2B59A; font-family: var(--font-mono); }
+
+  /* ==================== P2-A 创刊建池漏斗 ==================== */
+  .funnel-card {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-radius: 20px; padding: 24px 28px; margin-bottom: 20px;
+    box-shadow: 0 8px 24px rgba(23, 22, 20, 0.04);
+  }
+  .funnel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .funnel-title { font-size: 24px; font-weight: 700; color: var(--ink-strong); }
+  .funnel-pill {
+    font-family: var(--font-mono); font-size: 19px; font-weight: 700;
+    background: var(--accent-soft); color: var(--accent); padding: 5px 14px; border-radius: 999px;
+  }
+  .funnel-steps { display: flex; flex-direction: column; gap: 13px; }
+  .f-row { display: flex; align-items: center; gap: 16px; }
+  .f-bar-wrap {
+    flex: 1; height: 50px; background: var(--paper-tint); border-radius: 12px;
+    overflow: hidden; position: relative; display: flex; align-items: center;
+  }
+  .f-bar { height: 100%; border-radius: 12px; }
+  .f-bar.b1 { width: 100%; background: #E3DDD1; }
+  .f-bar.b2 { width: 52%; background: #D2C7B5; }
+  .f-bar.b3 { width: 22%; background: #E7C2B1; }
+  .f-bar.b4 { width: 12%; background: rgba(184, 92, 56, 0.24); border-left: 8px solid var(--accent); }
+  .f-bar-txt {
+    position: absolute; left: 16px; font-size: 20px; font-weight: 700; color: var(--ink-strong);
+    white-space: nowrap;
+  }
+  .f-num {
+    width: 158px; text-align: right; font-family: var(--font-mono);
+    font-size: 28px; font-weight: 800; color: var(--ink-strong);
+  }
+  .f-num.hl { color: var(--accent); font-size: 32px; }
+
+  .launch-banner {
+    background: var(--ink-strong); color: var(--paper);
+    border-radius: 18px; padding: 24px 28px; margin-bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center; gap: 20px;
+  }
+  .lb-eyebrow { font-size: 19px; font-weight: 700; color: #F2B59A; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .lb-title { font-family: var(--font-serif); font-size: 33px; font-weight: 700; line-height: 1.25; }
+  .lb-sub { font-size: 19px; color: #CFC8BD; margin-top: 6px; }
+  .lb-nav { text-align: right; flex-shrink: 0; }
+  .lb-nav-lbl { font-size: 18px; color: #CFC8BD; }
+  .lb-nav-val { font-family: var(--font-mono); font-size: 56px; font-weight: 800; color: #F2B59A; line-height: 1; margin-top: 4px; }
+
+  .compare-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .c3-box {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-top: 5px solid var(--up); border-radius: 16px;
+    padding: 20px 18px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .c3-box.hl { border-top-color: var(--accent); }
+  .c3-lbl { font-size: 20px; font-weight: 600; color: var(--ink-muted); }
+  .c3-val { font-family: var(--font-mono); font-size: 42px; font-weight: 800; color: var(--up); line-height: 1.05; }
+  .c3-box.hl .c3-val { color: var(--ret); }
+  .c3-vs { font-size: 18px; color: var(--ink-soft); line-height: 1.35; }
+
+  .next-hook {
+    background: var(--up-tint); border: 1.5px solid #C2DAC8; border-radius: 16px;
+    padding: 18px 24px; font-size: 22px; font-weight: 700; color: var(--up);
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  /* ==================== P2-B 常规曲线验证 ==================== */
+  .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .k-box {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-top: 5px solid var(--ink-strong); border-radius: 16px;
+    padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .k-box.hl { border-top-color: var(--accent); }
+  .k-box.green { border-top-color: var(--up); }
+  .k-lbl { font-size: 19px; font-weight: 600; color: var(--ink-muted); }
+  .k-val { font-family: var(--font-mono); font-size: 44px; font-weight: 800; line-height: 1.05; color: var(--ret); }
+  .k-box.green .k-val { color: var(--up); }
+  .k-sub { font-size: 17px; color: var(--ink-soft); }
+
+  .chart-card {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-radius: 20px; padding: 20px 24px 16px; margin-bottom: 18px;
+    box-shadow: 0 8px 24px rgba(23, 22, 20, 0.04);
+  }
+  .chart-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .chart-title { font-size: 22px; font-weight: 700; color: var(--ink-strong); }
+  .chart-legend { display: flex; gap: 18px; font-size: 18px; font-weight: 700; }
+  .lg-item { display: inline-flex; align-items: center; gap: 8px; }
+  .lg-dot { width: 18px; height: 6px; border-radius: 3px; }
+  .chart-note { font-size: 17px; color: var(--ink-soft); margin-top: 8px; }
+
+  .changes-stack { display: flex; flex-direction: column; gap: 14px; }
+  .ch-box {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-left: 8px solid var(--up); border-radius: 16px; padding: 16px 22px;
+  }
+  .ch-box.out { border-left-color: var(--down); }
+  .ch-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .ch-title { font-size: 22px; font-weight: 700; color: var(--up); }
+  .ch-box.out .ch-title { color: var(--down); }
+  .ch-cnt { font-family: var(--font-mono); font-size: 19px; font-weight: 700; background: var(--up-tint); color: var(--up); padding: 4px 12px; border-radius: 999px; }
+  .ch-box.out .ch-cnt { background: var(--down-tint); color: var(--down); }
+  .ch-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 21px; }
+  .ch-name { font-weight: 700; color: var(--ink-strong); }
+  .ch-reason { font-size: 18px; color: var(--ink-muted); font-weight: 600; }
+
+  /* ==================== P3 / P4 TOP 榜单卡片 ==================== */
+  .card-stack { display: flex; flex-direction: column; gap: 15px; }
+  .fund-card {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-left: 8px solid var(--ink-strong); border-radius: 18px;
+    padding: 17px 24px 16px; box-shadow: 0 8px 24px rgba(23, 22, 20, 0.04);
+  }
+  .fund-card.is-top1 {
+    border-left-color: var(--accent);
+    background: linear-gradient(135deg, #FFFFFF 0%, #FDF8F3 100%);
+    border-color: #E8CFC1;
+  }
+  .fc-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .fc-rank {
+    width: 48px; height: 48px; border-radius: 12px;
+    background: var(--paper-deep); color: var(--ink-strong);
+    font-family: var(--font-mono); font-size: 25px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .fund-card.is-top1 .fc-rank { background: var(--accent); color: #FFF; }
+  .fc-info { flex: 1; min-width: 0; }
+  .fc-name-row { display: flex; align-items: center; gap: 8px; }
+  .fc-name {
+    font-size: 29px; font-weight: 700; color: var(--ink-strong); line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fc-new {
+    font-size: 16px; font-weight: 700; background: var(--up); color: #FFF;
+    padding: 3px 9px; border-radius: 6px; flex-shrink: 0;
+  }
+  .fc-meta {
+    font-family: var(--font-mono); font-size: 18px; color: var(--ink-muted); margin-top: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fc-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
+  .badge-wk {
+    font-family: var(--font-mono); font-size: 17px; font-weight: 700;
+    background: var(--paper-deep); color: var(--ink-strong);
+    padding: 4px 11px; border-radius: 8px; white-space: nowrap;
+  }
+  .badge-rank {
+    font-size: 17px; font-weight: 700; background: var(--up-tint); color: var(--up);
+    padding: 4px 11px; border-radius: 8px; white-space: nowrap;
+  }
+  .badge-rank.is-mid { background: var(--paper-tint); color: var(--ink-muted); }
+  .badge-rank.is-weak { background: var(--warn-tint); color: var(--warn); }
+
+  .fc-metrics {
+    display: grid; grid-template-columns: 1.05fr 1fr 1fr; gap: 14px;
+    padding-top: 12px; border-top: 1px solid var(--rule);
+  }
+  .fm-cell { display: flex; flex-direction: column; gap: 2px; }
+  .fm-lbl { font-size: 17px; color: var(--ink-muted); font-weight: 500; }
+  .fm-val { font-family: var(--font-mono); font-size: 38px; font-weight: 800; line-height: 1.06; color: var(--ink-strong); }
+  .fm-val.is-sharpe { color: var(--accent); }
+  .fm-val.is-ret { color: var(--ret); }
+  .fm-val.is-dd { color: var(--up); }
+
+  /* P4 紧凑态：5 张榜单卡 + 底部 4 维入池红线面板，精确落进 1080×1920 安全区 */
+  #slide-p4 .v-masthead { margin-bottom: 16px; padding-bottom: 14px; }
+  #slide-p4 .v-header { margin-bottom: 14px; }
+  #slide-p4 .v-title { font-size: 48px; }
+  #slide-p4 .v-subtitle { font-size: 20px; margin-top: 5px; }
+  #slide-p4 .card-stack { gap: 10px; }
+  #slide-p4 .fund-card { padding: 11px 20px 10px; border-radius: 15px; }
+  #slide-p4 .fc-head { gap: 12px; margin-bottom: 7px; }
+  #slide-p4 .fc-rank { width: 42px; height: 42px; font-size: 22px; border-radius: 10px; }
+  #slide-p4 .fc-name { font-size: 26px; }
+  #slide-p4 .fc-meta { font-size: 16px; margin-top: 2px; }
+  #slide-p4 .fc-badges { gap: 4px; }
+  #slide-p4 .badge-wk, #slide-p4 .badge-rank { font-size: 15px; padding: 3px 9px; }
+  #slide-p4 .fc-metrics { padding-top: 8px; }
+  #slide-p4 .fm-lbl { font-size: 15px; }
+  #slide-p4 .fm-val { font-size: 31px; }
+
+  /* P4 底部 4 维核心入池红线 */
+  .sieve-panel {
+    margin-top: 12px; background: var(--paper-card);
+    border: 2px solid var(--ink-strong); border-radius: 16px; padding: 13px 18px 14px;
+  }
+  .sieve-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .sieve-title { font-family: var(--font-serif); font-size: 23px; font-weight: 700; color: var(--ink-strong); }
+  .sieve-tag {
+    font-family: var(--font-mono); font-size: 15px; font-weight: 700;
+    background: var(--ink-strong); color: var(--paper); padding: 3px 11px; border-radius: 6px;
+  }
+  .sieve-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .sg-tile {
+    background: var(--paper-tint); border: 1.5px solid var(--rule);
+    border-radius: 12px; padding: 10px 10px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .sg-val { font-family: var(--font-mono); font-size: 28px; font-weight: 800; color: var(--accent); line-height: 1.05; }
+  .sg-name { font-size: 17px; font-weight: 700; color: var(--ink-strong); margin-top: 2px; }
+  .sg-sub { font-size: 14px; color: var(--ink-muted); font-weight: 500; }
+
+  /* ==================== P5 池内风险雷达 & 热门基体检 ==================== */
+  .ledger-strip {
+    background: var(--paper-deep); border-left: 6px solid var(--ink-strong);
+    border-radius: 12px; padding: 12px 18px; margin-bottom: 16px;
+    font-size: 20px; font-weight: 600; color: var(--ink-strong);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .ls-badge {
+    font-family: var(--font-mono); font-size: 17px; font-weight: 700;
+    background: var(--ink-strong); color: var(--paper); padding: 3px 10px; border-radius: 6px; flex-shrink: 0;
+  }
+  .radar-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  .rb-box {
+    border-radius: 14px; padding: 14px 20px;
+    display: flex; justify-content: space-between; align-items: center; border: 1.5px solid transparent;
+  }
+  .rb-box.red { background: var(--down-tint); border-color: #E4C1BA; color: var(--down); }
+  .rb-box.amber { background: var(--warn-tint); border-color: #EAD09B; color: var(--warn); }
+  .rb-box.green { background: var(--up-tint); border-color: #C3DBC9; color: var(--up); }
+  .rb-box.info { background: var(--info-tint); border-color: #BDD0E0; color: var(--info); }
+  .rb-lbl { font-size: 21px; font-weight: 700; }
+  .rb-num { font-family: var(--font-mono); font-size: 42px; font-weight: 800; line-height: 1; }
+
+  .alert-stack { display: flex; flex-direction: column; gap: 15px; margin-bottom: 16px; }
+  .a-card {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-left: 9px solid var(--down-mid); border-radius: 18px;
+    padding: 17px 24px 15px; box-shadow: 0 8px 24px rgba(23, 22, 20, 0.04);
+  }
+  .a-card.is-amber { border-left-color: var(--warn); }
+  .a-card.is-info { border-left-color: var(--info); }
+  .ac-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 11px; }
+  .ac-title-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .ac-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ac-name { font-size: 29px; font-weight: 700; color: var(--ink-strong); line-height: 1.15; }
+  .ac-code { font-family: var(--font-mono); font-size: 18px; color: var(--ink-soft); font-weight: 500; }
+  .id-pill {
+    font-family: var(--font-mono); font-size: 17px; font-weight: 800;
+    padding: 4px 11px; border-radius: 7px; white-space: nowrap;
+  }
+  .id-pill.pool-rank { background: var(--paper-deep); color: var(--ink-strong); border: 1.5px solid var(--rule-strong); }
+  .id-pill.top-alert { background: var(--accent); color: #FFF; }
+  .sev-pill { font-size: 18px; font-weight: 700; padding: 6px 14px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+  .sev-pill.red { background: var(--down-mid); color: #FFF; }
+  .sev-pill.amber { background: var(--warn-tint); color: var(--warn); border: 1.5px solid #E2BC70; }
+  .sev-pill.info { background: var(--info-tint); color: var(--info); }
+
+  .ac-kpis {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+    padding: 11px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 10px;
+  }
+  .ak-cell { display: flex; flex-direction: column; gap: 2px; }
+  .ak-lbl { font-size: 17px; color: var(--ink-muted); font-weight: 500; }
+  .ak-val { font-family: var(--font-mono); font-size: 33px; font-weight: 800; line-height: 1.08; color: var(--down-mid); }
+  .a-card.is-amber .ak-val { color: var(--warn); }
+  .a-card.is-info .ak-val { color: var(--info); }
+  .ak-val.neutral { color: var(--ink-strong); }
+  .ac-action { font-size: 20px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+  .ac-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--down-mid); flex-shrink: 0; }
+  .a-card.is-amber .ac-dot { background: var(--warn); }
+  .a-card.is-info .ac-dot { background: var(--info); }
+
+  .radar-rules {
+    background: var(--ink-strong); color: var(--paper); border-radius: 16px;
+    padding: 17px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  }
+  .rr-item { display: flex; flex-direction: column; gap: 4px; }
+  .rr-k { font-size: 18px; font-weight: 700; color: #F2B59A; }
+  .rr-k.is-red { color: #F29C8F; }
+  .rr-v { font-size: 18px; color: #E4DFD6; font-weight: 500; }
+
+  /* P5-B 热门基体检 */
+  .pool-ok-banner {
+    background: var(--up); color: #FFF; border-radius: 18px;
+    padding: 20px 26px; margin-bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center; gap: 18px;
+  }
+  .pob-tag {
+    display: inline-block; background: rgba(255,255,255,0.18); font-size: 18px; font-weight: 700;
+    padding: 4px 12px; border-radius: 999px; margin-bottom: 6px;
+  }
+  .pob-title { font-family: var(--font-serif); font-size: 35px; font-weight: 700; line-height: 1.15; }
+  .pob-chips { display: flex; gap: 12px; font-size: 19px; color: #D5E8DA; font-weight: 600; margin-top: 6px; }
+  .pob-check {
+    width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,0.14);
+    border: 3px solid #A3D9B5; display: flex; align-items: center; justify-content: center;
+    font-size: 40px; font-weight: 800; color: #A3D9B5; flex-shrink: 0;
+  }
+  .fan-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .fsh-title { font-family: var(--font-serif); font-size: 33px; font-weight: 700; color: var(--ink-strong); display: flex; align-items: center; gap: 10px; }
+  .fsh-bar { width: 8px; height: 30px; border-radius: 4px; background: var(--accent); display: inline-block; }
+  .fsh-badge { font-size: 18px; font-weight: 700; color: var(--accent); background: var(--accent-tint); padding: 6px 14px; border-radius: 999px; }
+  .fan-stack { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; }
+  .fan-card {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-top: 6px solid var(--accent); border-radius: 18px;
+    padding: 18px 24px 16px; box-shadow: 0 8px 24px rgba(23, 22, 20, 0.04);
+  }
+  .fan-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .fan-name { font-size: 29px; font-weight: 700; color: var(--ink-strong); }
+  .fan-code { font-family: var(--font-mono); font-size: 18px; color: var(--ink-soft); margin-left: 8px; }
+  .fan-tag-pill {
+    display: inline-block; margin-top: 5px; font-size: 17px; font-weight: 700;
+    color: var(--accent); background: var(--accent-tint); padding: 3px 11px; border-radius: 6px;
+  }
+  .fan-verdict {
+    font-size: 18px; font-weight: 800; padding: 6px 14px; border-radius: 10px;
+    background: var(--down-tint); color: var(--down-mid); border: 1.5px solid #E4C1BA; white-space: nowrap; flex-shrink: 0;
+  }
+  .fan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+  .fg-box { background: var(--paper-tint); border: 1.5px solid var(--rule); border-radius: 12px; padding: 11px 14px; display: flex; flex-direction: column; gap: 3px; }
+  .fg-box.is-fail { background: var(--down-tint); border-color: #E5C2BB; }
+  .fg-box.is-warn { background: var(--warn-tint); border-color: #EAD09B; }
+  .fg-box.is-pass { background: var(--up-tint); border-color: #C3DBC9; }
+  .fg-lbl { font-size: 16px; color: var(--ink-muted); font-weight: 600; }
+  .fg-val { font-family: var(--font-mono); font-size: 29px; font-weight: 800; color: var(--ink-strong); }
+  .fg-box.is-fail .fg-val { color: var(--down-mid); }
+  .fg-box.is-warn .fg-val { color: var(--warn); }
+  .fg-box.is-pass .fg-val { color: var(--up); }
+  .fg-rule { font-size: 15px; font-weight: 700; color: var(--down); }
+  .fg-box.is-warn .fg-rule { color: var(--warn); }
+  .fg-box.is-pass .fg-rule { color: var(--up); }
+  .fan-summary {
+    font-size: 19px; font-weight: 600; color: var(--ink);
+    display: flex; align-items: center; gap: 10px; padding-top: 11px; border-top: 1px solid var(--rule);
+  }
+  .fan-sum-tag { font-size: 16px; font-weight: 700; background: var(--ink-strong); color: var(--paper); padding: 3px 10px; border-radius: 6px; flex-shrink: 0; }
+  .fan-hook-bar {
+    background: var(--ink-strong); color: var(--paper); border-radius: 16px;
+    padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .fhb-text { font-size: 20px; font-weight: 600; line-height: 1.38; color: #F5F1E9; }
+  .fhb-text strong { color: #F4B99B; }
+  .fhb-pill { font-family: var(--font-mono); font-size: 18px; font-weight: 800; background: var(--accent); color: #FFF; padding: 9px 15px; border-radius: 10px; white-space: nowrap; }
+
+  /* ==================== P6 互动尾页 ==================== */
+  .p6-hero {
+    background: var(--ink-strong); color: var(--paper); border-radius: 24px;
+    padding: 46px 42px; margin-bottom: 30px; position: relative; overflow: hidden;
+  }
+  .p6-hero::after {
+    content: "淘"; position: absolute; right: 26px; bottom: -32px;
+    font-family: var(--font-serif); font-size: 230px; font-weight: 700; color: rgba(255,255,255,0.05); line-height: 1;
+  }
+  .p6-tag {
+    display: inline-block; background: var(--accent); color: #FFF;
+    font-size: 22px; font-weight: 700; padding: 8px 20px; border-radius: 999px; margin-bottom: 22px;
+  }
+  .p6-q { font-family: var(--font-serif); font-size: 56px; font-weight: 700; line-height: 1.24; margin-bottom: 22px; }
+  .p6-sub { font-size: 27px; color: #DDD7CD; line-height: 1.55; max-width: 760px; }
+  .p6-sub strong { color: #F2B59A; }
+  .p6-plan { display: flex; flex-direction: column; gap: 18px; margin-bottom: 28px; }
+  .p6-row {
+    background: var(--paper-card); border: 1.5px solid var(--rule);
+    border-radius: 18px; padding: 22px 26px; display: flex; align-items: center; gap: 22px;
+  }
+  .p6-day {
+    min-width: 140px; text-align: center; background: var(--paper-deep); color: var(--ink-strong);
+    font-size: 22px; font-weight: 800; padding: 12px 14px; border-radius: 12px;
+  }
+  .p6-day.primary { background: var(--accent-soft); color: var(--accent); }
+  .p6-row h3 { font-size: 27px; font-weight: 700; color: var(--ink-strong); margin-bottom: 5px; }
+  .p6-row p { font-size: 20px; color: var(--ink-muted); }
+  .p6-disclaimer {
+    background: var(--paper-tint); border: 1.5px solid var(--rule-strong);
+    border-radius: 16px; padding: 22px 26px; font-size: 20px; color: var(--ink-muted); line-height: 1.58;
+  }
+  .p6-disclaimer strong { color: var(--ink-strong); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+function fmtPct(v, showSign = true) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
+  const n = Number(v);
+  const s = showSign && n > 0 ? '+' : '';
+  return `${s}${n.toFixed(1)}%`;
+}
+function fmtNum(v, digits = 2) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
+  return Number(v).toFixed(digits);
+}
+function fmtBigCount(n) {
+  const num = Number(n || 0);
+  if (num >= 1000) return `${Math.floor(num / 100) * 100}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '+';
+  return String(num);
+}
+
+function masthead(d) {
+  const ep = String(d.meta.episode_no).padStart(2, '0');
+  return `
+    <div class="v-masthead">
+      <div class="v-brand">
+        <div class="v-seal">${esc(d.brand.seal || '淘')}</div>
+        <div>
+          <div class="v-brand-name">${esc(d.brand.name)}</div>
+          <div class="v-brand-en">${esc(d.brand.en)}</div>
+        </div>
+      </div>
+      <div class="v-issue">
+        <div class="v-issue-no">WEEKLY #${ep}</div>
+        <div class="v-issue-date">${esc(d.meta.as_of_date)}</div>
+      </div>
+    </div>`;
+}
+
+function renderP1(d) {
+  const ep = d.meta.episode_no;
+  const isEp1 = d.meta.is_episode_1;
+  const poolCnt = d.pool_stats.count;
+  const uniTxt = fmtBigCount(d.funnel.universe_active_equity);
+  const elimTxt = fmtNum(d.funnel.elimination_rate_pct, 1);
+  const alertTotal = d.risk_radar.counts.total;
+  const hookLbl = isEp1 ? '第 1 期创刊公测' : `第 ${ep} 期公开追踪`;
+  const hookTxt = isEp1
+    ? `净值 1.000 今日建池记账：抗跌能赚 TOP10 名单 + 核心避坑红线 + 全池风险雷达。`
+    : `严选池公开记账第 ${ep} 周：累计 ${fmtPct(d.tracking.pool_cum_return_pct)}（较偏股指数 ${fmtPct(d.tracking.excess_cum_return_pct)}），附最新 TOP10 与风险雷达。`;
+  const kpi2Lbl = isEp1 ? '公开记账' : '累计超额';
+  const kpi2Val = isEp1 ? '1.000' : fmtPct(d.tracking.excess_cum_return_pct);
+  const kpi2Sub = isEp1 ? '今日建池起点' : '对比偏股基金指数';
+  const alertSub = alertTotal === 0 ? '全池三项全绿' : '池内异动如实公示';
+
+  return `
+    <div class="video-canvas" id="slide-p1">
+      ${masthead(d)}
+      <div class="p1-pill">每周更新 · 全市场主动股基严选</div>
+      <div class="p1-hero">
+        <span class="muted">全市场 ${esc(uniTxt)} 只主动股基</span><br/>
+        大浪淘沙只留<br/>
+        <span class="giant-num">${poolCnt}</span>只严选池
+      </div>
+      <div class="p1-hook">
+        <div class="p1-hook-lbl">${esc(hookLbl)}</div>
+        <div class="p1-hook-txt">${esc(hookTxt)}</div>
+      </div>
+      <div class="p1-kpis">
+        <div class="p1-kpi hl">
+          <div class="p1-kpi-lbl">严选在榜</div>
+          <div class="p1-kpi-val">${poolCnt}<span style="font-size:26px;font-weight:600;margin-left:4px;">只</span></div>
+          <div class="p1-kpi-sub">淘汰率 ${elimTxt}%</div>
+        </div>
+        <div class="p1-kpi green">
+          <div class="p1-kpi-lbl">${esc(kpi2Lbl)}</div>
+          <div class="p1-kpi-val">${esc(kpi2Val)}</div>
+          <div class="p1-kpi-sub">${esc(kpi2Sub)}</div>
+        </div>
+        <div class="p1-kpi">
+          <div class="p1-kpi-lbl">风险雷达</div>
+          <div class="p1-kpi-val">${alertTotal}<span style="font-size:26px;font-weight:600;margin-left:4px;">条</span></div>
+          <div class="p1-kpi-sub">${esc(alertSub)}</div>
+        </div>
+      </div>
+      <div class="p1-bar">
+        <span>不荐基 · 不猜大盘 · 公开规则持续验真</span>
+        <span class="arrow">01 / 06 →</span>
+      </div>
+      <div class="v-bottom-note">
+        <span>牛熊大浪淘沙 · 8 道量化硬门槛</span>
+        <span>客观统计 · 不构成投资建议</span>
+      </div>
+    </div>`;
+}
+
+function renderP2(d) {
+  if (d.meta.is_episode_1) {
+    const f = d.funnel;
+    const ps = d.pool_stats;
+    const bm = d.benchmarks.csi_equity_fund || {};
+    const bmRet = bm.ret_3y_pct != null ? fmtPct(bm.ret_3y_pct) : '+15.9%';
+    const bmDd = bm.dd_3y_pct != null ? fmtPct(bm.dd_3y_pct, false) : '-33.3%';
+    return `
+      <div class="video-canvas" id="slide-p2">
+        ${masthead(d)}
+        <div class="v-header">
+          <div>
+            <div class="v-eyebrow">创刊建池 · 公开记账起点</div>
+            <div class="v-title">8 道筛子大浪淘沙</div>
+          </div>
+          <div class="v-page-tag">02 / 06</div>
+        </div>
+        <div class="funnel-card">
+          <div class="funnel-head">
+            <span class="funnel-title">全市场主动权益基漏斗</span>
+            <span class="funnel-pill">淘汰率 ${fmtNum(f.elimination_rate_pct, 1)}%</span>
+          </div>
+          <div class="funnel-steps">
+            <div class="f-row">
+              <div class="f-bar-wrap"><div class="f-bar b1"></div><span class="f-bar-txt">① 全市场主动权益基金</span></div>
+              <div class="f-num">${esc(fmtBigCount(f.universe_active_equity))}</div>
+            </div>
+            <div class="f-row">
+              <div class="f-bar-wrap"><div class="f-bar b2"></div><span class="f-bar-txt">② 规模≥5亿 · 3年收益≥20%</span></div>
+              <div class="f-num">${f.prefilter_passed} 只</div>
+            </div>
+            <div class="f-row">
+              <div class="f-bar-wrap"><div class="f-bar b3"></div><span class="f-bar-txt">③ 8 道量化红线全通过（含A/C）</span></div>
+              <div class="f-num">${f.v3_raw_qualified} 只</div>
+            </div>
+            <div class="f-row">
+              <div class="f-bar-wrap" style="background:var(--accent-soft);border:1.5px solid #E4BFB0;"><div class="f-bar b4"></div><span class="f-bar-txt" style="color:var(--accent);">④ 去重纯化 · 主动股基严选池</span></div>
+              <div class="f-num hl">${f.pool_count} 只</div>
+            </div>
+          </div>
+        </div>
+        <div class="launch-banner">
+          <div>
+            <div class="lb-eyebrow">公开等权记账 · 零马后炮</div>
+            <div class="lb-title">${f.pool_count} 只严选池今日正式建档</div>
+            <div class="lb-sub">每期仅用上期已公开名单算本周涨跌 · 对比中证偏股基金指数</div>
+          </div>
+          <div class="lb-nav">
+            <div class="lb-nav-lbl">基准起点</div>
+            <div class="lb-nav-val">1.000</div>
+          </div>
+        </div>
+        <div class="compare-3">
+          <div class="c3-box hl">
+            <span class="c3-lbl">严选池 3年收益中位</span>
+            <span class="c3-val">${fmtPct(ps.median_ret_3y)}</span>
+            <span class="c3-vs">偏股基金指数 ${esc(bmRet)}</span>
+          </div>
+          <div class="c3-box">
+            <span class="c3-lbl">严选池 3年回撤中位</span>
+            <span class="c3-val">${fmtPct(ps.median_dd_3y, false)}</span>
+            <span class="c3-vs">偏股基金指数 ${esc(bmDd)}</span>
+          </div>
+          <div class="c3-box">
+            <span class="c3-lbl">严选池 3年夏普中位</span>
+            <span class="c3-val">${fmtNum(ps.median_sharpe, 2)}</span>
+            <span class="c3-vs">入池硬门槛 ≥ 0.80</span>
+          </div>
+        </div>
+        <div class="next-hook">
+          <span>📈</span>
+          <span>下期起本页切换「等权净值对比曲线」，每周公开验真！</span>
+        </div>
+        <div class="v-bottom-note">
+          <span>左滑看抗跌能赚 TOP 1–5 名单 →</span>
+          <span>数据基准：中证偏股基金指数 (930950)</span>
+        </div>
+      </div>`;
+  }
+
+  // P2-B：第 2 期起常规曲线验证版
+  const tr = d.tracking;
+  const curve = tr.curve || [];
+  const allVals = curve.flatMap(p => [p.pool_nav, p.bench_fund_nav]).filter(v => v != null);
+  const minV = Math.min(...allVals, 0.96) - 0.015;
+  const maxV = Math.max(...allVals, 1.04) + 0.015;
+  const span = Math.max(maxV - minV, 0.04);
+  const W = 780, H = 260, padL = 56, padR = 24, padT = 22, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const toX = (i) => curve.length <= 1 ? padL : padL + (i / (curve.length - 1)) * plotW;
+  const toY = (v) => padT + (1 - (v - minV) / span) * plotH;
+  const poolPts = curve.map((p, i) => `${toX(i).toFixed(1)},${toY(p.pool_nav).toFixed(1)}`).join(' ');
+  const bmPts = curve.map((p, i) => `${toX(i).toFixed(1)},${toY(p.bench_fund_nav).toFixed(1)}`).join(' ');
+  const lastIdx = Math.max(curve.length - 1, 0);
+  const ddDiff = (tr.pool_curve_dd_pct - tr.bench_curve_dd_pct);
+  const entered = d.changes.entered || [];
+  const exited = d.changes.exited || [];
+
+  const enteredHtml = entered.length
+    ? entered.slice(0, 2).map(x => `<div class="ch-row"><span class="ch-name">${esc(x.name)}</span><span class="ch-reason">${esc(x.reason)}</span></div>`).join('')
+    : `<div class="ch-row"><span class="ch-name" style="color:var(--ink-muted);">本周无新进基金</span><span class="ch-reason">池内名单保持稳定</span></div>`;
+  const exitedHtml = exited.length
+    ? exited.slice(0, 2).map(x => `<div class="ch-row"><span class="ch-name">${esc(x.name)}</span><span class="ch-reason">${esc(x.reason)}</span></div>`).join('')
+    : `<div class="ch-row"><span class="ch-name" style="color:var(--ink-muted);">本周无淘汰基金</span><span class="ch-reason">全池均满足 8 道红线</span></div>`;
+
+  return `
+    <div class="video-canvas" id="slide-p2">
+      ${masthead(d)}
+      <div class="v-header">
+        <div>
+          <div class="v-eyebrow">公开记账第 ${tr.weeks_tracked} 周 · 用上周公开名单算本周涨跌</div>
+          <div class="v-title">严选池公开验真</div>
+        </div>
+        <div class="v-page-tag">02 / 06</div>
+      </div>
+      <div class="kpi-3">
+        <div class="k-box hl">
+          <span class="k-lbl">严选池 ${tr.weeks_tracked} 周赚了</span>
+          <span class="k-val">${fmtPct(tr.pool_cum_return_pct)}</span>
+          <span class="k-sub">本周 ${fmtPct(tr.pool_weekly_return_pct)}</span>
+        </div>
+        <div class="k-box hl">
+          <span class="k-lbl">多赚同类平均</span>
+          <span class="k-val">${fmtPct(tr.excess_cum_return_pct)}</span>
+          <span class="k-sub">偏股指 ${fmtPct(tr.bench_fund_cum_return_pct)}</span>
+        </div>
+        <div class="k-box green">
+          <span class="k-lbl">最惨时最大回撤</span>
+          <span class="k-val">${fmtPct(tr.pool_curve_dd_pct, false)}</span>
+          <span class="k-sub">${ddDiff > 0 ? `比同类少跌 ${ddDiff.toFixed(1)}%` : `同类 ${fmtPct(tr.bench_curve_dd_pct, false)}`}</span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-top">
+          <span class="chart-title">等权净值曲线（起点 1.000）</span>
+          <div class="chart-legend">
+            <span class="lg-item"><span class="lg-dot" style="background:var(--accent);"></span>严选池 ${fmtNum(tr.pool_nav, 3)}</span>
+            <span class="lg-item"><span class="lg-dot" style="background:#8E877B;"></span>偏股指 ${fmtNum(tr.bench_fund_nav, 3)}</span>
+          </div>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" height="260">
+          <line x1="${padL}" y1="${toY(1.0).toFixed(1)}" x2="${W - padR}" y2="${toY(1.0).toFixed(1)}" stroke="#D9D0C1" stroke-dasharray="6 6" stroke-width="2" />
+          <polyline fill="none" stroke="#8E877B" stroke-width="4" stroke-dasharray="8 6" points="${bmPts}" />
+          <polyline fill="none" stroke="#B85C38" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" points="${poolPts}" />
+          <circle cx="${toX(lastIdx).toFixed(1)}" cy="${toY(tr.pool_nav).toFixed(1)}" r="7" fill="#B85C38" />
+          <circle cx="${toX(lastIdx).toFixed(1)}" cy="${toY(tr.bench_fund_nav).toFixed(1)}" r="6" fill="#8E877B" />
+          <text x="6" y="${toY(1.0).toFixed(1)}" fill="#7E786F" font-size="17" font-family="monospace" dominant-baseline="middle">1.00</text>
+          <text x="${padL}" y="${H - 8}" fill="#7E786F" font-size="16" font-family="monospace">#01</text>
+          <text x="${W - padR - 40}" y="${H - 8}" fill="#7E786F" font-size="16" font-family="monospace">#${String(d.meta.episode_no).padStart(2,'0')}</text>
+        </svg>
+        <div class="chart-note">记账纪律：绝不事后改名单，本周涨跌严格按上周已公开的 ${d.pool_stats.count} 只池子等权计算</div>
+      </div>
+      <div class="changes-stack">
+        <div class="ch-box">
+          <div class="ch-head"><span class="ch-title">▲ 本周新达标入池</span><span class="ch-cnt">+${entered.length} 只</span></div>
+          ${enteredHtml}
+        </div>
+        <div class="ch-box out">
+          <div class="ch-head"><span class="ch-title">▼ 本周不达标淘汰</span><span class="ch-cnt">-${exited.length} 只</span></div>
+          ${exitedHtml}
+        </div>
+      </div>
+      <div class="v-bottom-note">
+        <span>左滑看抗跌能赚 TOP 1–5 名单 →</span>
+        <span>对比基准：中证偏股基金指数 (930950)</span>
+      </div>
+    </div>`;
+}
+
+function fundCardHtml(f, isTop1) {
+  const pct = f.peer_3m_pct;
+  let rankText = '近3月 正常';
+  let rankCls = 'is-mid';
+  if (pct !== null && pct !== undefined) {
+    if (pct <= 35) { rankText = `近3月 前${Math.max(Math.round(pct), 1)}%`; rankCls = ''; }
+    else if (pct >= 66.7) { rankText = `近3月 后${Math.max(Math.round(100 - pct), 1)}%`; rankCls = 'is-weak'; }
+    else { rankText = `近3月 前${Math.round(pct)}%`; rankCls = 'is-mid'; }
+  }
+  const sizeTxt = f.size_yi != null ? `${Number(f.size_yi).toFixed(1)}亿` : '-';
+  const mgrTxt = f.mgr_name ? f.mgr_name.split('、')[0] : '';
+  const expTxt = f.mgr_exp != null ? `${Number(f.mgr_exp).toFixed(1)}年老将` : '';
+  const metaParts = [f.code, sizeTxt, mgrTxt && expTxt ? `${mgrTxt}·${expTxt}` : (expTxt || mgrTxt)].filter(Boolean);
+  return `
+    <div class="fund-card ${isTop1 ? 'is-top1' : ''}">
+      <div class="fc-head">
+        <div class="fc-rank">${f.rank}</div>
+        <div class="fc-info">
+          <div class="fc-name-row">
+            <span class="fc-name">${esc(f.name)}</span>
+            ${f.is_new ? '<span class="fc-new">新进</span>' : ''}
+          </div>
+          <div class="fc-meta">${esc(metaParts.join(' · '))}</div>
+        </div>
+        <div class="fc-badges">
+          <span class="badge-wk">夏普达标 ${f.qualified_weeks}/${f.evaluable_weeks}周</span>
+          <span class="badge-rank ${rankCls}">${esc(rankText)}</span>
+        </div>
+      </div>
+      <div class="fc-metrics">
+        <div class="fm-cell">
+          <span class="fm-lbl">3年夏普</span>
+          <span class="fm-val is-sharpe">${fmtNum(f.sharpe, 2)}</span>
+        </div>
+        <div class="fm-cell">
+          <span class="fm-lbl">近3年收益</span>
+          <span class="fm-val is-ret">${fmtPct(f.ret_3y)}</span>
+        </div>
+        <div class="fm-cell">
+          <span class="fm-lbl">3年最大回撤</span>
+          <span class="fm-val is-dd">${fmtPct(f.dd_3y, false)}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderP3(d) {
+  const list = (d.top10 || []).slice(0, 5);
+  return `
+    <div class="video-canvas" id="slide-p3">
+      ${masthead(d)}
+      <div class="v-header">
+        <div>
+          <div class="v-eyebrow">百里挑一 · 淘汰 ${fmtNum(d.funnel.elimination_rate_pct, 1)}% 主动股基</div>
+          <div class="v-title">抗跌能赚 TOP 1 – 5</div>
+          <div class="v-subtitle">近 3 年夏普最高 · 全池仅 ${d.pool_stats.count} 只达标</div>
+        </div>
+        <div class="v-page-tag">03 / 06</div>
+      </div>
+      <div class="card-stack">
+        ${list.map((f, i) => fundCardHtml(f, i === 0)).join('')}
+      </div>
+      <div class="v-bottom-note">
+        <span>左滑看 TOP 6–10 与 4 维核心入池红线 →</span>
+        <span>A/C合并 · 客观数据非荐基</span>
+      </div>
+    </div>`;
+}
+
+function renderP4(d) {
+  const list = (d.top10 || []).slice(5, 10);
+  return `
+    <div class="video-canvas" id="slide-p4">
+      ${masthead(d)}
+      <div class="v-header">
+        <div>
+          <div class="v-eyebrow">百里挑一 · 淘汰 ${fmtNum(d.funnel.elimination_rate_pct, 1)}% 主动股基</div>
+          <div class="v-title">抗跌能赚 TOP 6 – 10</div>
+          <div class="v-subtitle">近 3 年夏普排名 #6 – #10 · 附 4 维硬门槛</div>
+        </div>
+        <div class="v-page-tag">04 / 06</div>
+      </div>
+      <div class="card-stack">
+        ${list.map(f => fundCardHtml(f, false)).join('')}
+      </div>
+      <div class="sieve-panel">
+        <div class="sieve-head">
+          <span class="sieve-title">大浪淘基 · 4 维核心入池红线</span>
+          <span class="sieve-tag">8 道量化筛子</span>
+        </div>
+        <div class="sieve-grid">
+          <div class="sg-tile">
+            <span class="sg-val">≤30%</span>
+            <span class="sg-name">最大回撤</span>
+            <span class="sg-sub">3年收益≥20%</span>
+          </div>
+          <div class="sg-tile">
+            <span class="sg-val">≥0.8</span>
+            <span class="sg-name">3年夏普</span>
+            <span class="sg-sub">超额稳定性≥0.5</span>
+          </div>
+          <div class="sg-tile">
+            <span class="sg-val">≥5年</span>
+            <span class="sg-name">老将经理</span>
+            <span class="sg-sub">规模≥5亿·满3年</span>
+          </div>
+          <div class="sg-tile">
+            <span class="sg-val">3中2</span>
+            <span class="sg-name">同类前25%</span>
+            <span class="sg-sub">防一年网红基</span>
+          </div>
+        </div>
+      </div>
+      <div class="v-bottom-note">
+        <span>左滑看池内风险雷达与热门基体检 →</span>
+        <span>A/C合并 · 客观数据非荐基</span>
+      </div>
+    </div>`;
+}
+
+function renderP5(d) {
+  const rr = d.risk_radar;
+  const alerts = rr.alerts || [];
+  const poolCnt = d.pool_stats.count;
+
+  // P5-A：池内预警 ≥ 2 条（最多展示 3 只去重基金，避免同基金叠两卡）
+  if (alerts.length >= 2) {
+    const shown = [];
+    const seen = new Set();
+    for (const a of alerts) {
+      if (seen.has(a.code)) continue;
+      seen.add(a.code);
+      shown.push(a);
+      if (shown.length >= 3) break;
+    }
+    const c = rr.counts;
+    const redCnt = (c.sustained_lag || 0) + (c.manager_change || 0);
+    const weakCnt = c.short_weak || 0;
+    const ddCnt = c.dd_near_limit || 0;
+    const cardsHtml = shown.map(a => {
+      const cardCls = a.severity === 'amber' ? 'is-amber' : (a.severity === 'info' ? 'is-info' : '');
+      const pillCls = a.severity === 'red' ? 'red' : (a.severity === 'amber' ? 'amber' : 'info');
+      const idCls = a.is_top10 ? 'top-alert' : 'pool-rank';
+      const kpisHtml = (a.kpis || []).slice(0, 3).map(k => `
+        <div class="ak-cell">
+          <span class="ak-lbl">${esc(k.label)}</span>
+          <span class="ak-val ${k.tone === 'neutral' ? 'neutral' : ''}">${esc(k.value)}</span>
+        </div>`).join('');
+      return `
+        <div class="a-card ${cardCls}">
+          <div class="ac-top">
+            <div class="ac-title-wrap">
+              <div class="ac-name-row">
+                <span class="ac-name">${esc(a.name)}</span>
+                <span class="id-pill ${idCls}">${esc(a.pool_identity)}</span>
+              </div>
+              <span class="ac-code">${esc(a.code)}</span>
+            </div>
+            <span class="sev-pill ${pillCls}">${esc(a.badge)}</span>
+          </div>
+          <div class="ac-kpis">${kpisHtml}</div>
+          <div class="ac-action"><span class="ac-dot"></span><span>${esc(a.note)}</span></div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="video-canvas" id="slide-p5">
+        ${masthead(d)}
+        <div class="v-header">
+          <div>
+            <div class="v-eyebrow is-red">3年仍在池 · 短期异动提前预警</div>
+            <div class="v-title">池内风险雷达</div>
+          </div>
+          <div class="v-page-tag">05 / 06</div>
+        </div>
+        <div class="ledger-strip">
+          <span class="ls-badge">全池公示</span>
+          <span>${poolCnt}只均计入 P2 等权曲线 · 亮灯如实披露</span>
+        </div>
+        <div class="radar-bar">
+          <div class="rb-box ${redCnt > 0 ? 'red' : 'green'}"><span class="rb-lbl">重点/换将</span><span class="rb-num">${redCnt}</span></div>
+          <div class="rb-box ${weakCnt > 0 ? 'amber' : 'green'}"><span class="rb-lbl">短期偏弱</span><span class="rb-num">${weakCnt}</span></div>
+          <div class="rb-box ${ddCnt > 0 ? 'info' : 'green'}"><span class="rb-lbl">逼近红线</span><span class="rb-num">${ddCnt}</span></div>
+        </div>
+        <div class="alert-stack">${cardsHtml}</div>
+        <div class="radar-rules">
+          <div class="rr-item">
+            <div class="rr-k">● 短期偏弱（预警）</div>
+            <div class="rr-v">近 3 月后 1/3 且跑输基准</div>
+          </div>
+          <div class="rr-item">
+            <div class="rr-k is-red">● 持续跑输 / 逼近红线</div>
+            <div class="rr-v">连续 ≥4 周跑输或回撤近 -30%</div>
+          </div>
+        </div>
+        <div class="v-bottom-note">
+          <span>左滑看互动点题与免责声明 →</span>
+          <span>客观信号触发 · 不预测涨跌</span>
+        </div>
+      </div>`;
+  }
+
+  // P5-B：预警少（0~1 条）→ 上半区巡检 + 下半区 2 只高热度基金体检
+  const checkups = (d.checkups || []).slice(0, 2);
+  const checkupCards = checkups.map(c => {
+    const gridHtml = (c.metrics || []).slice(0, 3).map(m => `
+      <div class="fg-box is-${esc(m.status || 'fail')}">
+        <span class="fg-lbl">${esc(m.label)}</span>
+        <span class="fg-val">${esc(m.value)}</span>
+        <span class="fg-rule">${esc(m.rule)}</span>
+      </div>`).join('');
+    return `
+      <div class="fan-card">
+        <div class="fan-top">
+          <div>
+            <div><span class="fan-name">${esc(c.name)}</span><span class="fan-code">${esc(c.code)}</span></div>
+            <span class="fan-tag-pill">${esc(c.tag)}</span>
+          </div>
+          <span class="fan-verdict">${esc(c.verdict)}</span>
+        </div>
+        <div class="fan-grid">${gridHtml}</div>
+        <div class="fan-summary"><span class="fan-sum-tag">结论</span><span>${esc(c.summary)}</span></div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="video-canvas" id="slide-p5">
+      ${masthead(d)}
+      <div class="v-header">
+        <div>
+          <div class="v-eyebrow is-safe">全池${poolCnt}只定期巡检 · 热门基同款筛子实测</div>
+          <div class="v-title">风险雷达 · 热门基体检</div>
+        </div>
+        <div class="v-page-tag">05 / 06</div>
+      </div>
+      <div class="pool-ok-banner">
+        <div>
+          <span class="pob-tag">全池巡检</span>
+          <div class="pob-title">${poolCnt} 只严选基 · ${alerts.length} 异动${alerts.length === 0 ? '全绿' : ''}</div>
+          <div class="pob-chips">
+            <span>跑输 ${rr.counts.sustained_lag + rr.counts.short_weak}</span><span>·</span>
+            <span>换将 ${rr.counts.manager_change}</span><span>·</span>
+            <span>逼近红线 ${rr.counts.dd_near_limit}</span>
+          </div>
+        </div>
+        <div class="pob-check">${alerts.length === 0 ? '✓' : '!'}</div>
+      </div>
+      <div class="fan-sec-head">
+        <div class="fsh-title"><span class="fsh-bar"></span>高热度基金体检</div>
+        <span class="fsh-badge">同款 8 道筛子实测</span>
+      </div>
+      <div class="fan-stack">${checkupCards}</div>
+      <div class="fan-hook-bar">
+        <div class="fhb-text">想测你手里的基金？评论区留 <strong>6 位代码</strong><br/>高赞基金下期优先用同款筛子体检</div>
+        <div class="fhb-pill">评论点题</div>
+      </div>
+      <div class="v-bottom-note">
+        <span>左滑看互动点题与免责声明 →</span>
+        <span>客观规则筛查 · 不构成投资建议</span>
+      </div>
+    </div>`;
+}
+
+function renderP6(d) {
+  return `
+    <div class="video-canvas" id="slide-p6">
+      ${masthead(d)}
+      <div class="p6-hero">
+        <span class="p6-tag">评论区点题 · 免费基金体检</span>
+        <div class="p6-q">你手里哪只基金<br/>拿得最纠结？</div>
+        <div class="p6-sub">
+          评论区留 <strong>【6位基金代码】</strong>，下期挑高赞基金跑一遍同款 8 道筛子 + 风险雷达，公开出体检报告！
+        </div>
+      </div>
+      <div class="p6-plan">
+        <div class="p6-row">
+          <div class="p6-day primary">主线周更</div>
+          <div>
+            <h3>严选主动股基周报</h3>
+            <p>公开池净值追踪 · 抗跌能赚 TOP10 · 池内风险雷达</p>
+          </div>
+        </div>
+        <div class="p6-row">
+          <div class="p6-day">互动加测</div>
+          <div>
+            <h3>热门 &amp; 粉丝基金体检</h3>
+            <p>同款 8 道硬门槛实测热门基，看卡在哪条红线</p>
+          </div>
+        </div>
+        <div class="p6-row">
+          <div class="p6-day">后续拓展</div>
+          <div>
+            <h3>稳健债基 &amp; 异动实测</h3>
+            <p>纯债筛选、老将变动及大跌周客观数据复盘</p>
+          </div>
+        </div>
+      </div>
+      <div class="p6-disclaimer">
+        <strong>风险提示与免责声明：</strong>本账号全部内容均为公开历史净值与公告数据的程序化统计，仅作筛选方法交流，<strong>不构成任何基金推荐、收益承诺或投资建议</strong>。历史业绩不代表未来表现，投资须谨慎。
+      </div>
+      <div class="v-bottom-note">
+        <span>点个关注 + 收藏 · 持续公开记账追踪</span>
+        <span>06 / 06</span>
+      </div>
+    </div>`;
+}
+
+window.renderSlide = function(slideKey, data) {
+  const root = document.getElementById('root');
+  const map = { p1: renderP1, p2: renderP2, p3: renderP3, p4: renderP4, p5: renderP5, p6: renderP6 };
+  const fn = map[slideKey];
+  if (!fn) throw new Error('Unknown slide: ' + slideKey);
+  root.innerHTML = fn(data);
+};
+</script>
+</body>
+</html>

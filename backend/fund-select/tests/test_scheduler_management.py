@@ -32,9 +32,11 @@ def client(manager):
 
 def test_pause_is_independent_and_persistent(client, manager, tmp_path, monkeypatch):
     jobs = client.get('/api/funds/scheduler/jobs').json()['jobs']
-    assert len(jobs) == 6 and all(j['enabled'] for j in jobs)
+    assert len(jobs) == 7 and all(j['enabled'] for j in jobs)
     monitor = next(j for j in jobs if j['id'] == 'weekly_fund_replacement_check')
     assert monitor['cron'] == '45 11 * * sat' and monitor['timezone'] == 'Asia/Shanghai'
+    weekly_rep = next(j for j in jobs if j['id'] == 'weekly_report_snapshot')
+    assert weekly_rep['cron'] == '10 12 * * sat' and weekly_rep['timezone'] == 'Asia/Shanghai'
     assert client.patch(f'/api/funds/scheduler/jobs/{IDS[0]}', json={'enabled': False}).status_code == 200
     second = SchedulerManager(state_dir=tmp_path)
     monkeypatch.setattr(second.scheduler, 'start', Mock())
