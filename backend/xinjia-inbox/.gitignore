@@ -1,0 +1,8 @@
+# 本地运行产物：SQLite 数据目录与冒烟数据库
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# 编译产物（go build 验证用，不入库）
+/xinjia-inbox

@@ -1,0 +1,36 @@
+services:
+  xinjia-inbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: personal-web-xinjia-inbox:latest
+    container_name: xinjia-inbox
+    restart: unless-stopped
+    # 单副本运行：SQLite 单文件存储不可多副本水平扩展
+    env_file:
+      - .env
+    volumes:
+      # 宿主机 ./data 需属主 10001（首次部署：mkdir -p data && chown -R 10001:10001 data）
+      - ./data:/data
+    networks:
+      - nginx-bridge
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # 单容器内存上限（SQLite + 7 天留存，建议 64m~128m）
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/xinjia-inbox", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+networks:
+  # 接入现有反代网络：nginx 容器经此网络访问 xinjia-inbox:8081
+  nginx-bridge:
+    name: nginx_nginx-bridge
+    external: true
