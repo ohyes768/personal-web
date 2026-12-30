@@ -17,10 +17,12 @@ tasks:
   # 注意：会真实推送钉钉！启用前确认 n8n 上同名定时已停用，否则钉钉收双份。
 
   # 迁移来源：n8n「New Stock Push」09:10 A股
+  # 2026-12-30 过渡期双推：脚本保留钉钉推送，同时在有今日可申购新股时落盘 JSON sidecar
+  # 由 task-web 内置 deliver(kind=xinjia, require_file=true) 推送到手机「信夹」。
   - id: a-stock-push
     name: A股新股通知
-    description: stock-info-dingding 新股抓取与钉钉推送（真实外发，启用前必须验证）
-    targets: [dingtalk]
+    description: stock-info-dingding 新股抓取，过渡期双推钉钉与信夹（无今日新股时信夹自动跳过）
+    targets: [dingtalk, xinjia]
     engine: docker
     image: stock-info:latest
     command: python a_stock_push.py
@@ -32,15 +34,25 @@ tasks:
     volumes:
       - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
+    deliver:
+      kind: xinjia
+      channel: 投资
+      priority: normal
+      sensitive: false
+      title: 今日 A 股新股提醒
+      payload_from_path: /workspace/stock-info-dingding/data/xinjia/a_stock_{today}.json
+      require_file: true
 
     cron: "10 9 * * mon-fri"
     timeout: 600
 
   # 迁移来源：n8n「New Stock Push」09:15 港股
+  # 2026-12-30 过渡期双推：脚本保留钉钉推送，同时在有今日可申购港股新股时落盘 JSON sidecar
+  # 由 task-web 内置 deliver(kind=xinjia, require_file=true) 推送到手机「信夹」。
   - id: hk-stock-push
     name: 港股新股通知
-    description: 港股新股抓取与钉钉推送
-    targets: [dingtalk]
+    description: 港股新股抓取，过渡期双推钉钉与信夹（无今日新股时信夹自动跳过）
+    targets: [dingtalk, xinjia]
     engine: docker
     image: stock-info:latest
     command: python hk_stock_push.py
@@ -52,6 +64,14 @@ tasks:
     volumes:
       - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
+    deliver:
+      kind: xinjia
+      channel: 投资
+      priority: normal
+      sensitive: false
+      title: 今日港股新股提醒
+      payload_from_path: /workspace/stock-info-dingding/data/xinjia/hk_stock_{today}.json
+      require_file: true
 
     cron: "15 9 * * mon-fri"
     timeout: 600
