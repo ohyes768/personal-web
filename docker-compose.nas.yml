@@ -681,6 +681,9 @@ services:
                   "TASKWEB_DELIVER_GOLD_DINGTALK_KEYWORD=${TASKWEB_DELIVER_GOLD_DINGTALK_KEYWORD:-}",
                   "TASKWEB_DELIVER_CAIBAO_DINGTALK_WEBHOOK=${TASKWEB_DELIVER_CAIBAO_DINGTALK_WEBHOOK:-}",
                   "TASKWEB_DELIVER_CAIBAO_DINGTALK_KEYWORD=${TASKWEB_DELIVER_CAIBAO_DINGTALK_KEYWORD:-}",
+                  # 信夹个人短通知投递（notify.py deliver: kind: xinjia，内网直连 xinjia-inbox-backend）
+                  "XINJIA_INBOX_BASE_URL=${XINJIA_INBOX_BASE_URL:-http://xinjia-inbox-backend:8115}",
+                  "XINJIA_WRITE_TOKEN=${XINJIA_WRITE_TOKEN:-}",
                   TASK_WEB_DB_PATH=/app/data/taskweb.sqlite3,
                   TASK_WEB_LOG_DIR=/app/data/logs,
                   TASK_WEB_WORKSPACE_ROOT=/workspace]
@@ -936,6 +939,51 @@ services:
       retries: 3
       start_period: 5s
 
+  # ---------------------------------------------------------------------------
+  # xinjia-inbox（信夹个人短通知 Go 服务 + 纯 Go SQLite 7 天留存 + ntfy 空壳唤醒）
+  # 外网入口：https://clip.duomi77.cn:9443/api/v1/messages（仅放行 GET，Bearer 鉴权）
+  # 内网写入：POST http://xinjia-inbox-backend:8115/api/v1/messages（仅 app-net 内网可达）
+  # ---------------------------------------------------------------------------
+  xinjia-inbox-backend:
+    build:
+      context: ./backend/xinjia-inbox
+      dockerfile: Dockerfile
+    image: personal-web-xinjia-inbox:latest
+    container_name: xinjia-inbox-backend
+    restart: unless-stopped
+    networks: [app-net]
+    volumes:
+      - xinjia-inbox-data:/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      - TZ=Asia/Shanghai
+      - LISTEN_ADDR=:8115
+      - DB_PATH=/data/xinjia.db
+      - RETENTION_TTL=${XINJIA_RETENTION_TTL:-168h}
+      - RETENTION_INTERVAL=${XINJIA_RETENTION_INTERVAL:-10m}
+      - MAX_BODY_BYTES=${XINJIA_MAX_BODY_BYTES:-16384}
+      - WRITE_TOKEN=${XINJIA_WRITE_TOKEN:-}
+      - PHONE_TOKEN=${XINJIA_PHONE_TOKEN:-${CLIPBOARD_PHONE_TOKEN:-}}
+      - NTFY_ENABLED=${XINJIA_NTFY_ENABLED:-true}
+      - NTFY_BASE_URL=${XINJIA_NTFY_BASE_URL:-http://clipboard-ntfy:2586}
+      - NTFY_TOPIC=${XINJIA_NTFY_TOPIC:-}
+      - NTFY_TOKEN=${XINJIA_NTFY_PUBLISH_TOKEN:-}
+      - LOG_LEVEL=${XINJIA_LOG_LEVEL:-info}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/xinjia-inbox", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
 # =============================================================================
 # 网络 & 数据卷
 # =============================================================================
@@ -956,6 +1004,8 @@ volumes:
     name: clipboard-ntfy-data
   clipboard-ntfy-cache:
     name: clipboard-ntfy-cache
+  xinjia-inbox-data:
+    name: xinjia-inbox-data
   family-parking-data:
     name: family-parking-data
   family-parking-qr:
