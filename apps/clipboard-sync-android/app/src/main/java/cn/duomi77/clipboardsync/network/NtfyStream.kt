@@ -19,16 +19,23 @@ interface NtfyStream {
 class OkHttpNtfyStream(
     private val client: OkHttpClient,
     baseUrl: String,
-    private val topic: String,
+    topics: List<String>,
     private val token: String,
 ) : NtfyStream {
-    private val base = baseUrl.trim().trimEnd('/')
+    constructor(
+        client: OkHttpClient,
+        baseUrl: String,
+        topic: String,
+        token: String,
+    ) : this(client, baseUrl, listOf(topic), token)
+
+    private val streamUrl = buildStreamUrl(baseUrl, topics)
     @Volatile private var cancelled = false
     @Volatile private var call: Call? = null
 
     override fun open(onEvent: (NtfyEvent) -> Unit): StreamOutcome {
         val request = Request.Builder()
-            .url("$base/$topic/json")
+            .url(streamUrl)
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/x-ndjson")
             .get()
@@ -61,6 +68,13 @@ class OkHttpNtfyStream(
     }
 
     companion object {
+        fun buildStreamUrl(baseUrl: String, topics: List<String>): String {
+            val base = baseUrl.trim().trimEnd('/')
+            val joined = topics.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+            require(joined.isNotEmpty()) { "at least one ntfy topic is required" }
+            return "$base/$joined/json"
+        }
+
         /** Stream client: no read timeout (the watchdog lives in the loop), no redirects. */
         fun client(from: OkHttpClient): OkHttpClient = from.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)

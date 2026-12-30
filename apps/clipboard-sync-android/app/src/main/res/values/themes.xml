@@ -1,7 +1,8 @@
 <resources>
     <style name="Theme.ClipboardSync" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF7F5F0</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">#FFF7F5F0</item>
+        <item name="android:navigationBarColor">#FFFFFFFF</item>
     </style>
 </resources>

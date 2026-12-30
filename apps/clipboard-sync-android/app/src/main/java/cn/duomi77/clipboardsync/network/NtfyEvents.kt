@@ -16,6 +16,7 @@ sealed interface NtfyEvent {
 
 object NtfyEvents {
     const val CLIPBOARD_AVAILABLE = "clipboard_available"
+    const val MESSAGE_AVAILABLE = "message_available"
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parse(line: String): NtfyEvent? {

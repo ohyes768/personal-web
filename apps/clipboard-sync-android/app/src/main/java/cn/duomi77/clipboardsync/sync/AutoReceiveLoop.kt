@@ -24,9 +24,11 @@ sealed interface ReceiveStatus {
 }
 
 /**
- * Pure subscription state machine: connect → catch up → on `clipboard_available` query once →
- * reconnect with backoff when the stream ends. Never writes while the screen is locked; the
- * unlock signal triggers one query instead. Runs until the scope is cancelled or a fatal error.
+ * Pure subscription state machine over a single persistent ntfy stream:
+ * - Clipboard topic (`clipboard_available`): never writes while locked; unlock triggers catch-up.
+ * - Message topic (`message_available`): syncs immediately even while screen is locked/off so
+ *   high-priority notifications can vibrate and wake the screen promptly.
+ * Runs until the scope is cancelled or a fatal credential/TLS error occurs.
  */
 class AutoReceiveLoop(
     private val scope: CoroutineScope,
@@ -39,8 +41,11 @@ class AutoReceiveLoop(
     private val joinTimeoutMs: Long = 2_000,
     private val onStatus: (ReceiveStatus) -> Unit = {},
     private val onDiag: (String) -> Unit = {},
+    private val clipboardTopic: String = "",
+    private val notifyTopic: String = "",
+    private val syncMessagesOnce: (suspend () -> Unit)? = null,
 ) {
-    private enum class Kind { OPENED, TRIGGER, HEARTBEAT, ENDED, UNLOCK, NETWORK }
+    private enum class Kind { OPENED, TRIGGER, MESSAGE_TRIGGER, HEARTBEAT, ENDED, UNLOCK, NETWORK }
     // Generation zero is reserved for events independent of the stream.
     private data class Signal(val kind: Kind, val generation: Long = 0, val outcome: StreamOutcome? = null)
     private val signals = Channel<Signal>(Channel.UNLIMITED)
@@ -64,22 +69,21 @@ class AutoReceiveLoop(
             onStatus(ReceiveStatus.Connecting)
             val id = ++generation
             val pending = AtomicBoolean()
+            val messagePending = AtomicBoolean()
             val stream = streamFactory()
             val reader: Job = scope.launch(Dispatchers.IO) {
                 val result = stream.open { event ->
                     when (event) {
                         NtfyEvent.Open -> signals.trySend(Signal(Kind.OPENED, id))
                         NtfyEvent.Keepalive -> signals.trySend(Signal(Kind.HEARTBEAT, id))
-                        is NtfyEvent.Message -> if (event.message == NtfyEvents.CLIPBOARD_AVAILABLE &&
-                            pending.compareAndSet(false, true)
-                        ) signals.trySend(Signal(Kind.TRIGGER, id))
+                        is NtfyEvent.Message -> dispatchStreamMessage(event, id, pending, messagePending)
                         NtfyEvent.Other -> Unit
                     }
                 }
                 signals.trySend(Signal(Kind.ENDED, id, result))
             }
             val end = try {
-                readLoop(id, pending)
+                readLoop(id, pending, messagePending)
             } finally {
                 stream.cancel()
                 reader.cancel()
@@ -98,11 +102,39 @@ class AutoReceiveLoop(
             onDiag("reconnect #$attempt in ${delayMs}ms")
             onStatus(ReceiveStatus.Reconnecting(attempt, delayMs))
             val wake = withTimeoutOrNull(delayMs) { nextSignal(0) }
-            if (wake?.kind == Kind.UNLOCK && !isLocked()) query()
+            if (wake?.kind == Kind.UNLOCK) {
+                if (!isLocked()) query()
+                queryMessages()
+            }
         }
     }
 
-    private suspend fun readLoop(id: Long, pending: AtomicBoolean): Signal {
+    private fun dispatchStreamMessage(
+        event: NtfyEvent.Message,
+        generation: Long,
+        clipboardPending: AtomicBoolean,
+        messagePending: AtomicBoolean,
+    ) {
+        val isClipboardEvent = event.message == NtfyEvents.CLIPBOARD_AVAILABLE &&
+            (clipboardTopic.isEmpty() || event.topic == clipboardTopic)
+        if (isClipboardEvent && clipboardPending.compareAndSet(false, true)) {
+            signals.trySend(Signal(Kind.TRIGGER, generation))
+            return
+        }
+        val isMessageEvent = syncMessagesOnce != null && (
+            (notifyTopic.isNotEmpty() && event.topic == notifyTopic) ||
+                (notifyTopic.isEmpty() && event.message == NtfyEvents.MESSAGE_AVAILABLE)
+            )
+        if (isMessageEvent && messagePending.compareAndSet(false, true)) {
+            signals.trySend(Signal(Kind.MESSAGE_TRIGGER, generation))
+        }
+    }
+
+    private suspend fun readLoop(
+        id: Long,
+        pending: AtomicBoolean,
+        messagePending: AtomicBoolean,
+    ): Signal {
         while (true) {
             val signal = withTimeoutOrNull(heartbeatTimeoutMs) { nextSignal(id) }
             if (signal == null) {
@@ -114,12 +146,20 @@ class AutoReceiveLoop(
                     backoff.reset()
                     onStatus(ReceiveStatus.Connected(now()))
                     if (!isLocked()) query()
+                    queryMessages()
                 }
                 Kind.TRIGGER -> {
                     pending.set(false)
                     if (!isLocked()) query()
                 }
-                Kind.UNLOCK -> if (!isLocked()) query()
+                Kind.MESSAGE_TRIGGER -> {
+                    messagePending.set(false)
+                    queryMessages()
+                }
+                Kind.UNLOCK -> {
+                    if (!isLocked()) query()
+                    queryMessages()
+                }
                 Kind.HEARTBEAT -> Unit
                 Kind.ENDED, Kind.NETWORK -> return signal
             }
@@ -130,6 +170,13 @@ class AutoReceiveLoop(
         val started = now()
         val result = withContext(Dispatchers.IO) { receiveOnce(!isLocked()) }
         onDiag("query -> ${result::class.simpleName} (${now() - started} ms)")
+    }
+
+    private suspend fun queryMessages() {
+        val sync = syncMessagesOnce ?: return
+        val started = now()
+        withContext(Dispatchers.IO) { sync() }
+        onDiag("msg-query (${now() - started} ms)")
     }
 
     private fun finish(status: ReceiveStatus) {

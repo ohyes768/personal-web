@@ -12,10 +12,12 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import cn.duomi77.clipboardsync.Graph
 import cn.duomi77.clipboardsync.diag.DiagLog
+import cn.duomi77.clipboardsync.messages.MessageSyncEngine
 import cn.duomi77.clipboardsync.sync.ReceiveEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -27,9 +29,13 @@ class NtfyNotificationListener : NotificationListenerService() {
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private var worker: CoroutineScope? = null
     private var queue: NtfyCatchUp? = null
+    private var messageWake: Channel<Unit>? = null
     private val unlock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_USER_PRESENT) queue?.onUnlock()
+            if (intent.action == Intent.ACTION_USER_PRESENT) {
+                queue?.onUnlock()
+                if (state.autoReceive) messageWake?.trySend(Unit)
+            }
         }
     }
 
@@ -37,21 +43,45 @@ class NtfyNotificationListener : NotificationListenerService() {
         if (worker != null) return
         val scope = CoroutineScope(Dispatchers.IO)
         val catchUp = NtfyCatchUp(
-            enabled = { scope.isActive && state.autoReceive && hasAccess(this) },
+            enabled = { scope.isActive && state.autoReceive && state.clipboardAutoWrite && hasAccess(this) },
             locked = { !power.isInteractive || keyguard.isKeyguardLocked },
             receive = ::receive,
         )
+        val msgChannel = Channel<Unit>(Channel.CONFLATED)
         worker = scope
         queue = catchUp
+        messageWake = msgChannel
         registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
         bound.value = true
         scope.launch { catchUp.run() }
+        scope.launch {
+            for (signal in msgChannel) {
+                if (!scope.isActive || !state.autoReceive || !hasAccess(this@NtfyNotificationListener)) continue
+                receiveMessages()
+            }
+        }
         catchUp.trigger()
+        if (state.autoReceive) msgChannel.trySend(Unit)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isNtfyMessage(sbn.packageName) { sbn.notification.flags }) return
-        if (state.autoReceive) queue?.trigger()
+        if (state.autoReceive) {
+            queue?.trigger()
+            messageWake?.trySend(Unit)
+        }
+    }
+
+    private fun receiveMessages() {
+        val settings = Graph.settings()
+        if (!settings.hasNotifyTopic) return
+        when (val outcome = Graph.syncMessagesOnce(settings)) {
+            is MessageSyncEngine.Outcome.Synced ->
+                if (outcome.inserted > 0) DiagLog.log(STAGE, "msg inserted=${outcome.inserted}")
+            is MessageSyncEngine.Outcome.Failed ->
+                DiagLog.log(STAGE, "msg ${outcome.label}")
+            null -> Unit
+        }
     }
 
     private fun receive(canWrite: () -> Boolean) {
@@ -88,6 +118,8 @@ class NtfyNotificationListener : NotificationListenerService() {
     private fun disconnect() {
         val scope = worker ?: return
         scope.cancel()
+        messageWake?.close()
+        messageWake = null
         worker = null
         queue = null
         bound.value = false

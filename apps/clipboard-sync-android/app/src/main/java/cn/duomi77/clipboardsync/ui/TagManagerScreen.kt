@@ -58,7 +58,7 @@ private class TagManagerState {
 
 private fun describeInspect(result: NfcTagIo.Inspect, bound: ByteArray?): String = when {
     result is NfcTagIo.Inspect.Ours && bound != null && result.bindingId.contentEquals(bound) -> "识别成功：这是本机绑定的贴纸"
-    result is NfcTagIo.Inspect.Ours -> "这是剪贴板同步贴纸，但不属于本机"
+    result is NfcTagIo.Inspect.Ours -> "这是信夹贴纸，但不属于本机"
     result is NfcTagIo.Inspect.Blank -> "空白贴纸，尚未绑定"
     result is NfcTagIo.Inspect.Other -> "其他内容的贴纸（${result.summary}），不会被使用"
     else -> "无法识别"

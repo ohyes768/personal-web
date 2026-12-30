@@ -17,10 +17,18 @@ data class Settings(
     val ntfyUrl: String = "",
     val ntfyTopic: String = "",
     val ntfyToken: String = "",
+    val notifyTopic: String = "",
 ) {
-    /** Phone-side sync works without ntfy; M3 will additionally require the ntfy fields. */
+    /** Phone-side sync works without ntfy; background streaming additionally requires ntfy fields. */
     val isComplete: Boolean
         get() = serverUrl.isNotBlank() && phoneToken.isNotBlank()
+
+    /** Non-blank unique ntfy topics subscribed over the single persistent stream. */
+    val subscribedTopics: List<String>
+        get() = listOf(ntfyTopic.trim(), notifyTopic.trim()).filter { it.isNotEmpty() }.distinct()
+
+    val hasNotifyTopic: Boolean
+        get() = notifyTopic.trim().isNotEmpty()
 
     companion object {
         val EMPTY = Settings()
@@ -87,6 +95,7 @@ class KeystoreCredentialStore(
             ntfyUrl = prefs.getString(KEY_NTFY_URL, null).orEmpty(),
             ntfyTopic = prefs.getString(KEY_NTFY_TOPIC, null).orEmpty(),
             ntfyToken = field(1),
+            notifyTopic = prefs.getString(KEY_NOTIFY_TOPIC, null).orEmpty(),
         )
     }
 
@@ -95,6 +104,7 @@ class KeystoreCredentialStore(
             .putString(KEY_SERVER_URL, settings.serverUrl.trim())
             .putString(KEY_NTFY_URL, settings.ntfyUrl.trim())
             .putString(KEY_NTFY_TOPIC, settings.ntfyTopic.trim())
+            .putString(KEY_NOTIFY_TOPIC, settings.notifyTopic.trim())
             .putString(
                 KEY_TOKENS,
                 cipher.encrypt("${settings.phoneToken.trim()}\n${settings.ntfyToken.trim()}".toByteArray(Charsets.UTF_8)),
@@ -121,6 +131,7 @@ class KeystoreCredentialStore(
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_NTFY_URL = "ntfy_url"
         private const val KEY_NTFY_TOPIC = "ntfy_topic"
+        private const val KEY_NOTIFY_TOPIC = "notify_topic"
         private const val KEY_TOKENS = "tokens"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "clipboard_sync_master"

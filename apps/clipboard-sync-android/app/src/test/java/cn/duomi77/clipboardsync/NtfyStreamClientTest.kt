@@ -16,4 +16,18 @@ class NtfyStreamClientTest {
         assertFalse(client.followRedirects)
         assertEquals(10_000, client.connectTimeoutMillis)
     }
+
+    @Test fun buildsCommaJoinedMultiTopicUrl() {
+        assertEquals(
+            "https://ntfy.example.com/clip-topic,notify-topic/json",
+            OkHttpNtfyStream.buildStreamUrl(
+                "https://ntfy.example.com/",
+                listOf(" clip-topic ", "notify-topic", "", "clip-topic"),
+            ),
+        )
+        assertEquals(
+            "https://ntfy.example.com/only-notify/json",
+            OkHttpNtfyStream.buildStreamUrl("https://ntfy.example.com", listOf("", "only-notify")),
+        )
+    }
 }

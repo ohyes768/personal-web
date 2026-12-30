@@ -87,6 +87,8 @@ class ReceiveViewModel : ViewModel() {
     private val store = cn.duomi77.clipboardsync.background.ReceiveStateStore(cn.duomi77.clipboardsync.Graph.appContext)
     private val _autoReceive = MutableStateFlow(store.autoReceive)
     val autoReceive: StateFlow<Boolean> = _autoReceive.asStateFlow()
+    private val _clipboardAutoWrite = MutableStateFlow(store.clipboardAutoWrite)
+    val clipboardAutoWrite: StateFlow<Boolean> = _clipboardAutoWrite.asStateFlow()
     val serviceStatus: StateFlow<cn.duomi77.clipboardsync.sync.ReceiveStatus> = cn.duomi77.clipboardsync.background.ReceiveState.status
 
     fun setAutoReceive(enabled: Boolean) {
@@ -96,6 +98,12 @@ class ReceiveViewModel : ViewModel() {
         val context = cn.duomi77.clipboardsync.Graph.appContext
         if (enabled) cn.duomi77.clipboardsync.background.ReceiveService.start(context)
         else cn.duomi77.clipboardsync.background.ReceiveService.stop(context)
+    }
+
+    fun setClipboardAutoWrite(enabled: Boolean) {
+        store.clipboardAutoWrite = enabled
+        _clipboardAutoWrite.value = enabled
+        DiagLog.log("clipboard-write", if (enabled) "enabled" else "disabled")
     }
 
     fun receive() {
@@ -133,6 +141,7 @@ class SettingsViewModel : ViewModel() {
         Graph.store.save(settings)
         initial = settings
         DiagLog.log("settings", "saved")
+        cn.duomi77.clipboardsync.background.ReceiveService.restartIfEnabled(Graph.appContext)
         _status.value = Status(text = "已保存", ok = true)
     }
 

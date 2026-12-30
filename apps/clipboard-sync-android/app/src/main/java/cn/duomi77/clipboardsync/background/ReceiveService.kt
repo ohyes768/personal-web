@@ -21,6 +21,7 @@ import cn.duomi77.clipboardsync.Graph
 import cn.duomi77.clipboardsync.MainActivity
 import cn.duomi77.clipboardsync.R
 import cn.duomi77.clipboardsync.diag.DiagLog
+import cn.duomi77.clipboardsync.messages.MessageSyncEngine
 import cn.duomi77.clipboardsync.network.HttpClients
 import cn.duomi77.clipboardsync.network.OkHttpNtfyStream
 import cn.duomi77.clipboardsync.sync.AutoReceiveLoop
@@ -45,6 +46,8 @@ import kotlinx.coroutines.launch
 class ReceiveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var loop: AutoReceiveLoop? = null
+    @Volatile private var loopJobScope: CoroutineScope? = null
+    private var receiversRegistered = false
     private val client by lazy { OkHttpNtfyStream.client(HttpClients.create()) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -89,12 +92,17 @@ class ReceiveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (loop != null) return START_STICKY
+        val restart = intent?.action == ACTION_RESTART
+        if (loop != null && !restart) return START_STICKY
+        if (restart && loop != null) {
+            stopCurrentLoop()
+        }
 
         startForegroundWith(ReceiveStatus.Connecting)
         val settings = Graph.settings()
         val api = Graph.api(settings)
-        if (api == null || settings.ntfyUrl.isBlank() || settings.ntfyTopic.isBlank() || settings.ntfyToken.isBlank()) {
+        val topics = settings.subscribedTopics
+        if (api == null || settings.ntfyUrl.isBlank() || topics.isEmpty() || settings.ntfyToken.isBlank()) {
             DiagLog.log("auto-receive", "not configured")
             ReceiveState.set(ReceiveStatus.Failed("请先在设置中填写服务器与 ntfy 参数"))
             stopSelf()
@@ -104,27 +112,53 @@ class ReceiveService : Service() {
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val power = getSystemService(PowerManager::class.java)
         fun locked() = keyguard.isKeyguardLocked || !power.isInteractive
+        val hasClipTopic = settings.ntfyTopic.isNotBlank()
+        val hasNotifyTopic = settings.hasNotifyTopic
         val engine = ReceiveEngine(api, Graph.clipboard, { state.lastWrittenId }, { state.lastWrittenId = it }, recorder = Graph.recentSync)
+        val loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val newLoop = AutoReceiveLoop(
-            scope = scope,
-            streamFactory = { OkHttpNtfyStream(client, settings.ntfyUrl, settings.ntfyTopic, settings.ntfyToken) },
+            scope = loopScope,
+            streamFactory = { OkHttpNtfyStream(client, settings.ntfyUrl, topics, settings.ntfyToken) },
             receiveOnce = { allowWrite ->
-                engine.receiveOnce { allowWrite && !locked() && scope.isActive && state.autoReceive }
+                if (!hasClipTopic) {
+                    ReceiveEngine.Outcome.Empty
+                } else {
+                    engine.receiveOnce { allowWrite && !locked() && loopScope.isActive && state.autoReceive && state.clipboardAutoWrite }
+                }
             },
             isLocked = ::locked,
             onStatus = { status ->
-                scope.ensureActive()
+                loopScope.ensureActive()
                 if (status is ReceiveStatus.Connected) RecoveryNotice.clear(this)
                 ReceiveState.set(status)
                 DiagLog.log("auto-receive", status.label)
                 startForegroundWith(status)
             },
             onDiag = { DiagLog.log("auto-receive", it) },
+            clipboardTopic = settings.ntfyTopic.trim(),
+            notifyTopic = settings.notifyTopic.trim(),
+            syncMessagesOnce = if (hasNotifyTopic) {
+                {
+                    when (val outcome = Graph.syncMessagesOnce(settings)) {
+                        is MessageSyncEngine.Outcome.Synced ->
+                            DiagLog.log("msg-sync", "inserted=${outcome.inserted} notified=${outcome.notified} purged=${outcome.purged}")
+                        is MessageSyncEngine.Outcome.Failed ->
+                            DiagLog.log("msg-sync", outcome.label)
+                        null -> Unit
+                    }
+                }
+            } else {
+                null
+            },
         )
         loop = newLoop
-        registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) }, RECEIVER_NOT_EXPORTED)
-        connectivity.registerDefaultNetworkCallback(network)
-        scope.launch {
+        loopJobScope = loopScope
+        if (!receiversRegistered) {
+            registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) }, RECEIVER_NOT_EXPORTED)
+            connectivity.registerDefaultNetworkCallback(network)
+            receiversRegistered = true
+        }
+        loopScope.launch {
             try {
                 newLoop.run()
             } catch (e: CancellationException) {
@@ -139,9 +173,16 @@ class ReceiveService : Service() {
         return START_STICKY
     }
 
+    private fun stopCurrentLoop() {
+        loop = null
+        loopJobScope?.cancel()
+        loopJobScope = null
+    }
+
     override fun onDestroy() {
-        if (loop != null) {
-            loop = null
+        stopCurrentLoop()
+        if (receiversRegistered) {
+            receiversRegistered = false
             unregisterReceiver(unlock)
             connectivity.unregisterNetworkCallback(network)
         }
@@ -180,6 +221,7 @@ class ReceiveService : Service() {
     companion object {
         private const val CHANNEL = "receive_status"
         private const val NOTIFICATION_ID = 2
+        private const val ACTION_RESTART = "cn.duomi77.clipboardsync.ACTION_RESTART_RECEIVE"
 
         fun resumeIfNeeded(context: Context) {
             if (!shouldResume(ReceiveStateStore(context).autoReceive, ReceiveState.status.value)) return
@@ -189,6 +231,17 @@ class ReceiveService : Service() {
                 // The foreground window may already be gone. Keep the manual recovery path.
                 DiagLog.log("auto-receive", e.javaClass.simpleName)
                 RecoveryNotice.show(context, "自动接收已暂停，点按恢复")
+            }
+        }
+
+        fun restartIfEnabled(context: Context) {
+            if (!ReceiveStateStore(context).autoReceive) return
+            try {
+                context.startForegroundService(
+                    Intent(context, ReceiveService::class.java).setAction(ACTION_RESTART),
+                )
+            } catch (e: IllegalStateException) {
+                DiagLog.log("auto-receive", e.javaClass.simpleName)
             }
         }
 
@@ -248,7 +301,7 @@ private object RecoveryNotice {
         )
         manager.notify(ID, Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_sync_notification)
-            .setContentTitle("剪贴板同步已暂停")
+            .setContentTitle("信夹已暂停")
             .setContentText(reason)
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
