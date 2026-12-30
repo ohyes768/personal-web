@@ -1878,7 +1878,8 @@ async def get_dividend_status():
     """
     from datetime import datetime
     from src.utils.helpers import DATA_DIR, get_current_date_dir
-    from src.data.fetcher import DIVIDEND_INDEXES, ALT_API_INDEXES
+    from src.data.fetcher import DIVIDEND_INDEXES, ALT_API_INDEXES, parse_index_codes
+    from src.data.fhps_fetcher import default_fhps_year_end, get_fhps_cache_path
 
     date_str = get_current_date_dir()  # YYYY-MM格式
     dividend_file = DATA_DIR / date_str / f"近3年股息率汇总_{date_str}.csv"
@@ -1906,9 +1907,8 @@ async def get_dividend_status():
         try:
             h_df = pd.read_csv(holdings_file, dtype={"来源指数代码": str})
             if "来源指数代码" in h_df.columns:
-                actual_index_codes = sorted(
-                    h_df["来源指数代码"].dropna().unique().tolist()
-                )
+                # 兼容逗号拼接的多指数归属（如 "000922,000015"）与历史单值格式
+                actual_index_codes = parse_index_codes(h_df["来源指数代码"])
                 # DEBUG: 打印读到的东西，方便排查"刷新页面还是持仓缺失"问题
                 # 如果 actual 里出现 "922" 而非 "000922" → NAS 没部署新代码
                 logger.info(
@@ -1935,16 +1935,18 @@ async def get_dividend_status():
     }
 
     # prefilter 是 target_count 唯一来源（refresh 入口写盘）。
-    # 删 fallback 的原因：原 fallback 用「主板+历史分红>10次」会包含 2025 停分股票
+    # 删 fallback 的原因：原 fallback 用「主板+历史分红>10次」会包含当期停分股票
     # （如 600123），与 refresh 实际口径不一致，会产生「1/144」之类误报。
     prefilter_file = DATA_DIR / date_str / f"prefilter_stock_list_{date_str}.csv"
+    fhps_year_end = default_fhps_year_end()
+    fhps_cache = get_fhps_cache_path(year_end=fhps_year_end, data_dir=DATA_DIR)
     fhps_info = {
-        "cache_path": str(DATA_DIR / "fhps" / "fhps_20251231.csv"),
-        "cache_exists": (DATA_DIR / "fhps" / "fhps_20251231.csv").exists(),
+        "cache_path": str(fhps_cache),
+        "cache_exists": fhps_cache.exists(),
         "cache_mtime": fromtimestamp_shanghai_iso(
-            (DATA_DIR / "fhps" / "fhps_20251231.csv").stat().st_mtime
-        ) if (DATA_DIR / "fhps" / "fhps_20251231.csv").exists() else None,
-        "year_end": "20251231",
+            fhps_cache.stat().st_mtime
+        ) if fhps_cache.exists() else None,
+        "year_end": fhps_year_end,
         "note": "每次 /dividend/refresh 都会强制重拉（~30s），无 mtime TTL",
     }
 
@@ -2077,14 +2079,14 @@ async def refresh_dividend_data(request: RefreshRequest):
             get_current_date_dir,
         )
 
-        # Step 0: 拉取 fhps 全市场 2025 年报预案数据（每次重拉 ~30s）
+        # Step 0: 拉取 fhps 全市场最新完整财年年报预案数据（每次重拉 ~30s）
         # 行为变更（commit 待补）: 失败从直接 503 改为 logger.warning + 降级
         # 不预筛继续 refresh，prefilter 跳过、calculator 收到 None 走原路径
         # （calculator 仍可能 RuntimeError 进 failed_codes，但 refresh 不会中断）
-        logger.info("Step 0: 拉取 fhps 全市场 2025 年报预案数据...")
         fhps_fetcher = None
         try:
-            fhps_fetcher = FHPSFetcher(year_end="20251231")
+            fhps_fetcher = FHPSFetcher()
+            logger.info(f"Step 0: 拉取 fhps 全市场 {fhps_fetcher.year_end[:4]} 年报预案数据...")
             fhps_fetcher.fetch()
             s = fhps_fetcher.stats()
             logger.info(
@@ -2321,7 +2323,7 @@ def _resync_prefilter_after_index_refresh(date_str: str) -> tuple[bool, Optional
     步骤：
     1. 读 红利指数持仓汇总_{date_str}.csv（已被 replace_one_holdings 写好）
     2. 主板筛选（'交易所' ∈ {沪市主板, 深市主板}）
-    3. 读 fhps_20251231.csv 全市场预案
+    3. 读当期 fhps_{year_end}.csv 全市场预案
     4. 主板 ∩ fhps → 排序
     5. _persist_prefilter_stock_list 写盘
 
@@ -2329,8 +2331,10 @@ def _resync_prefilter_after_index_refresh(date_str: str) -> tuple[bool, Optional
         (success: bool, error_msg: Optional[str])
         成功 → (True, None)；失败 → (False, 错误文本前 200 字符)
     """
+    from src.data.fhps_fetcher import get_fhps_cache_path
+
     holdings_file = DATA_DIR / date_str / f"红利指数持仓汇总_{date_str}.csv"
-    fhps_file = DATA_DIR / "fhps" / "fhps_20251231.csv"
+    fhps_file = get_fhps_cache_path(data_dir=DATA_DIR)
 
     holdings_df = pd.read_csv(
         holdings_file,
@@ -2350,7 +2354,9 @@ def _resync_prefilter_after_index_refresh(date_str: str) -> tuple[bool, Optional
 
 
 @router.post("/dividend/fhps/refresh")
-async def refresh_fhps_cache():
+async def refresh_fhps_cache(
+    year_end: Optional[str] = Query(None, pattern=r"^\d{8}$", description="财报年度结束日 YYYYMMDD，默认自动按当前财报季推导"),
+):
     """
     强制刷新 fhps 全市场预案缓存（不动 dividend 主流程）
 
@@ -2362,7 +2368,7 @@ async def refresh_fhps_cache():
     - stats: fhps 缓存元信息（year_end / cache_path / total_rows / unique_stocks）
     """
     from src.data.fhps_fetcher import FHPSFetcher
-    fetcher = FHPSFetcher(year_end="20251231")
+    fetcher = FHPSFetcher(year_end=year_end)
     try:
         fetcher.fetch()
         s = fetcher.stats()

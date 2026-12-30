@@ -2,8 +2,9 @@
 fhps (分红送配) 批量数据获取器
 数据源: akshare.stock_fhps_em(date) — 东方财富数据中心
 """
+import os
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -22,6 +23,35 @@ FHPS_CACHE_DIR = DATA_DIR / "fhps"
 ACCEPTED_PROGRESS_STATUSES = frozenset({"实施分配", "股东大会决议通过", "董事会决议通过"})
 
 
+def default_fhps_year_end(today: Optional[date] = None) -> str:
+    """计算默认应拉取的年报分红预案财年结束日（YYYY1231）。
+
+    优先级：
+    1. 环境变量 FHPS_YEAR_END（合法 8 位数字时生效，方便财报季手动切换或测试覆盖）
+    2. 按 A 股年报法定披露截止日（次年 4 月 30 日）动态推导：
+       - 5 月及以后（month >= 5）：上一年度年报已完整披露 → f"{year - 1}1231"
+       - 1~4 月（month < 5）：上一年度年报尚未披露完毕 → f"{year - 2}1231"
+         （避免元旦后提前切到新财年，导致全市场仅个位数预案把股票池筛空）
+    """
+    env_override = os.environ.get("FHPS_YEAR_END", "").strip()
+    if len(env_override) == 8 and env_override.isdigit():
+        return env_override
+
+    ref = today or date.today()
+    fiscal_year = ref.year - 1 if ref.month >= 5 else ref.year - 2
+    return f"{fiscal_year}1231"
+
+
+def get_fhps_cache_path(
+    year_end: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+) -> Path:
+    """返回指定财年的 fhps 缓存 CSV 路径。"""
+    resolved_year_end = year_end or default_fhps_year_end()
+    base_dir = (data_dir / "fhps") if data_dir is not None else FHPS_CACHE_DIR
+    return base_dir / f"fhps_{resolved_year_end}.csv"
+
+
 class FHPSFetcher:
     """
     fhps_em 分红送配批量数据获取与缓存。
@@ -35,13 +65,13 @@ class FHPSFetcher:
     CSV 写盘仅用于审计/持久化。
     """
 
-    def __init__(self, year_end: str = "20251231"):
+    def __init__(self, year_end: Optional[str] = None):
         """
         Args:
-            year_end: 财报年度结束日 (YYYYMMDD)，如 "20251231" 对应 2025 年报
+            year_end: 财报年度结束日 (YYYYMMDD)，None 时按 default_fhps_year_end() 动态确定
         """
-        self.year_end = year_end
-        self.cache_path = FHPS_CACHE_DIR / f"fhps_{year_end}.csv"
+        self.year_end = year_end or default_fhps_year_end()
+        self.cache_path = get_fhps_cache_path(self.year_end)
         self._df: Optional[pd.DataFrame] = None
         self._indexed: dict[str, pd.DataFrame] = {}
 

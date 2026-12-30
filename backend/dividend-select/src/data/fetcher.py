@@ -62,19 +62,107 @@ DIVIDEND_INDEXES = {
     "932315": "中证红利质量",
     "932309": "红利增长",
     "931468": "红利质量",
-    # 跨交易所扩展（同接口可用）
-    "000015": "上证红利",        # 上交所，50 只
-    # TODO 名称待确认（原 000824 是"中证国企红利"，换成 000825 后名称可能不同）
-    "000825": "中证国企红利",
+    "000015": "上证红利",        # 上交所，50 只（官方简称：红利指数）
+    "000824": "中证国企红利",    # 官方简称：国企红利，100 只
+    "000825": "中证央企红利",    # 官方简称：央企红利，50 只
+    "H30269": "红利低波",        # 中证红利低波动，50 只
+    "930955": "红利低波100",     # 中证红利低波动100，100 只
+    "H30089": "红利潜力",        # 中证红利潜力，50 只
 }
 
 # 走另一个 akshare 接口（ak.index_stock_cons）的指数
-# 深交所/国证系列，csindex 接口拿不到
+# 深交所系列，csindex 接口拿不到
 ALT_API_INDEXES = {
     "399324": "深证红利",        # 深交所，40 只
-    # TODO 名称待确认（原 H30269 是"红利低波100"，换成 H30089 后名称可能不同）
-    "H30089": "红利低波100",     # H 开头=国证系列，走 ak.index_stock_cons
 }
+
+ALL_DIVIDEND_INDEXES = {**DIVIDEND_INDEXES, **ALT_API_INDEXES}
+
+
+def parse_index_codes(values) -> list[str]:
+    """从「来源指数代码」列解析出全部去重排序的指数代码（兼容单值与逗号拼接多值）。"""
+    codes: set[str] = set()
+    for raw in values:
+        if pd.isna(raw):
+            continue
+        for part in str(raw).split(","):
+            code = part.strip()
+            if code:
+                codes.add(code)
+    return sorted(codes)
+
+
+def _expand_holdings_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """将聚合后的持仓汇总表展开为 (股票代码, 股票名称, 来源指数, 来源指数代码) 明细行。
+
+    兼容历史单指数行与逗号拼接的多指数行，供单指数刷新 replace_one_holdings 安全替换用。
+    """
+    rows = []
+    for _, row in df.iterrows():
+        stock_code = str(row["股票代码"]).strip().zfill(6)
+        stock_name = str(row["股票名称"]).strip() if pd.notna(row.get("股票名称")) else ""
+        raw_codes = str(row["来源指数代码"]) if pd.notna(row.get("来源指数代码")) else ""
+        raw_names = str(row["来源指数"]) if pd.notna(row.get("来源指数")) else ""
+
+        code_parts = [c.strip() for c in raw_codes.split(",") if c.strip()]
+        name_parts = [n.strip() for n in raw_names.split(",") if n.strip()]
+
+        for i, idx_code in enumerate(code_parts):
+            fallback_name = name_parts[i] if i < len(name_parts) else (name_parts[0] if name_parts else "")
+            idx_name = ALL_DIVIDEND_INDEXES.get(idx_code, fallback_name)
+            rows.append({
+                "股票代码": stock_code,
+                "股票名称": stock_name,
+                "来源指数": idx_name,
+                "来源指数代码": idx_code,
+            })
+
+    if not rows:
+        return pd.DataFrame(columns=["股票代码", "股票名称", "来源指数", "来源指数代码"])
+    return pd.DataFrame(rows)
+
+
+def _aggregate_holdings(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """将多指数成分股明细按股票代码聚合，保留全部来源指数与代码（保序去重，逗号拼接）。"""
+    if raw_df is None or raw_df.empty:
+        return pd.DataFrame(columns=["交易所", "股票代码", "股票名称", "来源指数", "来源指数代码", "纳入指数数量"])
+
+    df = raw_df.copy()
+    df["股票代码"] = df["股票代码"].astype(str).str.strip().str.zfill(6)
+    df["股票名称"] = df["股票名称"].fillna("").astype(str).str.strip()
+    df["来源指数"] = df["来源指数"].fillna("").astype(str).str.strip()
+    df["来源指数代码"] = df["来源指数代码"].fillna("").astype(str).str.strip()
+
+    # 同一指数内去重（保留首次出现顺序）
+    df = df.drop_duplicates(subset=["股票代码", "来源指数代码"], keep="first")
+
+    aggregated_rows = []
+    for stock_code, group in df.groupby("股票代码", sort=False):
+        names_non_empty = [n for n in group["股票名称"].tolist() if n]
+        stock_name = names_non_empty[0] if names_non_empty else ""
+
+        seen_codes: list[str] = []
+        seen_names: list[str] = []
+        for idx_code, idx_name in zip(group["来源指数代码"], group["来源指数"]):
+            if idx_code and idx_code not in seen_codes:
+                seen_codes.append(idx_code)
+                resolved_name = idx_name or ALL_DIVIDEND_INDEXES.get(idx_code, idx_code)
+                if resolved_name and resolved_name not in seen_names:
+                    seen_names.append(resolved_name)
+
+        aggregated_rows.append({
+            "交易所": get_exchange(stock_code),
+            "股票代码": stock_code,
+            "股票名称": stock_name,
+            "来源指数": ", ".join(seen_names),
+            "来源指数代码": ",".join(seen_codes),
+            "纳入指数数量": len(seen_codes),
+        })
+
+    return pd.DataFrame(
+        aggregated_rows,
+        columns=["交易所", "股票代码", "股票名称", "来源指数", "来源指数代码", "纳入指数数量"],
+    )
 
 
 def _tiered_dividend_threshold(listed_years: float, base_threshold: int) -> int:
@@ -247,21 +335,9 @@ class IndexHoldingsFetcher:
         if not all_holdings:
             return pd.DataFrame()
 
-        # 合并并去重，记录股票出现在几个指数中
+        # 合并并按股票代码聚合，完整保留全部来源指数与指数代码
         combined = pd.concat(all_holdings, ignore_index=True)
-
-        # 统计每只股票出现的指数数量
-        index_count = combined.groupby("股票代码").size().reset_index(name="纳入指数数量")
-        combined = combined.drop_duplicates(subset=["股票代码"])
-        combined = combined.merge(index_count, on="股票代码")
-
-        # 添加交易所信息
-        combined["交易所"] = combined["股票代码"].apply(get_exchange)
-
-        # 重新排列列顺序
-        combined = combined[["交易所", "股票代码", "股票名称", "来源指数", "来源指数代码", "纳入指数数量"]]
-
-        return combined
+        return _aggregate_holdings(combined)
 
     def replace_one_holdings(self, index_code: str, date_str: str | None = None) -> dict:
         """
@@ -317,23 +393,16 @@ class IndexHoldingsFetcher:
         )
         if existing is None or existing.empty:
             # 当月没汇总 CSV → 只写该指数（其他指数等下次全量刷新）
-            combined = df_new
+            combined_raw = df_new
             logger.info(f"  {index_name}: 当月无汇总 CSV，单指数初始化写入")
         else:
-            # 删该指数旧行，append 新行（避免该指数的旧成分股残留）
-            existing = existing[existing["来源指数代码"] != index_code]
-            combined = pd.concat([existing, df_new], ignore_index=True)
+            # 展开历史聚合行为单指数明细，仅移除该指数旧行，保留同一股票在其他指数的归属
+            expanded = _expand_holdings_rows(existing)
+            expanded = expanded[expanded["来源指数代码"] != index_code]
+            combined_raw = pd.concat([expanded, df_new], ignore_index=True)
 
-        # 3. 重算"纳入指数数量"和"交易所"（口径与 fetch_all_holdings 完全一致）
-        index_count = combined.groupby("股票代码").size().reset_index(name="纳入指数数量")
-        combined = combined.drop_duplicates(subset=["股票代码"])
-        # CSV 读来的 existing 自带老的"纳入指数数量"列，merge 同名列会被 pandas 改名成 _x/_y
-        # 导致最后按原名选列 KeyError，merge 前先 drop 掉
-        if "纳入指数数量" in combined.columns:
-            combined = combined.drop(columns=["纳入指数数量"])
-        combined = combined.merge(index_count, on="股票代码")
-        combined["交易所"] = combined["股票代码"].apply(get_exchange)
-        combined = combined[["交易所", "股票代码", "股票名称", "来源指数", "来源指数代码", "纳入指数数量"]]
+        # 3. 重新聚合"来源指数"、"来源指数代码"、"纳入指数数量"和"交易所"
+        combined = _aggregate_holdings(combined_raw)
 
         # 4. 写回当月 CSV
         save_csv_data(combined, "红利指数持仓汇总.csv", date_str)
@@ -535,7 +604,7 @@ class IndexHoldingsFetcher:
         #     filtered_df = self._filter_by_crude_yield(filtered_df, min_yield)
         #     logger.info(f"粗略股息率筛选(>{min_yield}%): 剩余 {len(filtered_df)} 只股票")
 
-        # Step 4.5（新增）: fhps 预筛 —— 排除"2025 年无分红"的股票
+        # Step 4.5（新增）: fhps 预筛 —— 排除最新完整披露财年无分红预案的股票
         # 约定：调用方（routes.py / main.py）在 Step 0 先 fhps_fetcher.fetch()，
         # _indexed 一定在内存；口径与 calculator 内部消费一致（同 year_end、同
         # ACCEPTED_PROGRESS_STATUSES），无补漏风险。fhps_fetcher=None 时降级跳过。
@@ -548,8 +617,9 @@ class IndexHoldingsFetcher:
             n_after = len(filtered_df)
             n_filtered = n_before - n_after
             if n_filtered > 0:
+                fy_label = str(getattr(self._fhps_fetcher, "year_end", ""))[:4] or "当期"
                 logger.info(
-                    f"fhps 预筛: 排除 {n_filtered} 只 2025 年无分红股票（剩 {n_after} 只）"
+                    f"fhps 预筛: 排除 {n_filtered} 只 {fy_label} 年无分红股票（剩 {n_after} 只）"
                 )
         else:
             logger.info("fhps_fetcher 未注入，跳过 prefilter（用历史累计筛选结果）")

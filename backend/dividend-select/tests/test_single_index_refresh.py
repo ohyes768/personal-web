@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, "src")
 
 from src.api import routes as routes_module
+from src.data.fhps_fetcher import default_fhps_year_end
 from src.utils import helpers
 
 
@@ -100,7 +101,7 @@ class TestSingleIndexRefreshPrefilter:
         # fhps CSV：主板 + 在 fhps = 全部（所有 holdings 股票都在 fhps）
         all_holding_codes = ["100001", "100002", "100003", "100004", "100005",
                              "200001", "200002", "200003"]
-        _write_csv(fake_data_dir / "fhps" / "fhps_20251231.csv",
+        _write_csv(fake_data_dir / "fhps" / f"fhps_{default_fhps_year_end()}.csv",
                    _make_fhps_csv(all_holding_codes))
 
         # patch IndexHoldingsFetcher.replace_one_holdings（按"src.data.IndexHoldingsFetcher"路径）
@@ -195,7 +196,7 @@ class TestSingleIndexRefreshPrefilter:
             target_index: ["100001", "100002", "100003", "100004", "100005"],
         })
         _write_csv(fake_data_dir / DATE_STR / f"红利指数持仓汇总_{DATE_STR}.csv", holdings_df)
-        _write_csv(fake_data_dir / "fhps" / "fhps_20251231.csv",
+        _write_csv(fake_data_dir / "fhps" / f"fhps_{default_fhps_year_end()}.csv",
                    _make_fhps_csv(["100001", "100002", "100003", "100004", "100005"]))
 
         from src.data import IndexHoldingsFetcher

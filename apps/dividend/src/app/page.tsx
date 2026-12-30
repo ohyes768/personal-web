@@ -39,17 +39,21 @@ type TabKey = 'all' | 'alerts' | 'screening';
  * 注意：932315 名为"中证红利质量"、931468 名为"红利质量"——徽章只展示 code 避免歧义，
  * hover tooltip 显示完整 name（来自后端）
  */
-const CORE_DIVIDEND_INDEXES: { code: string; label: string }[] = [
+const CORE_DIVIDEND_INDEXES: { code: string; label: string; name: string }[] = [
   // 核心 4 个（中证系列，csindex 接口）
-  { code: '000922', label: '000922' },
-  { code: '932315', label: '932315' },
-  { code: '932309', label: '932309' },
-  { code: '931468', label: '931468' },
-  // 扩展 4 个
-  { code: '000015', label: '000015' },  // 上证红利，csindex
-  { code: '000825', label: '000825' },  // 中证系列，csindex（名称待确认）
-  { code: 'H30089', label: 'H30089' },  // 国证系列，ak.index_stock_cons
-  { code: '399324', label: '399324' },  // 深证红利，ak.index_stock_cons
+  { code: '000922', label: '000922', name: '中证红利' },
+  { code: '932315', label: '932315', name: '中证红利质量' },
+  { code: '932309', label: '932309', name: '红利增长' },
+  { code: '931468', label: '931468', name: '红利质量' },
+  // 扩展（中证/上证系列，csindex 接口）
+  { code: '000015', label: '000015', name: '上证红利' },
+  { code: '000824', label: '000824', name: '中证国企红利' },
+  { code: '000825', label: '000825', name: '中证央企红利' },
+  { code: 'H30269', label: 'H30269', name: '红利低波' },
+  { code: '930955', label: '930955', name: '红利低波100' },
+  { code: 'H30089', label: 'H30089', name: '红利潜力' },
+  // 深交所系列（ak.index_stock_cons 接口）
+  { code: '399324', label: '399324', name: '深证红利' },
 ];
 
 /**
@@ -170,7 +174,7 @@ function IndexStatusPopover({
           </div>
           <div className="px-3 pt-1.5 text-[11px] text-ink-soft">持仓缺失 = 成分股名单未同步，点击「重试」重新拉取</div>
           <div className="max-h-96 overflow-y-auto">
-            {CORE_DIVIDEND_INDEXES.map(({ code, label }, idx) => {
+            {CORE_DIVIDEND_INDEXES.map(({ code, label, name }, idx) => {
               const state = getRowState(code);
               const isRefreshing = refreshing[code];
               return (
@@ -181,8 +185,8 @@ function IndexStatusPopover({
                   <span className="font-mono text-xs text-ink-muted w-16 shrink-0">{label}</span>
                   <span className="text-ink flex-1 truncate min-w-0">
                     {state.kind === 'refreshed_success' || state.kind === 'refreshed_failed'
-                      ? (state.item.name || <span className="text-ink-muted">—</span>)
-                      : <span className="text-ink-muted text-xs">（持仓 CSV）</span>}
+                      ? (state.item.name || name)
+                      : name}
                   </span>
                   {isRefreshing ? (
                     <span className="text-xs text-ink-muted animate-pulse shrink-0">刷新中…</span>

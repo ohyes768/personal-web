@@ -280,3 +280,144 @@ class TestDividendCountAlwaysFresh:
             # 返回 dividend_df 里的 3 只（mock_csv fixture 提供的本地数据）
             assert len(result) == 3
 
+
+class TestIndexConfigAndMultiIndexMerge:
+    """红利指数配置准确性、多指数聚合保留完整来源、单指数刷新与精确筛选测试"""
+
+    def test_dividend_index_codes_and_names(self):
+        from src.data.fetcher import DIVIDEND_INDEXES, ALT_API_INDEXES
+
+        # 修正后的名称 & 补入的真正红利低波与国企红利
+        assert DIVIDEND_INDEXES["000824"] == "中证国企红利"
+        assert DIVIDEND_INDEXES["000825"] == "中证央企红利"
+        assert DIVIDEND_INDEXES["H30269"] == "红利低波"
+        assert DIVIDEND_INDEXES["930955"] == "红利低波100"
+        assert DIVIDEND_INDEXES["H30089"] == "红利潜力"
+        # 深证红利留在 ALT_API_INDEXES
+        assert ALT_API_INDEXES == {"399324": "深证红利"}
+
+    def test_fetch_all_holdings_preserves_all_source_indexes(self):
+        """同一股票属于多个红利指数时，来源指数与来源指数代码完整拼接保留"""
+        fetcher = IndexHoldingsFetcher(use_local=False)
+
+        fake_by_index = {
+            "000922": pd.DataFrame({"股票代码": ["601088", "600036"], "股票名称": ["中国神华", "招商银行"]}),
+            "H30269": pd.DataFrame({"股票代码": ["601088", "601988"], "股票名称": ["中国神华", "中国银行"]}),
+            "930955": pd.DataFrame({"股票代码": ["601088"], "股票名称": ["中国神华"]}),
+        }
+
+        with patch.object(fetcher, "fetch_index_holdings", side_effect=lambda code: fake_by_index.get(code)), \
+             patch("src.data.fetcher.time.sleep"):
+            result = fetcher.fetch_all_holdings()
+
+        shenhua = result[result["股票代码"] == "601088"].iloc[0]
+        assert shenhua["纳入指数数量"] == 3
+        assert shenhua["来源指数"] == "中证红利, 红利低波, 红利低波100"
+        assert shenhua["来源指数代码"] == "000922,H30269,930955"
+
+        cmb = result[result["股票代码"] == "600036"].iloc[0]
+        assert cmb["纳入指数数量"] == 1
+        assert cmb["来源指数"] == "中证红利"
+        assert cmb["来源指数代码"] == "000922"
+
+    def test_replace_one_holdings_preserves_other_indexes(self):
+        """单指数刷新时，保留同一股票在其他指数的归属，只更新目标指数"""
+        fetcher = IndexHoldingsFetcher(use_local=False)
+
+        existing = pd.DataFrame([
+            {
+                "交易所": "沪市主板",
+                "股票代码": "601088",
+                "股票名称": "中国神华",
+                "来源指数": "中证红利, 红利低波",
+                "来源指数代码": "000922,H30269",
+                "纳入指数数量": 2,
+            },
+            {
+                "交易所": "沪市主板",
+                "股票代码": "600036",
+                "股票名称": "招商银行",
+                "来源指数": "中证红利",
+                "来源指数代码": "000922",
+                "纳入指数数量": 1,
+            },
+        ])
+        # 重刷 000922：中国神华移出 000922，招商银行保留，新增中国银行 601988
+        refreshed_000922 = pd.DataFrame({
+            "股票代码": ["600036", "601988"],
+            "股票名称": ["招商银行", "中国银行"],
+        })
+
+        saved_holder = {}
+
+        def fake_save(df, filename, date_str=None):
+            saved_holder["df"] = df.copy()
+            return True
+
+        with patch.object(fetcher, "fetch_index_holdings", return_value=refreshed_000922), \
+             patch("src.utils.helpers.load_csv_data", return_value=existing), \
+             patch("src.utils.helpers.save_csv_data", side_effect=fake_save):
+            res = fetcher.replace_one_holdings("000922", date_str="2026-12")
+
+        assert res["success"] is True
+        saved = saved_holder["df"].set_index("股票代码")
+        # 601088 移出 000922 后仍保留 H30269
+        assert saved.loc["601088", "来源指数"] == "红利低波"
+        assert saved.loc["601088", "来源指数代码"] == "H30269"
+        assert saved.loc["601088", "纳入指数数量"] == 1
+        # 600036 和 601988 在 000922 中
+        assert saved.loc["600036", "来源指数代码"] == "000922"
+        assert saved.loc["601988", "来源指数代码"] == "000922"
+
+    def test_filter_by_index_exact_token_match(self):
+        """按指数筛选时按逗号精确匹配，避免 '红利低波' 误命中 '红利低波100'"""
+        from src.services.filter_service import FilterService
+
+        df = pd.DataFrame([
+            {"股票代码": "601088", "来源指数": "中证红利, 红利低波"},
+            {"股票代码": "600036", "来源指数": "红利低波100"},
+            {"股票代码": "000333", "来源指数": "中证红利质量"},
+            {"股票代码": "000651", "来源指数": "红利质量, 红利潜力"},
+        ])
+        svc = FilterService()
+
+        low_vol = svc.filter_by_index(df, "红利低波")
+        assert low_vol["股票代码"].tolist() == ["601088"]
+
+        low_vol_100 = svc.filter_by_index(df, "红利低波100")
+        assert low_vol_100["股票代码"].tolist() == ["600036"]
+
+        quality = svc.filter_by_index(df, "红利质量")
+        assert quality["股票代码"].tolist() == ["000651"]
+
+
+class TestDynamicFhpsYearEnd:
+    """fhps 动态财年计算：跨年与年报披露季边界"""
+
+    def test_month_before_may_uses_year_minus_two(self, monkeypatch):
+        from datetime import date
+        from src.data.fhps_fetcher import default_fhps_year_end
+
+        monkeypatch.delenv("FHPS_YEAR_END", raising=False)
+        assert default_fhps_year_end(date(2027, 1, 15)) == "20251231"
+        assert default_fhps_year_end(date(2027, 4, 30)) == "20251231"
+
+    def test_month_may_onwards_uses_year_minus_one(self, monkeypatch):
+        from datetime import date
+        from src.data.fhps_fetcher import default_fhps_year_end
+
+        monkeypatch.delenv("FHPS_YEAR_END", raising=False)
+        assert default_fhps_year_end(date(2026, 5, 1)) == "20251231"
+        assert default_fhps_year_end(date(2026, 12, 30)) == "20251231"
+        assert default_fhps_year_end(date(2027, 5, 1)) == "20261231"
+
+    def test_env_override_takes_precedence(self, monkeypatch):
+        from datetime import date
+        from src.data.fhps_fetcher import default_fhps_year_end, FHPSFetcher
+
+        monkeypatch.setenv("FHPS_YEAR_END", "20261231")
+        assert default_fhps_year_end(date(2027, 3, 1)) == "20261231"
+        fetcher = FHPSFetcher()
+        assert fetcher.year_end == "20261231"
+        assert fetcher.cache_path.name == "fhps_20261231.csv"
+

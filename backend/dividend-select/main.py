@@ -137,12 +137,12 @@ def main():
             logger.warning("  部分数据移动失败，将继续执行")
         print()
 
-    # Step 0: 拉取 fhps 全市场 2025 年报预案数据（与 routes.py 入口行为对齐）
+    # Step 0: 拉取 fhps 全市场最新完整财年年报预案数据（与 routes.py 入口行为对齐）
     # 失败时降级不预筛继续（与 routes.py 一致）
-    logger.info("Step 0: 拉取 fhps 全市场 2025 年报预案数据...")
     fhps_fetcher = None
     try:
-        fhps_fetcher = FHPSFetcher(year_end="20251231")
+        fhps_fetcher = FHPSFetcher()
+        logger.info(f"Step 0: 拉取 fhps 全市场 {fhps_fetcher.year_end[:4]} 年报预案数据...")
         fhps_fetcher.fetch()
         s = fhps_fetcher.stats()
         logger.info(

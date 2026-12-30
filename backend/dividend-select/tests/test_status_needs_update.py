@@ -15,20 +15,12 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, "src")
 
 from src.api import routes as routes_module
+from src.data.fetcher import ALL_DIVIDEND_INDEXES
 from src.utils import helpers
 
 
-# 8 个红利指数（按 DIVIDEND_INDEXES + ALT_API_INDEXES 顺序，测试用简化的 8 个 code）
-ALL_INDEX_CODES = [
-    "000922",  # 中证红利
-    "932315",  # 中证红利质量
-    "932309",  # 红利增长
-    "931468",  # 红利质量
-    "000015",  # 上证红利
-    "000825",  # 中证国企红利
-    "399324",  # 深证红利
-    "H30089",  # 红利低波100
-]
+# 全部红利指数（与 fetcher.py 的 ALL_DIVIDEND_INDEXES 对齐）
+ALL_INDEX_CODES = list(ALL_DIVIDEND_INDEXES.keys())
 MISSING_INDEX = "931468"  # 模拟"单指数刷新挂了一只"
 PRESENT_INDEXES = [c for c in ALL_INDEX_CODES if c != MISSING_INDEX]
 
@@ -171,3 +163,36 @@ class TestNeedsUpdateNoHoldingsOverride:
         assert data["completed_count"] == 100
         assert data["target_count"] == 144
         assert data["holdings_status"]["holdings_complete"] is True
+
+    def test_holdings_status_parses_comma_joined_multi_index_codes(
+        self, client: TestClient, fake_data_dir: Path, fixed_date_str: str
+    ):
+        """汇总 CSV 的「来源指数代码」为逗号拼接多值时，status 仍能准确识别所有已覆盖指数"""
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"近3年股息率汇总_{fixed_date_str}.csv",
+            pd.DataFrame({"股票代码": ["600000"]}),
+        )
+        # 一只股票同时归属全部指数（逗号拼接）
+        holdings_df = pd.DataFrame([{
+            "交易所": "沪市主板",
+            "股票代码": "600000",
+            "股票名称": "浦发银行",
+            "来源指数": ", ".join(ALL_DIVIDEND_INDEXES.values()),
+            "来源指数代码": ",".join(ALL_INDEX_CODES),
+            "纳入指数数量": len(ALL_INDEX_CODES),
+        }])
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"红利指数持仓汇总_{fixed_date_str}.csv",
+            holdings_df,
+        )
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"prefilter_stock_list_{fixed_date_str}.csv",
+            pd.DataFrame({"股票代码": ["600000"]}),
+        )
+
+        resp = client.get("/api/dividend/dividend/status")
+        assert resp.status_code == 200
+        hs = resp.json()["holdings_status"]
+        assert hs["holdings_complete"] is True
+        assert hs["actual_index_count"] == len(ALL_INDEX_CODES)
+        assert hs["missing_index_codes"] == []

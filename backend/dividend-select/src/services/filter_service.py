@@ -170,8 +170,13 @@ class FilterService:
             logger.warning("来源指数列不存在")
             return df
 
-        # 支持模糊匹配（因为可能包含多个指数，如"中证红利, 红利增长"）
-        filtered_df = df[df["来源指数"].str.contains(index_name, na=False)].copy()
+        # 按逗号拆分精确匹配单个来源指数名称（支持多指数，避免"红利低波"误命中"红利低波100"、"红利质量"误命中"中证红利质量"）
+        target = index_name.strip()
+        mask = df["来源指数"].apply(
+            lambda val: target in [p.strip() for p in str(val).split(",")]
+            if pd.notna(val) else False
+        )
+        filtered_df = df[mask].copy()
 
         logger.debug(f"指数筛选: {index_name}, 结果={len(filtered_df)}条")
 
