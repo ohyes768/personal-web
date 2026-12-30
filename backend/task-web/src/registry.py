@@ -34,7 +34,7 @@ VALID_ENGINES = ("shell", "docker")
 VALID_GROUPS = ("script", "ai")
 _LEGACY_GROUPS = {"hermes": "ai"}  # 旧值兼容
 # 输出目的（多选）：钉钉 / 微信 / RSS 中转服务
-VALID_TARGETS = ("dingtalk", "wechat", "rss", "web")
+VALID_TARGETS = ("dingtalk", "wechat", "rss", "web", "xinjia")
 # 降级算力节点：仅限流类失败转投（见 queue.py）；52 机器经 nginx 反代拉取
 VALID_FALLBACK = ("worker52",)
 # 涉及的 skill 名：Hermes skill 目录名（如 gold-price-brief）。只允许目录名安全字符，
@@ -130,9 +130,9 @@ def sync_registry() -> list[str]:
             if not isinstance(step, dict):
                 raise ValueError(f"任务 {t['id']} deliver 步骤必须是对象: {step!r}")
             if step.get("kind") not in (None, "none", "archive", "shell",
-                                        "dingtalk", "rss"):
+                                        "dingtalk", "rss", "xinjia"):
                 raise ValueError(f"任务 {t['id']} deliver.kind 非法: {step.get('kind')}"
-                                 f"（可选 none/archive/shell/dingtalk/rss）")
+                                 f"（可选 none/archive/shell/dingtalk/rss/xinjia）")
             if step.get("kind") in ("dingtalk", "rss"):
                 channel = str(step.get("channel") or "")
                 if not _SKILL_NAME_RE.match(channel):
@@ -148,6 +148,38 @@ def sync_registry() -> list[str]:
                 for opt in ("source", "title_regex", "title"):
                     if not isinstance(step.get(opt), (str, type(None))):
                         raise ValueError(f"任务 {t['id']} deliver.{opt} 必须是字符串")
+            if step.get("kind") == "xinjia":
+                # 「信夹」channel 是中文展示分类名（支持中文短词），不套用 skill 目录名正则；
+                # 仅要求去首尾空白后 1~16 个非空白字符。
+                raw_channel = step.get("channel")
+                if not isinstance(raw_channel, str):
+                    raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
+                                     f"1~16 个非空白字符的展示分类名，支持中文）: {raw_channel!r}")
+                channel = raw_channel.strip()
+                if not channel or len(channel) > 16 or any(ch.isspace() for ch in channel):
+                    raise ValueError(f"任务 {t['id']} deliver.channel 非法（必填，"
+                                     f"1~16 个非空白字符的展示分类名，支持中文）: {raw_channel!r}")
+                priority = step.get("priority")
+                if priority is not None and priority not in ("urgent", "normal", "silent"):
+                    raise ValueError(f"任务 {t['id']} deliver.priority 非法: {priority}"
+                                     f"（可选 urgent/normal/silent）")
+                for opt in ("sensitive", "require_file"):
+                    value = step.get(opt)
+                    if value is not None and not isinstance(value, bool):
+                        raise ValueError(f"任务 {t['id']} deliver.{opt} 必须是布尔值: {value!r}")
+                for opt in ("title", "summary", "dedupe_key", "payload_from_path"):
+                    value = step.get(opt)
+                    if value is not None and not isinstance(value, str):
+                        raise ValueError(f"任务 {t['id']} deliver.{opt} 必须是字符串: {value!r}")
+                # multi 与 dingtalk/rss 同款校验（m6）：配置了 multi 就必须含
+                # path_glob 或 artifact_glob 之一，否则运行期只会静默 skipped。
+                multi = step.get("multi")
+                if multi is not None:
+                    if not isinstance(multi, dict):
+                        raise ValueError(f"任务 {t['id']} deliver.multi 必须是对象: {multi!r}")
+                    if not (multi.get("path_glob") or multi.get("artifact_glob")):
+                        raise ValueError(f"任务 {t['id']} deliver.multi 至少要配 "
+                                         f"path_glob 或 artifact_glob 之一")
         db.upsert_task({
             "id": t["id"],
             "name": t.get("name", t["id"]),

@@ -267,7 +267,7 @@ def execute_docker_run(run_id: str, task: dict, timeout_seconds: int) -> str:
 
 
 def _deliver_after_success(run_id: str, task: dict) -> None:
-    """普通执行路径的成功后内置推送（dingtalk/rss）。
+    """普通执行路径的成功后内置推送（dingtalk/rss/xinjia）。
 
     仅 success 才推（失败/超时不把半成品推给群）；shell deliver 仍只在
     worker52 回传路径生效（queue.complete），避免既有语义变化。
@@ -278,12 +278,12 @@ def _deliver_after_success(run_id: str, task: dict) -> None:
             return
         cfg = json.loads(deliver_raw) if isinstance(deliver_raw, str) else deliver_raw
         steps = cfg if isinstance(cfg, list) else [cfg]
-        if not any(isinstance(s, dict) and s.get("kind") in ("dingtalk", "rss")
+        if not any(isinstance(s, dict) and s.get("kind") in ("dingtalk", "rss", "xinjia")
                    for s in steps):
             return
         from . import queue as _queue
-        delivery_status = _queue._run_deliver_and_record(cfg, final_response="",
-                                                         artifacts=[], run_id=run_id)
+        _queue._run_deliver_and_record(cfg, final_response="",
+                                       artifacts=[], run_id=run_id)
     except Exception as e:
         logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
 

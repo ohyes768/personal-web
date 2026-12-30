@@ -6,6 +6,9 @@
     TASKWEB_DELIVER_<CH>_DINGTALK_KEYWORD   关键词预检（缺省用 channel 本身）
     TASKWEB_DELIVER_<CH>_RSS_SOURCE         RSS 中转的 source 标识（必填才可推 RSS）
   RSS 中转服务地址走既有 RSS_RELAY_BASE_URL。
+  「信夹」（xinjia）凭证全局唯一（2026-12-30 后端设计定稿），不随 channel 拆分：
+    XINJIA_INBOX_BASE_URL    xinjia-inbox 内网地址（如 http://xinjia-inbox:8081）
+    XINJIA_WRITE_TOKEN       xinjia-inbox 的 WRITE_TOKEN
 - 钉钉正本：skills/personal-tools/dingtalk-push/scripts/dingtalk_push.py（sqlite
   回执去重、unknown 不盲重）。RSS 正本：skills/knowledge/rss-relay-publish/
   scripts/rss_publish.py。本模块只做定位与调用映射，**不内联实现发送**，
@@ -21,6 +24,8 @@ import importlib.util
 import json
 import os
 import sys
+import urllib.error
+import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -164,7 +169,81 @@ def push(kind: str, channel: str, title: str, text: str,
     if kind == "rss":
         return push_rss(channel, title, text, dedupe_key,
                         source=source, insecure=insecure)
+    if kind == "xinjia":
+        # 防御性兜底：正常链路 queue._run_deliver 已按 kind 提前分流至
+        # push_xinjia（payload 携带 priority/sensitive/summary 等扩展字段）；
+        # 若未来有调用方直接以 kind=xinjia 进入 push()，在此显式拒绝，
+        # 避免把 xinjia 当作 dingtalk/rss 参数误用。
+        return STATUS_FAILED, "kind=xinjia 请调用 push_xinjia（payload 参数不同）"
     return STATUS_FAILED, f"未知推送渠道 kind={kind}"
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """不跟随重定向：3xx 直接按 HTTPError 处理（视为 failed）。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def push_xinjia(payload: dict, timeout: float = 15.0) -> tuple[str, str]:
+    """POST xinjia-inbox /api/v1/messages 投递一条消息，返回 (status, detail)。
+
+    payload 为完整消息体（channel/priority/sensitive/title/summary/body/source/
+    dedupe_key），由调用方（queue.py deliver xinjia）组装。凭证全局唯一：
+    XINJIA_INBOX_BASE_URL + XINJIA_WRITE_TOKEN。纯标准库实现（urllib.request），
+    超时 15 秒、不跟随重定向、不继承代理环境变量（内网直连）。
+    状态口径：201 → sent、200(duplicate) → duplicate、200 但响应体缺失/不可解析
+    → unknown、超时/连接中断等不确定是否落库 → unknown、
+    其他（4xx/5xx/缺环境变量）→ failed。日志与 detail 不含消息内容与令牌。"""
+    base_url = os.environ.get("XINJIA_INBOX_BASE_URL", "").strip().rstrip("/")
+    write_token = os.environ.get("XINJIA_WRITE_TOKEN", "").strip()
+    if not base_url or not write_token:
+        return STATUS_FAILED, (
+            "未设置 XINJIA_INBOX_BASE_URL / XINJIA_WRITE_TOKEN"
+            "（写入 task-web 后端调度环境后重试）")
+    if not payload.get("body"):
+        return STATUS_FAILED, "xinjia payload 缺少非空 body"
+
+    url = base_url + "/api/v1/messages"
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, method="POST",
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "Authorization": "Bearer " + write_token,
+        })
+    # ProxyHandler({})：清空代理继承（http_proxy/https_proxy 等环境变量），
+    # 「信夹」走 Docker 内网直连，避免代理环境劫持内网请求。
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirectHandler())
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            code = resp.status if hasattr(resp, "status") else resp.getcode()
+            body = resp.read().decode("utf-8", errors="replace").strip()
+    except urllib.error.HTTPError as exc:
+        # 4xx/5xx（含 3xx 重定向被拒）：请求已被服务端明确拒绝，视为 failed。
+        with contextlib.suppress(Exception):
+            exc.close()
+        return STATUS_FAILED, f"HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
+        # 超时/连接中断：不确定是否已落库，视为 unknown（不盲重试）。
+        return STATUS_UNKNOWN, f"{type(exc).__name__}: {exc}"
+
+    status_name = ""
+    try:
+        parsed = json.loads(body) if body else {}
+        if isinstance(parsed, dict):
+            status_name = str(parsed.get("status") or "")
+    except ValueError:
+        pass
+    if code == 201:
+        return STATUS_SENT, body[:200]
+    if code == 200:
+        if status_name == "duplicate":
+            return STATUS_DUPLICATE, body[:200]
+        # 200 但响应体缺失/不可解析/状态非 duplicate：不确定是否落库，不盲判。
+        return STATUS_UNKNOWN, f"HTTP 200 status={status_name or 'unparseable'}"
+    return STATUS_FAILED, f"HTTP {code} status={status_name or 'unknown'}"
 
 
 def render_payload_path(path_template: str) -> Path:
@@ -177,6 +256,14 @@ def render_payload_path(path_template: str) -> Path:
         "yesterday_iso": (today - timedelta(days=1)).isoformat(),
     }
     return Path(path_template.format(**mapping))
+
+
+def render_dedupe_key(template: str) -> str:
+    """dedupe_key 支持 {today} / {today_iso} 占位（本地日期）。"""
+    today = date.today()
+    return (template
+            .replace("{today_iso}", today.isoformat())
+            .replace("{today}", today.strftime("%Y%m%d")))
 
 
 def main() -> int:  # pragma: no cover - 手动自检入口

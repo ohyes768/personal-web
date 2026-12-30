@@ -318,18 +318,33 @@ def _run_deliver_and_record(cfg: dict | list, final_response: str,
     """执行 deliver（dict 或步骤列表）并把聚合结果写入 runs.delivery_status。
 
     聚合口径（2026-12-08 多步）：全 ok（sent/duplicate/done）→ sent；部分 ok →
-    partial；有 unknown 无 ok → unknown；否则 failed；无任何推送动作 → 不落。"""
+    partial；有 unknown 无 ok → unknown；否则 failed。skipped 为中性不参与聚合，
+    全部步骤 skipped 时如实落 "skipped"（2026-12-30「信夹」接入：
+    runs.delivery_status 完整覆盖每次运行的投递终态）；无任何推送动作 → 不落。
+    例外（m1）：全部真实步骤均为 xinjia 且状态全为 duplicate 时，run 级如实落
+    "duplicate"（服务端幂等命中是有价值的终态）；sent 与 duplicate 混合仍落 sent；
+    钉钉/RSS 步骤维持既有聚合语义（duplicate 计入 ok → sent）不变。"""
     steps = cfg if isinstance(cfg, list) else [cfg]
-    statuses = []
+    step_results: list[tuple[str | None, str]] = []
     for step in steps:
+        kind = step.get("kind") if isinstance(step, dict) else None
         s = _run_deliver(step, final_response, artifacts, run_id)
-        if s and s != "skipped":  # skipped（无正文/无匹配文件）为中性，不参与聚合
-            statuses.append(s)
-    if not statuses:
+        if s is not None:
+            step_results.append((kind, s))
+    if not step_results:
         return
-    ok = sum(1 for s in statuses if s in ("sent", "duplicate", "done"))
-    unknown = sum(1 for s in statuses if s == "unknown")
-    if ok == len(statuses):
+    real = [(kind, s) for kind, s in step_results if s != "skipped"]
+    if not real:  # 全部 skipped（如「信夹」require_file 无产物）→ 如实落 skipped
+        db.update_run(run_id, delivery_status="skipped")
+        return
+    real_statuses = [s for _, s in real]
+    if (all(s == "duplicate" for s in real_statuses)
+            and all(kind == "xinjia" for kind, _ in real)):
+        db.update_run(run_id, delivery_status="duplicate")
+        return
+    ok = sum(1 for s in real_statuses if s in ("sent", "duplicate", "done"))
+    unknown = sum(1 for s in real_statuses if s == "unknown")
+    if ok == len(real_statuses):
         final = "sent"
     elif ok:
         final = "partial"
@@ -390,19 +405,23 @@ def _run_deliver_multi(kind: str, cfg: dict, final_response: str,
     """多条推送：逐文件调 notify，返回聚合 delivery_status。
 
     单条失败不影响其他条；聚合口径：全 ok → sent；部分 ok → partial；
-    全不 ok → unknown（有 unknown）否则 failed；无匹配文件 → skipped。"""
+    全不 ok → unknown（有 unknown）否则 failed；无匹配文件 → skipped。
+    kind=xinjia 时逐文件走 push_xinjia（json sidecar / md 双产物协议），
+    正文为空的单条记 skipped（中性，不聚合）。"""
     from . import notify
     channel = (cfg.get("channel") or "").strip()
     multi = cfg.get("multi") or {}
     title_regex = str(multi.get("title_regex") or "").strip()
     files = _deliver_multi_files(cfg, artifacts)
+    run = db.get_run(run_id) or {}
+    task_id = str(run.get("task_id") or "")
     _, fh = _append_log(run_id)
     if not files:
         fh.write(f"[deliver] multi/{channel} 无匹配文件，跳过\n".encode())
         fh.close()
         logger.info("run %s deliver multi/%s 无匹配文件，跳过", run_id, channel)
         return "skipped"
-    ok, unknown, failed = 0, 0, 0
+    ok, unknown, failed, skipped = 0, 0, 0, 0
     for path in files:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -410,10 +429,26 @@ def _run_deliver_multi(kind: str, cfg: dict, final_response: str,
             failed += 1
             fh.write(f"[deliver] multi {path.name} 读取失败 {e}\n".encode())
             continue
-        title = _deliver_title_from_content(text, path, title_regex)
-        status, detail = notify.push(kind, channel, title, text,
-                                     source=(cfg.get("source") or "").strip() or None,
-                                     insecure=bool(cfg.get("insecure")))
+        if kind == "xinjia":
+            # 多条模式忽略 cfg.dedupe_key（否则同键互相吞并），逐条自动生成。
+            try:
+                payload = _xinjia_payload(path, {**cfg, "dedupe_key": ""}, task_id, "")
+            except _XinjiaBodyTooLarge as e:
+                failed += 1
+                fh.write(f"[deliver] multi/{channel} {path.name} body 超限，"
+                         f"不推送: {e}\n".encode())
+                continue
+            if payload is None:
+                skipped += 1
+                fh.write(f"[deliver] multi/{channel} {path.name} 无正文可推，跳过\n".encode())
+                continue
+            title = payload["title"]
+            status, detail = notify.push_xinjia(payload)
+        else:
+            title = _deliver_title_from_content(text, path, title_regex)
+            status, detail = notify.push(kind, channel, title, text,
+                                         source=(cfg.get("source") or "").strip() or None,
+                                         insecure=bool(cfg.get("insecure")))
         if status in (notify.STATUS_SENT, notify.STATUS_DUPLICATE):
             ok += 1
         elif status == notify.STATUS_UNKNOWN:
@@ -423,7 +458,9 @@ def _run_deliver_multi(kind: str, cfg: dict, final_response: str,
         fh.write(f"[deliver] multi[{path.name}] 「{title}」-> {status} {detail}\n".encode())
         logger.info("run %s deliver multi %s: %s", run_id, path.name, status)
     fh.close()
-    total = len(files)
+    total = len(files) - skipped
+    if total == 0:
+        return "skipped"
     if ok == total:
         return notify.STATUS_SENT
     if ok:
@@ -655,6 +692,207 @@ def _save_artifact(run_id: str, task_id: str, name: str, content: str) -> Path:
     return p
 
 
+# ---------------------------------------------------------------------------
+# deliver kind=xinjia（「信夹」个人收件箱，2026-12-30 后端设计定稿）
+# ---------------------------------------------------------------------------
+
+_XINJIA_PRIORITIES = ("urgent", "normal", "silent")
+
+# 与 xinjia-inbox 服务端 MAX_BODY_BYTES 默认值对齐（单条 body UTF-8 字节上限）。
+XINJIA_BODY_LIMIT_BYTES = 16384
+
+
+class _XinjiaBodyTooLarge(ValueError):
+    """xinjia body 超出服务端 16 KiB 上限（本地预检，避免靠服务端 413 才发现）。"""
+
+
+def _xinjia_auto_dedupe_key(task_id: str, title: str, body: str) -> str:
+    """默认幂等键：taskweb:{task_id}:{today_iso}:{sha256(title+\\n+body)[:12]}。
+
+    兼顾「同日重试绝对去重」与「同日不同内容不误拦截」。"""
+    import hashlib
+    from datetime import date
+    digest = hashlib.sha256(f"{title}\n{body}".encode("utf-8")).hexdigest()[:12]
+    return f"taskweb:{task_id}:{date.today().isoformat()}:{digest}"
+
+
+def _xinjia_sidecar(path: Path, text: str, cfg: dict) -> dict | None:
+    """解析 JSON sidecar 产物；非法 JSON / 非对象 / 空 body 返回 None（skipped）。
+
+    title / summary / priority / sensitive / dedupe_key 为可选覆盖项，
+    缺省回退 tasks.yaml 配置；priority 非法时记录告警并回退。"""
+    try:
+        side = json.loads(text)
+    except (ValueError, RecursionError):
+        # 超深嵌套 JSON 会触发 RecursionError：同样按 skipped 处理（m7）。
+        logger.warning("xinjia sidecar 非法 JSON（按 skipped 处理）: %s", path.name)
+        return None
+    if not isinstance(side, dict):
+        logger.warning("xinjia sidecar 非对象（按 skipped 处理）: %s", path.name)
+        return None
+    body = side.get("body")
+    if not isinstance(body, str) or not body.strip():
+        return None
+
+    priority = str(cfg.get("priority") or "normal").strip()
+    side_priority = side.get("priority")
+    if side_priority is not None:
+        if isinstance(side_priority, str) and side_priority.strip() in _XINJIA_PRIORITIES:
+            priority = side_priority.strip()
+        else:
+            logger.warning("xinjia sidecar priority 非法（回退 yaml/normal）: %r",
+                           side_priority)
+    sensitive = bool(cfg.get("sensitive") or False)
+    side_sensitive = side.get("sensitive")
+    if isinstance(side_sensitive, bool):
+        sensitive = side_sensitive
+    elif side_sensitive is not None:
+        logger.warning("xinjia sidecar sensitive 非布尔（回退 yaml）: %r", side_sensitive)
+
+    title = ""
+    if isinstance(side.get("title"), str):
+        title = side["title"].strip()
+    summary = ""
+    if isinstance(side.get("summary"), str):
+        summary = side["summary"].strip()
+    dedupe_key = ""
+    if isinstance(side.get("dedupe_key"), str):
+        dedupe_key = side["dedupe_key"].strip()
+    return {
+        "title": title,
+        "body": body,
+        "summary": summary,
+        "priority": priority,
+        "sensitive": sensitive,
+        "dedupe_key": dedupe_key,
+    }
+
+
+def _xinjia_payload(path: Path | None, cfg: dict, task_id: str,
+                    fallback_body: str) -> dict | None:
+    """组装 xinjia 消息体；无可用正文返回 None（调用方记 skipped）。
+
+    产物协议（设计 4.2）：
+    - `.json` sidecar：body 必填非空；title/summary/priority/sensitive/dedupe_key
+      可选覆盖，缺省回退 tasks.yaml 配置；
+    - 其他后缀（含 `.md`）：文件正文直接作 body，其余元数据全部取 yaml；
+    - `fallback_body`（final_response）仅在无文件产物时使用（require_file=true
+      时调用方传入空串，绝不回退）。
+    自动注入 source = task_id；dedupe_key 缺省自动生成（{today}/{today_iso} 占位）。"""
+    from . import notify
+
+    channel = (cfg.get("channel") or "").strip()
+    priority = str(cfg.get("priority") or "normal").strip()
+    if priority not in _XINJIA_PRIORITIES:
+        priority = "normal"
+    sensitive = bool(cfg.get("sensitive") or False)
+    summary = cfg.get("summary") if isinstance(cfg.get("summary"), str) else ""
+    title = (cfg.get("title") or "").strip()
+    dedupe_template = (cfg.get("dedupe_key") or "").strip()
+
+    body = ""
+    if path is not None and path.is_file():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if path.suffix.lower() == ".json":
+            side = _xinjia_sidecar(path, text, cfg)
+            if side is None:
+                return None
+            title = side["title"] or title
+            summary = side["summary"] or summary
+            priority = side["priority"]
+            sensitive = side["sensitive"]
+            dedupe_template = side["dedupe_key"] or dedupe_template
+            body = side["body"]
+        else:
+            body = text
+            if not title:
+                title = path.stem
+    else:
+        body = fallback_body
+
+    if not body.strip():
+        return None
+
+    title = title.strip() or task_id or "xinjia"
+    if len(title) > 120:
+        logger.warning("xinjia title 超长已截断（%d → 120 字符）", len(title))
+        title = title[:120]
+    if len(summary) > 240:
+        summary = summary[:240]
+
+    body_bytes = len(body.encode("utf-8"))
+    if body_bytes > XINJIA_BODY_LIMIT_BYTES:
+        # 组装后本地预检（m5）：直接 failed，不依赖服务端 413 才发现。
+        raise _XinjiaBodyTooLarge(
+            f"xinjia body 超过服务端 16 KiB 上限（{body_bytes} > "
+            f"{XINJIA_BODY_LIMIT_BYTES} 字节）")
+
+    dedupe_key = notify.render_dedupe_key(dedupe_template) if dedupe_template else ""
+    if not dedupe_key:
+        dedupe_key = _xinjia_auto_dedupe_key(task_id, title, body)
+
+    return {
+        "channel": channel,
+        "priority": priority,
+        "sensitive": sensitive,
+        "title": title,
+        "summary": summary,
+        "body": body,
+        "source": task_id,
+        "dedupe_key": dedupe_key,
+    }
+
+
+def _run_deliver_xinjia(cfg: dict, final_response: str, artifacts: list[str],
+                        run_id: str) -> str:
+    """deliver kind=xinjia 单步投递：读产物（json sidecar / md）→ push_xinjia。
+
+    require_file: true 且文件不存在或内容为空 → 严格 skipped（绝不回退
+    final_response 或兜底日志推到手机）；require_file 缺省 false 时文件缺失
+    回退 final_response 作正文（与其他内置渠道一致）。"""
+    from . import notify
+
+    channel = (cfg.get("channel") or "").strip()
+    if not channel:
+        logger.warning("run %s deliver xinjia 缺少 channel", run_id)
+        return "failed"
+
+    run = db.get_run(run_id) or {}
+    task_id = str(run.get("task_id") or "")
+
+    path: Path | None = None
+    path_tpl = (cfg.get("payload_from_path") or "").strip()
+    if path_tpl:
+        path = notify.render_payload_path(path_tpl)
+        if not path.is_file():
+            # 52 兜底：sidecar 落在 52 本地，NAS 读不到；同名回传产物即真实正文。
+            base = path.name
+            for art in artifacts or []:
+                if os.path.basename(art) == base:
+                    path = Path(art)
+                    break
+
+    fallback_body = "" if cfg.get("require_file") else (final_response or "")
+    try:
+        payload = _xinjia_payload(path, cfg, task_id, fallback_body)
+    except _XinjiaBodyTooLarge as e:
+        _, fh = _append_log(run_id)
+        fh.write(f"[deliver] xinjia/{channel} -> failed {e}\n".encode())
+        fh.close()
+        logger.warning("run %s deliver xinjia body 超限（不推送）: %s", run_id, e)
+        return "failed"
+    if payload is None:
+        logger.info("run %s deliver xinjia 无正文可推，跳过", run_id)
+        return "skipped"
+
+    status, detail = notify.push_xinjia(payload)
+    _, fh = _append_log(run_id)
+    fh.write(f"[deliver] xinjia/{channel} -> {status} {detail}\n".encode())
+    fh.close()
+    logger.info("run %s deliver xinjia/%s: %s", run_id, channel, status)
+    return status
+
+
 def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
                  run_id: str) -> str | None:
     """deliver 分发，返回 runs.delivery_status（None = 无推送动作）。
@@ -667,11 +905,13 @@ def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
     try:
         if kind in ("none", "archive", None):
             return None
-        if kind in ("dingtalk", "rss"):
+        if kind in ("dingtalk", "rss", "xinjia"):
             from . import notify
             if isinstance(cfg.get("multi"), dict):
                 return _run_deliver_multi(kind, cfg, final_response,
                                           artifacts, run_id)
+            if kind == "xinjia":
+                return _run_deliver_xinjia(cfg, final_response, artifacts, run_id)
             title = (cfg.get("title") or "").strip()
             if not title:
                 run = db.get_run(run_id) or {}
@@ -711,7 +951,7 @@ def _run_deliver(cfg: dict, final_response: str, artifacts: list[str],
                                              env_extra=env)
             return "done" if exit_code == "success" else "failed"
         logger.warning("run %s deliver.kind=%s 未实现（支持 none/archive/shell/"
-                       "dingtalk/rss）", run_id, kind)
+                       "dingtalk/rss/xinjia）", run_id, kind)
     except Exception as e:
         logger.error("run %s deliver 失败（不影响 run 终态）: %s", run_id, e)
         return "failed"
