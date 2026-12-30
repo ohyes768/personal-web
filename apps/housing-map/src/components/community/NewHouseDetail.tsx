@@ -8,6 +8,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import type { Community } from '../../lib/types';
+import { areaLabel } from '../../lib/coverage';
 import { hasTrustedNewHousePrice, NEARBY_DEFAULT_RADIUS_METERS, newHousePriceText, type PriceMode } from '../../lib/market-map';
 import NearbySecondHandList from './NearbySecondHandList';
 
@@ -88,7 +89,7 @@ export default function NewHouseDetail({
       <div className="popup-header">
         <div>
           <span className="popup-title">{community.community_name}</span>
-          <span className="popup-subdistrict">{community.subdistrict}</span>
+          <span className="popup-subdistrict">{areaLabel(community) || community.district}</span>
         </div>
         <div className="popup-score">
           <span className="nh-badge">新</span>

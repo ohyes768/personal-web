@@ -79,3 +79,22 @@ def test_pilot_must_match_known_district(tmp_path):
     locate(tmp_path)
     reg.update('c1', name='风雅钱塘', aliases=[], address='月明路1076号')
     assert preview(reg)[0]['status'] == 'unverified'
+
+
+def test_yingfeng_point_allows_legacy_ningwei_rental_address(tmp_path):
+    reg = catalog(tmp_path)
+    locate(tmp_path, 120.246, 30.238)
+    community, = eligible_communities(reg)[0]
+    assert community['coverage_street'] == '盈丰'
+    facts = dict(homepage(address='杭州市萧山区宁围街道市心北路1号'), district='萧山区',
+                 longitude=120.246, latitude=30.238)
+    allowed = evaluate(community, facts, allow_name_only=True, allow_partial_name=True)
+    assert not allowed['conflicts'] and allowed['selectable'] and allowed['strong']
+    # Without a verified 盈丰 point, a 宁围 address still conflicts.
+    unlocated = evaluate(community, {**facts, 'longitude': None, 'latitude': None},
+                         allow_name_only=True, allow_partial_name=True)
+    assert unlocated['conflicts'] and not unlocated['selectable']
+    # Unrelated streets still conflict even with an 盈丰 point.
+    other_street = evaluate(community, {**facts, 'address': '杭州市萧山区蜀山街道市心北路1号'},
+                            allow_name_only=True, allow_partial_name=True)
+    assert other_street['conflicts'] and not other_street['selectable']

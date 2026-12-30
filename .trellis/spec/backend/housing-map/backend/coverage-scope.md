@@ -16,7 +16,7 @@
 - `core.boundary.xiaoshan_street(lng, lat) -> str | None`：按 GCJ-02 坐标返回街道名，区外或非数值返回 None。
 - `core.boundary.is_in_binjiang / is_in_xiaoshan_border / is_in_scope(lng, lat) -> bool`。
 - `core.coverage.in_tmsf_scope(district, plate, *, kind='community') -> bool`：透明售房网候选是否在采集范围。
-- `core.coverage.XIAOSHAN_PLATES`、`XIAOSHAN_PROJECT_PLATES`、`XIAOSHAN_OTHER_STREETS`、`XIAOSHAN_STREET_PATTERN`。
+- `core.coverage.XIAOSHAN_PLATES`、`XIAOSHAN_PROJECT_PLATES`、`XIAOSHAN_OTHER_STREETS`、`XIAOSHAN_STREET_PATTERN`、`XIAOSHAN_STREET_ALIASES`、`street_address_matches(address, target_street, *, point_street=None)`。
 - `community_admission.community_views(store, data_dir, ...)`：目录视图，每行带 `coverage_street`。
 
 前端：`lib/coverage.ts` 的 `DISTRICTS`、`DistrictFilter`、`AREA_OPTIONS`、`areaLabel`、`matchesArea`、`areaBounds`；围栏在 `lib/binjiang-boundary.ts`。

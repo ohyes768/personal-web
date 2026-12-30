@@ -144,6 +144,10 @@ test('admitted table shows new or second-hand classification without repeating p
   assert.match(html, /data-label="新房 \/ 二手房">二手房<\/td>/);
   assert.match(html, /新房 \/ 二手房状态未知/);
   assert.doesNotMatch(html, /住宅|用途 \/ 市场/);
+
+  const xsHtml = renderToStaticMarkup(React.createElement(CatalogTable, { excluded: false, busy: false, select() {}, retry() {},
+    items: [{ community_id: 'xs1', community_name: '萧山测试', district: '萧山', coverage_street: '盈丰', address: '市心北路1号', market_state: 'second_hand' }] }));
+  assert.match(xsHtml, /萧山 · 盈丰 · 市心北路1号/);
 });
 
 test('each catalog tab exposes only the filters that apply to it', () => {

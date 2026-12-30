@@ -27,13 +27,13 @@ def rental_region_conflicts(community, source):
     lng, lat = source.get('longitude'), source.get('latitude')
     positioned = source.get('coordinate_system') == 'gcj02' and lng is not None and lat is not None
     if district == '萧山':
-        from src.core.coverage import XIAOSHAN_STREET_PATTERN
+        from src.core.coverage import street_address_matches
         target = community.get('coverage_street')
         if not target and community.get('coordinate_system') == 'gcj02':
             target = xiaoshan_street(community.get('longitude'), community.get('latitude'))
         street = xiaoshan_street(lng, lat) if positioned else None
         address = source.get('platform_address') or source.get('address') or ''
-        if target and (street and target != street or any(s != target for s in XIAOSHAN_STREET_PATTERN.findall(address))):
+        if target and (street and target != street or not street_address_matches(address, target, point_street=street)):
             conflicts.append(f'平台位置与目录{target}街道不一致')
         if positioned and not street:
             conflicts.append('平台位置不在萧山接壤街道内')

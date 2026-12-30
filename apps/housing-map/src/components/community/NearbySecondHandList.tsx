@@ -6,6 +6,7 @@
 // 列表本体由 market-map 的 nearbySecondHand 计算, 组件只负责呈现与交互。
 
 import type { Community } from '../../lib/types';
+import { areaLabel } from '../../lib/coverage';
 import {
   NEARBY_DEFAULT_RADIUS_METERS,
   nearbySecondHand,
@@ -65,7 +66,7 @@ export default function NearbySecondHandList({
                   <span className="nh-nearby-name">
                     {community.community_name}
                     <span className="nh-nearby-meta">
-                      {community.subdistrict} · 价格日期 {snapshotDate}
+                      {areaLabel(community) || community.district} · 价格日期 {snapshotDate}
                     </span>
                   </span>
                   <span className="nh-nearby-price">{secondHandPriceText(community, priceMode)}</span>

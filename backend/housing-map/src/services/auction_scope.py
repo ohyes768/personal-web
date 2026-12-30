@@ -3,7 +3,7 @@
 import re
 
 from src.core.boundary import XIAOSHAN_BORDER_BOUNDARIES, xiaoshan_street
-from src.core.coverage import XIAOSHAN_STREET_PATTERN
+from src.core.coverage import street_address_matches
 
 DISTRICTS = {"330108": "滨江", "330109": "萧山"}
 _AREAS = re.compile(r"(上城|拱墅|西湖|滨江|萧山|余杭|临平|钱塘|富阳|临安)区")
@@ -45,15 +45,16 @@ def fits(row, home=None):
         return False
     if district == "滨江":
         return True
-    street = point_street(row)
-    if row.get("coordinate_system") == "gcj02" and not street:
+    point = point_street(row)
+    if row.get("coordinate_system") == "gcj02" and not point:
         return False
+    street = point
     if home is not None:
         target = home_street(home)
-        if not target or (street and target != street):
+        if not target or (point and target != point):
             return False
         street = target
-    return bool(street) and all(s == street for s in XIAOSHAN_STREET_PATTERN.findall(address))
+    return bool(street) and street_address_matches(address, street, point_street=point)
 
 
 def targets(registry, communities):

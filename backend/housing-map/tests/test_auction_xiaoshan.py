@@ -21,6 +21,8 @@ HOME = {
 }
 OTHER = {"community_name": "金色花园", "community_id": "bj", "district": "滨江"}
 POINT = {"coordinate_system": "gcj02", "longitude": 120.265, "latitude": 30.168}
+YINGFENG_POINT = {"coordinate_system": "gcj02", "longitude": 120.246, "latitude": 30.238}
+YINGFENG_HOME = {**HOME, "community_id": "yf", **YINGFENG_POINT}
 OUTSIDE = {"coordinate_system": "gcj02", "longitude": 120.28, "latitude": 30.245}
 
 
@@ -48,6 +50,21 @@ def test_auction_bounds_and_same_name():
     assert normalize(detail(object_address="滨江区金城路1号"), [HOME]) is None
     assert normalize(detail(), [{**HOME, "admission_state": "excluded"}]) is None
     assert normalize(detail(), [HOME, {**HOME, "community_id": "other"}]) is None
+
+
+def test_yingfeng_point_allows_legacy_ningwei_address_only():
+    normalize = auction_fetcher.normalize_auction
+    legacy = detail(object_address="萧山区宁围街道市心北路1号", **YINGFENG_POINT)
+    unmatched = normalize(legacy, [])
+    assert unmatched is not None and unmatched["district"] == "萧山区"
+    matched = normalize(legacy, [YINGFENG_HOME])
+    assert matched is not None and matched["community_id"] == "yf"
+    # Without a verified 盈丰 point, a 宁围 address cannot match an 盈丰 home.
+    assert normalize(detail(object_address="萧山区宁围街道市心北路1号"), [YINGFENG_HOME]) is None
+    # Other out-of-scope streets remain rejected even when the point is in 盈丰.
+    assert normalize(detail(object_address="萧山区蜀山街道市心北路1号", **YINGFENG_POINT), [YINGFENG_HOME]) is None
+    # A 宁围 address with a point in another covered street (北干) remains rejected.
+    assert normalize(detail(object_address="萧山区宁围街道金城路1号", **POINT), [HOME]) is None
 
 
 def test_detail_exposes_the_upstream_point_as_gcj02():

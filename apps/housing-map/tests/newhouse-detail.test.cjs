@@ -149,3 +149,35 @@ test('a nearby listing without a price still enters the list', () => {
   assert.match(html, /小区np/);
   assert.match(html, /暂无价格/);
 });
+
+test('Xiaoshan new-house detail and nearby second-hand list show coverage_street instead of raw plate', () => {
+  const anchor = makeCommunity('xs-nh', {
+    ...NEW_HOUSE,
+    district: '萧山',
+    subdistrict: '萧山老城区',
+    coverage_street: '盈丰',
+    latitude: 30.238,
+    longitude: 120.246,
+  });
+  const near = makeCommunity('xs-esf', {
+    market_state: 'second_hand',
+    district: '萧山',
+    subdistrict: '宁围',
+    coverage_street: '盈丰',
+    latitude: 30.239,
+    longitude: 120.247,
+  });
+  const detailHtml = renderDetail(anchor);
+  assert.match(detailHtml, /<span class="popup-subdistrict">盈丰<\/span>/);
+  assert.doesNotMatch(detailHtml, /萧山老城区/);
+
+  const nearbyHtml = renderToStaticMarkup(React.createElement(NearbySecondHandList, {
+    anchor,
+    communities: [anchor, near],
+    priceMode: 'all',
+    conditions: '名称不限 · 区域 萧山 · 盈丰 · 全部物业类型',
+    onSelect() {},
+  }));
+  assert.match(nearbyHtml, /盈丰 · 价格日期 2026-05-08/);
+  assert.doesNotMatch(nearbyHtml, /宁围/);
+});
