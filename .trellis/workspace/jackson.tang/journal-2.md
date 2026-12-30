@@ -1436,3 +1436,27 @@ index-trends 改注册表驱动多指数，新增创业板50（399673）：无�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 87: Housing map 萧山接壤四街道覆盖收尾
+<!-- trellis-session: v=2 fp=b87fda25ced1cf9b -->
+
+**Date**: 2026-12-30
+**Task**: Housing map 萧山接壤四街道覆盖收尾
+**Package**: backend/douyin-processor
+**Branch**: `master`
+
+### Summary
+
+覆盖范围扩展到萧山盈丰/北干/城厢/闻堰四街道（二手房/新房/租金/法拍/全览按区支持）；本轮补齐盈丰坐标兼容拆分前宁围街道地址规则（法拍与租金共用）、新房详情/附近二手房/台账列表街道显示及 layout 文案。后端定向 170 项与全量 1464 项、前端 248 项、tsc/ESLint/pnpm build 通过；未部署或动生产数据。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fee87bbd` | feat(housing-map): 覆盖范围扩展到萧山接壤四街道，租金/新房/法拍/全览按区支持 |
+| `6d5d32be` | fix(housing-map): 盈丰坐标兼容旧宁围街道地址，补齐前端街道展示与构建验证 |
+
+### Status
+
+[OK] **Completed**
