@@ -762,8 +762,8 @@ tasks:
     timeout: 900
   - id: damai-hz-push
     name: 大麦活动-杭州
-    description: 大麦网杭州热门活动抓取与钉钉推送（周一/三/五 11:00）
-    targets: [dingtalk]
+    description: 大麦网杭州热门活动抓取，双推钉钉与信夹（已过滤非杭州外地场次，周一/三/五 11:00）
+    targets: [dingtalk, xinjia]
     engine: docker
     image: stock-info:latest
     command: python -m damai.damai_spider
@@ -775,6 +775,14 @@ tasks:
     volumes:
       - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
+    deliver:
+      kind: xinjia
+      channel: 生活
+      priority: normal
+      sensitive: false
+      title: 大麦杭州热门活动
+      payload_from_path: /workspace/stock-info-dingding/data/xinjia/damai_hz_{today}.json
+      require_file: true
 
     cron: 0 11 * * mon,wed,fri
     timeout: 600
