@@ -343,9 +343,9 @@ tasks:
   # /opt/dingtalk-push 并设 DINGTALK_PUSH_SKILL_DIR，否则推送直接 ValueError
   # （2026-11-09 盘后失败即此因；3838c73b 批量补挂载时漏了本条）
   - id: csi300-brief
-    name: 宽基ETF盘后简报（钉钉）
-    description: 沪深300+创业板50 盘后简报推送钉钉；原宿主机 crontab 迁移。启用前先禁用旧 crontab 条目
-    targets: [dingtalk]
+    name: 宽基ETF盘后简报
+    description: 沪深300+创业板50+科创50 盘后简报，双推钉钉与信夹
+    targets: [dingtalk, xinjia]
     engine: docker
     image: stock-info:latest
     # base-url 走内网直连 index-trends 后端：nginx 全域 basic auth（7508d09f,
@@ -360,6 +360,14 @@ tasks:
       - "/home/ohyes768/stock-info-dingding:/app"
       - "/home/ohyes768/stock-info-dingding/csi300_brief/.env:/app/csi300_brief/.env:ro"
       - "/home/ohyes768/skills/personal-tools/dingtalk-push:/opt/dingtalk-push:ro"
+    deliver:
+      kind: xinjia
+      channel: 投资
+      priority: normal
+      sensitive: false
+      title: 宽基 ETF 盘后简报
+      payload_from_path: /workspace/stock-info-dingding/data/xinjia/csi300_brief_{today}.json
+      require_file: true
     cron: "35 16 * * mon-fri"
     timeout: 900
 
