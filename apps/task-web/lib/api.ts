@@ -79,7 +79,7 @@ export interface TaskView {
   profile: string | null;
   /** 生效 profile 来源：override=页面设置（存 DB），registry=tasks.yaml 登记推导 */
   profile_source: "override" | "registry" | null;
-  targets: ("dingtalk" | "wechat" | "rss" | "web")[];
+  targets: ("dingtalk" | "rss" | "web" | "xinjia")[];
   /** 涉及的 skill 名（tasks.yaml 登记，仅展示）；纯 prompt 驱动的 AI 任务为空数组 */
   skills: string[];
   last_run: Run | null;

@@ -372,17 +372,17 @@ tasks:
     timeout: 900
 
   # pm25-broadcast：hermes_trigger 经 Runs API 提交登记 prompt → 轮询终态；
-  # agent 依 prompt 自行推送微信
+  # 最终回复由 task-web 内置 deliver 统一投递到信夹（生活频道）
   - id: pm25-broadcast
-    name: 杭州PM2.5播报（微信）
+    name: 杭州PM2.5播报
     group: ai
-    description: 经 Hermes Runs API 触发 hangzhou-pm25 skill；原 Hermes cron job 迁移
-    targets: [wechat]
+    description: 经 Hermes Runs API 触发 hangzhou-pm25 skill，结果投递到信夹
+    targets: [xinjia]
     engine: docker
     image: hermes-trigger:latest
     command: python hermes_trigger.py
     prompt: |-
-      查询杭州主城区 PM2.5 当前情况和未来五天变化，生成简报并推送到微信。
+      查询杭州主城区 PM2.5 当前情况和未来五天变化，生成简报并由 task-web 推送到信夹。
 
       ## 步骤
 
@@ -395,11 +395,11 @@ tasks:
 
       2. 读取生成的 `report.md`（完整版，含五天表格）和同目录的 `report.json`（结构化数据）。
 
-      3. 整理出**最终推送到微信的正文**，按 SKILL.md 的「如何回答」规范：
+      3. 整理出**最终推送到信夹的正文**，按 SKILL.md 的「如何回答」规范：
          - 长度控制在 **120–200 字**，最多 300 字
          - 先说当前浓度 + 观测时间，再说近 24 小时均值相对 WHO 参考值（15 μg/m³）的高低
          - 一句话说后续趋势（哪天变差/变好）
-         - 五天表格可以保留，但只在用户需要完整报告时；微信正文优先简短
+         - 五天表格可以保留，但只在用户需要完整报告时；信夹正文优先简短
          - 用大白话（如「风小，污染物不容易散开」），不堆站点明细/风速数字/边界层术语
          - `current.kind=observation` 时说明是周边站点自算均值、非官方全市均值；`model_estimate` 必须说「模型估计，非实测」
          - 不贴「安全」「适合运动」这类标签；PM2.5 单项不等于综合空气质量
@@ -410,13 +410,19 @@ tasks:
       ## 硬规则
 
       - **不要**调用 `clarify` 或任何交互式工具（cron 场景无用户在场）
-      - **不要**调用 `push_rss.py` 或推任何 RSS / 钉钉（用户只要微信）
+      - **不要**调用 `push_rss.py` 或自行推送任何 RSS / 钉钉（推送由 task-web 统一投递到信夹）
       - 脚本退出码 1 表示没有可用 PM2.5 数据 → 此时**如实说明当前数据缺失**，不要编造数值；退出码 2 是参数/文件错误 → 说明错误原因
-      - final response 就是**要推送到微信的正文本身**（≤300 字），不要复述流程、不要加「已完成」之类的话
+      - final response 就是**要推送到信夹的正文本身**（≤300 字），不要复述流程、不要加「已完成」之类的话
       - 工具调用预算 ≤ 15 次
     skills: [hangzhou-pm25]
     env_file: /hermes-home/gw-8642.env
     network: nginx_nginx-bridge
+    deliver:
+      kind: xinjia
+      channel: 生活
+      priority: normal
+      sensitive: false
+      title: 杭州PM2.5播报
     cron: "45 7,11,17 * * *"
     timeout: 2100
 

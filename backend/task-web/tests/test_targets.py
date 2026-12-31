@@ -1,4 +1,4 @@
-"""targets 输出目的（多选 dingtalk/wechat/rss）：登记校验与 API 透出。"""
+"""targets 输出目的（多选 dingtalk/rss/web/xinjia）：登记校验与 API 透出。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,13 +27,13 @@ def test_targets_default_empty(client, env):
 
 
 def test_targets_invalid_rejected(client, env):
-    try:
-        _sync(env, 'tasks:\n  - id: t3\n    name: x\n    command: x\n'
-                   '    targets: [email]\n')
-    except ValueError as e:
-        assert "targets 非法" in str(e)
-    else:
-        raise AssertionError("非法 targets 未拒绝")
+    for bad in ("email", "wechat"):
+        try:
+            _sync(env, f'tasks:\n  - id: t3\n    name: x\n    command: x\n    targets: [{bad}]\n')
+        except ValueError as e:
+            assert "targets 非法" in str(e)
+        else:
+            raise AssertionError(f"非法 targets ({bad}) 未拒绝")
 
 
 def test_targets_web_multi(client, env):
@@ -47,6 +47,6 @@ def test_targets_web_multi(client, env):
 
 def test_targets_api_returns(client, env):
     _sync(env, 'tasks:\n  - id: t4\n    name: x\n    command: python t.py\n'
-               '    targets: [wechat]\n')
+               '    targets: [xinjia]\n')
     row = next(t for t in client.get("/api/tasks").json()["tasks"] if t["id"] == "t4")
-    assert row["targets"] == ["wechat"]
+    assert row["targets"] == ["xinjia"]

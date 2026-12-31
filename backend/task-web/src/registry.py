@@ -33,8 +33,8 @@ VALID_ENGINES = ("shell", "docker")
 # （Hermes skill 实现，task-web 只管触发时间；或脚本内置 LLM 调用）
 VALID_GROUPS = ("script", "ai")
 _LEGACY_GROUPS = {"hermes": "ai"}  # 旧值兼容
-# 输出目的（多选）：钉钉 / 微信 / RSS 中转服务
-VALID_TARGETS = ("dingtalk", "wechat", "rss", "web", "xinjia")
+# 输出目的（多选）：钉钉 / RSS / Web / 信夹
+VALID_TARGETS = ("dingtalk", "rss", "web", "xinjia")
 # 降级算力节点：仅限流类失败转投（见 queue.py）；52 机器经 nginx 反代拉取
 VALID_FALLBACK = ("worker52",)
 # 涉及的 skill 名：Hermes skill 目录名（如 gold-price-brief）。只允许目录名安全字符，

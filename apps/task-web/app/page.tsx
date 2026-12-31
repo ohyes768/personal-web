@@ -10,7 +10,7 @@ import { taskDisplayName } from "@/lib/name";
 // 输出徽标底色均满足白字 WCAG AA 4.5:1（上一轮实测 3.3–4.2:1）
 const TARGET_LABELS: Record<string, { label: string; color: string }> = {
   dingtalk: { label: "钉钉", color: "#1d4ed8" },
-  wechat: { label: "微信", color: "#15803d" },
+  xinjia: { label: "信夹", color: "#4338ca" },
   rss: { label: "RSS", color: "#c2410c" },
   web: { label: "Web", color: "#0f766e" },
 };
