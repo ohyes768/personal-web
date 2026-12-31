@@ -5,6 +5,7 @@ import cn.duomi77.clipboardsync.messages.MessageSummary
 import cn.duomi77.clipboardsync.ui.InlineToken
 import cn.duomi77.clipboardsync.ui.MarkdownBlock
 import cn.duomi77.clipboardsync.ui.MarkdownParser
+import cn.duomi77.clipboardsync.ui.SmartLinkResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +74,35 @@ class MarkdownParserTest {
         assertEquals("12/26 09:05", MessageFormatting.formatListTime(older, now, ZoneOffset.UTC))
         assertEquals("7 天后自动清理", MessageFormatting.remainingDaysLabel(sameDay, now, zoneId = ZoneOffset.UTC))
         assertEquals("3 天后自动清理", MessageFormatting.remainingDaysLabel(older, now, zoneId = ZoneOffset.UTC))
+    }
+
+    @Test fun parsesCustomSchemeLinksAndResolvesDamaiAppDeepLink() {
+        val tokens = MarkdownParser.parseInlines("直达 [大麦](damai://projectdetail?id=123)")
+        assertEquals(
+            listOf(
+                InlineToken.Plain("直达 "),
+                InlineToken.Link("大麦", "damai://projectdetail?id=123"),
+            ),
+            tokens,
+        )
+
+        assertEquals(
+            listOf(
+                "damai://V1/ProjectPage?id=1105638806714&itemId=1105638806714",
+                "https://detail.damai.cn/item.htm?id=1105638806714",
+            ),
+            SmartLinkResolver.resolveLaunchUrls("https://detail.damai.cn/item.htm?id=1105638806714"),
+        )
+        assertEquals(
+            listOf(
+                "damai://V1/ProjectPage?id=1105638806714&itemId=1105638806714",
+                "https://m.damai.cn/damai/detail/item.html?itemId=1105638806714",
+            ),
+            SmartLinkResolver.resolveLaunchUrls("https://m.damai.cn/damai/detail/item.html?itemId=1105638806714"),
+        )
+        assertEquals(
+            listOf("https://example.com/a"),
+            SmartLinkResolver.resolveLaunchUrls("https://example.com/a"),
+        )
     }
 }
