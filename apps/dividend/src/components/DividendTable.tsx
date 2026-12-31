@@ -421,6 +421,14 @@ export function DividendTable({
                 </td>
                 <td className="w-24 px-2 py-3 text-sm font-semibold text-ink-strong whitespace-nowrap">
                   {stock.name}
+                  {stock.is_custom && (
+                    <span
+                      className="ml-1 align-middle text-[10px] font-normal text-ink-soft border border-rule rounded px-1 py-px"
+                      title="池外自选股：手动添加的主板个股，不受红利池筛选约束"
+                    >
+                      自选
+                    </span>
+                  )}
                 </td>
                 <td className="w-24 px-2 py-3 text-xs text-gray-300 leading-tight">
                   {(() => {

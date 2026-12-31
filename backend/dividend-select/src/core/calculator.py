@@ -222,7 +222,7 @@ class DividendCalculator:
         df = pd.DataFrame(all_records)
         return df
 
-    def _get_dividend_data(self, code: str) -> Optional[pd.DataFrame]:
+    def _get_dividend_data(self, code: str, require_fhps: bool = True) -> Optional[pd.DataFrame]:
         """
         获取指定股票的分红数据
 
@@ -231,6 +231,10 @@ class DividendCalculator:
 
         巨潮失败 3 次后返回 None（不静默退到 fhps 兜底，cninfo 是 ground truth）。
         fhps 没数据时该股不补 2025 年报预案，自然被 3 年连续分红筛掉。
+
+        Args:
+            require_fhps: True（红利指数链路）时 fhps_fetcher 未注入直接 raise；
+                          False（池外自选股链路）时允许无 fhps，仅用 cninfo 数据。
         """
         code = str(code).zfill(6)
 
@@ -285,93 +289,95 @@ class DividendCalculator:
         # 补充预案数据：fhps 批量（O(1) 内存查表，替代原 Sina detail）
         # cninfo-first 去重：cninfo 已有 (财年, 报告时间) 时不补
         if self._fhps_fetcher is None:
-            raise RuntimeError(
-                "DividendCalculator 未注入 fhps_fetcher，无法补充 2025 年报预案数据。"
-                "请在 routes.py 入口先 FHPSFetcher().fetch() 再传进来。"
-            )
-
-        fhps_records = self._fhps_fetcher.get_for_code(code)
-        if fhps_records is None or fhps_records.empty:
-            logger.info(f"{code}: fhps 无预案记录（年报未出/未通过股东大会/被过滤）")
-        else:
-            # 确保 df 是有效 DataFrame（即使 cninfo 没数据也建空骨架）
-            if df is None or df.empty:
-                df = pd.DataFrame(columns=[
-                    "实施方案公告日期", "分红类型", "送股比例", "转增比例",
-                    "派息比例", "股权登记日", "除权除息日", "派息日",
-                    "股份到账日", "实施方案分红说明", "报告时间", "财年", "_is_cninfo", "_source"
-                ])
-
-            # 构建 cninfo 的 (财年, 报告期类型) 去重 key
-            # 报告期类型: '年报' / '半年报' / '一季报' / '三季报'
-            # 这样 fhps 的 "2025年报(预案)" 和 cninfo 的 "2025年报" 同属 "年报"，会去重
-            # 但 cninfo 有 "2025半年报" 而 fhps 补 "2025年报" 不会被误判
-            cninfo_year_period = set()
-            for _, row in df.iterrows():
-                fy = row.get("财年")
-                rt = row.get("报告时间")
-                if fy is None or pd.isna(fy) or rt is None or pd.isna(rt):
-                    continue
-                rt_str = str(rt)
-                if "年报" in rt_str and "半年" not in rt_str:
-                    period = "年报"
-                elif "半年报" in rt_str:
-                    period = "半年报"
-                elif "一季报" in rt_str:
-                    period = "一季报"
-                elif "三季报" in rt_str:
-                    period = "三季报"
-                else:
-                    period = rt_str
-                cninfo_year_period.add((int(fy), period))
-
-            new_records = []
-            for _, frow in fhps_records.iterrows():
-                fy_raw = frow.get("财年")
-                if pd.isna(fy_raw):
-                    continue
-                fiscal_year = int(fy_raw)
-                # fhps_em 拉的是年报，"2025年报(预案)" 属于 "年报" 类型
-                period = "年报"
-                report_time = f"{fiscal_year}年报(预案)"
-
-                # cninfo-first：cninfo 已有同 (财年, 年报) 记录（不论实施/预案）就不补
-                if (fiscal_year, period) in cninfo_year_period:
-                    continue
-
-                # 派息比例：fhps 字段是"每 10 股 X 元"，与 cninfo 派息比例同量纲
-                payout_ratio_raw = frow.get("现金分红-现金分红比例")
-                if payout_ratio_raw is None or pd.isna(payout_ratio_raw):
-                    logger.warning(f"{code}: fhps 财年 {fiscal_year} 缺少现金分红比例，跳过")
-                    continue
-                payout_ratio = float(payout_ratio_raw)
-
-                new_records.append({
-                    "实施方案公告日期": frow.get("预案公告日"),
-                    "分红类型": "预案",
-                    "送股比例": float(frow.get("送转股份-送股比例") or 0.0),
-                    "转增比例": float(frow.get("送转股份-转股比例") or 0.0),
-                    "派息比例": payout_ratio,  # 量纲: 每 10 股派 X 元
-                    "股权登记日": frow.get("股权登记日"),
-                    "除权除息日": frow.get("除权除息日"),
-                    "派息日": None,
-                    "股份到账日": None,
-                    "实施方案分红说明": (
-                        f"预案: 10派{payout_ratio}元 (来源: fhps, "
-                        f"状态: {frow.get('方案进度')}, 公告日: {frow.get('预案公告日')})"
-                    ),
-                    "报告时间": report_time,
-                    "财年": fiscal_year,
-                    "_is_cninfo": True,  # 下游走 cninfo 分支
-                    "_source": "fhps",
-                })
-
-            if new_records:
-                df = pd.concat([df, pd.DataFrame(new_records)], ignore_index=True)
-                logger.info(
-                    f"{code}: fhps 补充 {len(new_records)} 条预案记录 "
-                    f"(状态: {fhps_records['方案进度'].unique().tolist()})"
+            if require_fhps:
+                raise RuntimeError(
+                    "DividendCalculator 未注入 fhps_fetcher，无法补充 2025 年报预案数据。"
+                    "请在 routes.py 入口先 FHPSFetcher().fetch() 再传进来。"
                 )
+            logger.info(f"{code}: fhps_fetcher 未注入，跳过预案补充（自选股链路仅用 cninfo）")
+        else:
+            fhps_records = self._fhps_fetcher.get_for_code(code)
+            if fhps_records is None or fhps_records.empty:
+                logger.info(f"{code}: fhps 无预案记录（年报未出/未通过股东大会/被过滤）")
+            else:
+                # 确保 df 是有效 DataFrame（即使 cninfo 没数据也建空骨架）
+                if df is None or df.empty:
+                    df = pd.DataFrame(columns=[
+                        "实施方案公告日期", "分红类型", "送股比例", "转增比例",
+                        "派息比例", "股权登记日", "除权除息日", "派息日",
+                        "股份到账日", "实施方案分红说明", "报告时间", "财年", "_is_cninfo", "_source"
+                    ])
+
+                # 构建 cninfo 的 (财年, 报告期类型) 去重 key
+                # 报告期类型: '年报' / '半年报' / '一季报' / '三季报'
+                # 这样 fhps 的 "2025年报(预案)" 和 cninfo 的 "2025年报" 同属 "年报"，会去重
+                # 但 cninfo 有 "2025半年报" 而 fhps 补 "2025年报" 不会被误判
+                cninfo_year_period = set()
+                for _, row in df.iterrows():
+                    fy = row.get("财年")
+                    rt = row.get("报告时间")
+                    if fy is None or pd.isna(fy) or rt is None or pd.isna(rt):
+                        continue
+                    rt_str = str(rt)
+                    if "年报" in rt_str and "半年" not in rt_str:
+                        period = "年报"
+                    elif "半年报" in rt_str:
+                        period = "半年报"
+                    elif "一季报" in rt_str:
+                        period = "一季报"
+                    elif "三季报" in rt_str:
+                        period = "三季报"
+                    else:
+                        period = rt_str
+                    cninfo_year_period.add((int(fy), period))
+
+                new_records = []
+                for _, frow in fhps_records.iterrows():
+                    fy_raw = frow.get("财年")
+                    if pd.isna(fy_raw):
+                        continue
+                    fiscal_year = int(fy_raw)
+                    # fhps_em 拉的是年报，"2025年报(预案)" 属于 "年报" 类型
+                    period = "年报"
+                    report_time = f"{fiscal_year}年报(预案)"
+
+                    # cninfo-first：cninfo 已有同 (财年, 年报) 记录（不论实施/预案）就不补
+                    if (fiscal_year, period) in cninfo_year_period:
+                        continue
+
+                    # 派息比例：fhps 字段是"每 10 股 X 元"，与 cninfo 派息比例同量纲
+                    payout_ratio_raw = frow.get("现金分红-现金分红比例")
+                    if payout_ratio_raw is None or pd.isna(payout_ratio_raw):
+                        logger.warning(f"{code}: fhps 财年 {fiscal_year} 缺少现金分红比例，跳过")
+                        continue
+                    payout_ratio = float(payout_ratio_raw)
+
+                    new_records.append({
+                        "实施方案公告日期": frow.get("预案公告日"),
+                        "分红类型": "预案",
+                        "送股比例": float(frow.get("送转股份-送股比例") or 0.0),
+                        "转增比例": float(frow.get("送转股份-转股比例") or 0.0),
+                        "派息比例": payout_ratio,  # 量纲: 每 10 股派 X 元
+                        "股权登记日": frow.get("股权登记日"),
+                        "除权除息日": frow.get("除权除息日"),
+                        "派息日": None,
+                        "股份到账日": None,
+                        "实施方案分红说明": (
+                            f"预案: 10派{payout_ratio}元 (来源: fhps, "
+                            f"状态: {frow.get('方案进度')}, 公告日: {frow.get('预案公告日')})"
+                        ),
+                        "报告时间": report_time,
+                        "财年": fiscal_year,
+                        "_is_cninfo": True,  # 下游走 cninfo 分支
+                        "_source": "fhps",
+                    })
+
+                if new_records:
+                    df = pd.concat([df, pd.DataFrame(new_records)], ignore_index=True)
+                    logger.info(
+                        f"{code}: fhps 补充 {len(new_records)} 条预案记录 "
+                        f"(状态: {fhps_records['方案进度'].unique().tolist()})"
+                    )
 
         if df is not None and not df.empty:
             # 兜底修 "002714 之类 cninfo 不收录 0 派息年报" 的 bug
@@ -790,29 +796,39 @@ class DividendCalculator:
             low_change_pct=low_change_pct,
         )
 
-    def calculate_stock(self, stock: StockBasicInfo) -> Optional[StockResult]:
+    def calculate_stock(
+        self, stock: StockBasicInfo, strict_dividend_years: bool = True
+    ) -> Optional[StockResult]:
         """
         计算单只股票的完整数据
 
+        Args:
+            stock: 股票基本信息
+            strict_dividend_years: True（红利指数链路，默认）时无任何分红数据或缺
+                2023/2024/2025 任一年分红即返回 None；False（池外自选股链路）时
+                零分红/缺年分红也正常计算落盘，分红按 0 处理，无分红年份股息率记 0.0。
+
         Returns:
-            StockResult 或 None（分红数据获取失败时返回None）
+            StockResult 或 None（strict 模式分红数据获取失败时返回None；
+            宽松模式仅行情价格无法获取时返回None）
         """
         # 获取分红数据（先获取，失败则直接返回None）
-        dividend_df = self._get_dividend_data(stock.code)
-        if dividend_df is None:
+        dividend_df = self._get_dividend_data(stock.code, require_fhps=strict_dividend_years)
+        if dividend_df is None and strict_dividend_years:
             logger.warning(f"{stock.code} {stock.name}: 无分红数据，跳过")
             return None
 
-        # 检查 2023/2024/2025 年是否每年都有分红记录，缺一年则跳过
-        required_years = [2023, 2024, 2025]
-        missing_years = []
-        for year in required_years:
-            _, count = self.get_yearly_dividend(dividend_df, year)
-            if count == 0:
-                missing_years.append(year)
-        if missing_years:
-            logger.warning(f"{stock.code} {stock.name}: 缺少 {missing_years} 年分红数据，跳过")
-            return None
+        # 检查 2023/2024/2025 年是否每年都有分红记录，缺一年则跳过（仅 strict 链路）
+        if strict_dividend_years:
+            required_years = [2023, 2024, 2025]
+            missing_years = []
+            for year in required_years:
+                _, count = self.get_yearly_dividend(dividend_df, year)
+                if count == 0:
+                    missing_years.append(year)
+            if missing_years:
+                logger.warning(f"{stock.code} {stock.name}: 缺少 {missing_years} 年分红数据，跳过")
+                return None
 
         result = StockResult(
             code=stock.code,
@@ -839,9 +855,14 @@ class DividendCalculator:
             avg_price = self.calc_yearly_avg_price(price_df, year)
             dividend, times = self.get_yearly_dividend(dividend_df, year)
 
+            yield_pct = 0.0
             if avg_price > 0 and dividend > 0:
                 yield_pct = dividend / avg_price * 100
                 valid_yields.append(yield_pct)
+                valid_prices.append(avg_price)
+            elif avg_price > 0 and not strict_dividend_years:
+                # 自选股：无分红年份股息率记 0.0，均价仍参与均值（避免虚高拉升平均股息率）
+                valid_yields.append(0.0)
                 valid_prices.append(avg_price)
 
             result.yearly_data[year] = YearlyDividendData(
@@ -849,7 +870,7 @@ class DividendCalculator:
                 avg_price=avg_price,
                 dividend=dividend,
                 dividend_times=times,
-                dividend_yield=yield_pct if avg_price > 0 and dividend > 0 else 0.0,
+                dividend_yield=yield_pct,
             )
 
         # 计算近3年平均（只取有有效数据的年份）
@@ -908,6 +929,7 @@ class DividendCalculator:
         stock_list: list[StockBasicInfo],
         limit: int = 0,
         on_complete: Optional[Callable[[StockResult], None]] = None,
+        strict_dividend_years: bool = True,
     ) -> tuple[list[StockResult], list[str]]:
         """
         计算所有股票
@@ -916,6 +938,7 @@ class DividendCalculator:
             stock_list: 股票基本信息列表
             limit: 限制处理的股票数量（0表示不限制）
             on_complete: 每完成一个股票计算的回调函数（仅在成功时调用）
+            strict_dividend_years: 透传给 calculate_stock（红利池默认 True，自选股传 False）
 
         Returns:
             (计算结果列表, 失败股票代码列表)
@@ -931,7 +954,9 @@ class DividendCalculator:
             logger.info(f"处理 [{i + 1}/{total}] {stock.code} {stock.name}...")
 
             try:
-                result = self.calculate_stock(stock)
+                result = self.calculate_stock(
+                    stock, strict_dividend_years=strict_dividend_years
+                )
                 # 只在成功（非None）时添加结果和调用回调
                 if result is not None:
                     results.append(result)

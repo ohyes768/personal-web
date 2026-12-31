@@ -54,6 +54,7 @@ class DividendStock(BaseModel):
     name: str = Field(..., description="股票名称")
     exchange: str = Field(..., description="交易所")
     source_index: Optional[str] = Field(None, description="来源指数")
+    is_custom: bool = Field(False, description="是否为池外自选股（对照 custom_stocks.json，含与红利池重叠的股）")
     sw_level1: Optional[str] = Field(None, description="申万一级行业")
     sw_level2: Optional[str] = Field(None, description="申万二级行业")
     sw_level3: Optional[str] = Field(None, description="申万三级行业")
@@ -629,3 +630,78 @@ class FavoritesBatchItem(BaseModel):
 class FavoritesBatchResponse(BaseModel):
     items: list[FavoritesBatchItem]
     favorites: FavoritesResponse
+
+
+# ========== 池外自选股 ==========
+
+
+class MarketSearchItem(BaseModel):
+    """全主板检索联想条目"""
+    code: str = Field(..., description="6位股票代码")
+    name: str = Field("", description="股票名称")
+    exchange: str = Field("", description="交易所归属（沪市主板/深市主板/创业板/科创板/其他）")
+    industry: Optional[str] = Field(None, description="申万一级行业")
+    pe: Optional[float] = Field(None, description="市盈率（PE快照）")
+    pb: Optional[float] = Field(None, description="市净率（PE快照）")
+    supported: bool = Field(..., description="是否为可添加的沪深主板 A 股")
+    unsupported_reason: Optional[str] = Field(None, description="不支持原因（仅 supported=false）")
+    in_pool: bool = Field(False, description="是否已在当前收集池")
+    is_custom: bool = Field(False, description="是否已是池外自选股")
+    is_favorite: bool = Field(False, description="是否已在收藏跟踪")
+
+
+class MarketSearchResponse(BaseModel):
+    query: str
+    total: int
+    items: list[MarketSearchItem]
+
+
+class CustomStocksAddRequest(BaseModel):
+    codes: list[str] = Field(..., min_length=1, max_length=100, description="待添加的 6 位主板代码")
+    also_favorite: bool = Field(True, description="是否同时加入收藏跟踪")
+
+
+class CustomStocksAddResultItem(BaseModel):
+    code: str
+    status: Literal["added", "already_custom", "rejected"]
+    reason: Optional[str] = None
+
+
+class CustomStocksAddResponse(BaseModel):
+    accepted_codes: list[str] = Field(default_factory=list, description="已入名单并进入采集的代码")
+    skipped_existing: list[str] = Field(default_factory=list, description="已在自选名单的代码")
+    rejected: list[CustomStocksAddResultItem] = Field(default_factory=list, description="校验被拒的代码及原因")
+    favorite_added: list[str] = Field(default_factory=list, description="本次新加入收藏跟踪的代码")
+    job: Optional[dict] = Field(None, description="custom_ingest 刷新任务（含 job_id）")
+
+
+class CustomStockReady(BaseModel):
+    """单只自选股在当月池内的数据就绪标记"""
+    dividend: bool = Field(False, description="近3年股息率汇总已落盘")
+    m120: bool = Field(False, description="M120 均线已落盘")
+    realtime: bool = Field(False, description="实时价格已落盘")
+    financial: bool = Field(False, description="财务指标已落盘")
+    board: bool = Field(False, description="板块映射已落盘")
+
+
+class CustomStockItem(BaseModel):
+    code: str
+    name: str
+    exchange: str
+    added_at: Optional[str] = None
+    ready: CustomStockReady
+
+
+class CustomStocksListResponse(BaseModel):
+    total: int
+    items: list[CustomStockItem]
+
+
+class CustomStocksRefreshRequest(BaseModel):
+    codes: Optional[list[str]] = Field(None, max_length=100, description="待补采代码；不传则补采全部自选股与最近失败项")
+
+
+class CustomStockDeleteResponse(BaseModel):
+    removed: bool = Field(..., description="是否从自选名单移除（不存在时为 false）")
+    csv_row_removed: bool = Field(False, description="是否从当月股息率汇总 CSV 删除了该行（纯池外股）")
+    favorite_removed: bool = Field(False, description="是否同步移出了收藏跟踪")

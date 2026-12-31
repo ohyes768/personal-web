@@ -52,11 +52,22 @@ def fixed_date_str(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 @pytest.fixture
-def client(fake_data_dir: Path, fixed_date_str: str) -> TestClient:
-    """TestClient 走 lifespan（lifespan 内各服务初始化都会失败 CSV 检查但不会抛错）"""
+def client(fake_data_dir: Path, fixed_date_str: str, tmp_path: Path) -> TestClient:
+    """TestClient 走 lifespan（lifespan 内各服务初始化都会失败 CSV 检查但不会抛错）
+
+    CustomStocksService 同样先 reset 再注入 tmp 实例：
+    避免懒加载单例读写真实 backend/dividend-select/data/custom_stocks.json。
+    """
     from src.main import app
+    from src.services.custom_stocks_service import CustomStocksService
+
+    CustomStocksService._instance = None
+    CustomStocksService._instance = CustomStocksService(file_path=tmp_path / "custom_stocks.json")
+
     with TestClient(app) as c:
         yield c
+
+    CustomStocksService._instance = None
 
 
 def _write_csv(path: Path, df: pd.DataFrame) -> None:
@@ -160,7 +171,10 @@ class TestNeedsUpdateNoHoldingsOverride:
         assert resp.status_code == 200
         data = resp.json()
         assert data["needs_update"] is True
-        assert data["completed_count"] == 100
+        # 口径变更（池外自选股任务）：completed_count 只统计「目标内」已完成代码。
+        # 本场景汇总 CSV 与 prefilter 代码完全不相交 → 目标内完成数 = 0；
+        # needs_update=True 的主断言语义不变。
+        assert data["completed_count"] == 0
         assert data["target_count"] == 144
         assert data["holdings_status"]["holdings_complete"] is True
 
@@ -196,3 +210,73 @@ class TestNeedsUpdateNoHoldingsOverride:
         assert hs["holdings_complete"] is True
         assert hs["actual_index_count"] == len(ALL_INDEX_CODES)
         assert hs["missing_index_codes"] == []
+
+
+class TestCustomStocksMergedIntoTarget:
+    """池外自选股并入 target 口径：target = prefilter ∪ custom_stocks.json"""
+
+    def _write_prefilter(self, fake_data_dir: Path, date_str: str, codes: list[str]) -> None:
+        _write_csv(
+            fake_data_dir / date_str / f"prefilter_stock_list_{date_str}.csv",
+            pd.DataFrame({"股票代码": codes}),
+        )
+
+    def test_custom_codes_extend_target_and_pending(
+        self, client: TestClient, fake_data_dir: Path, fixed_date_str: str, tmp_path: Path
+    ):
+        """自选股 600519（已落盘）+ 000858（未落盘）：
+
+        target = prefilter(1) ∪ custom(2) = 3；
+        completed 只统计目标内 → 2（prefilter 股 + 600519）；
+        pending = 1（000858）→ needs_update=True。
+        """
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"近3年股息率汇总_{fixed_date_str}.csv",
+            pd.DataFrame({"股票代码": ["600000", "600519"]}),
+        )
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"红利指数持仓汇总_{fixed_date_str}.csv",
+            _make_holdings_csv(ALL_INDEX_CODES, stocks_per_index=1),
+        )
+        self._write_prefilter(fake_data_dir, fixed_date_str, ["600000"])
+
+        from src.services.custom_stocks_service import CustomStocksService
+        svc = CustomStocksService.get_instance()
+        svc.add_batch([
+            {"code": "600519", "name": "贵州茅台", "exchange": "沪市主板"},
+            {"code": "000858", "name": "五粮液", "exchange": "深市主板"},
+        ])
+
+        resp = client.get("/api/dividend/dividend/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["needs_update"] is True
+        assert data["target_count"] == 3
+        assert data["completed_count"] == 2
+        assert data["pending_count"] == 1
+
+    def test_all_custom_completed_silences_update(
+        self, client: TestClient, fake_data_dir: Path, fixed_date_str: str
+    ):
+        """自选股全部落盘后：target=completed → needs_update=False（不自选股误报）"""
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"近3年股息率汇总_{fixed_date_str}.csv",
+            pd.DataFrame({"股票代码": ["600000", "600519"]}),
+        )
+        _write_csv(
+            fake_data_dir / fixed_date_str / f"红利指数持仓汇总_{fixed_date_str}.csv",
+            _make_holdings_csv(ALL_INDEX_CODES, stocks_per_index=1),
+        )
+        self._write_prefilter(fake_data_dir, fixed_date_str, ["600000"])
+
+        from src.services.custom_stocks_service import CustomStocksService
+        CustomStocksService.get_instance().add_batch([
+            {"code": "600519", "name": "贵州茅台", "exchange": "沪市主板"},
+        ])
+
+        resp = client.get("/api/dividend/dividend/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["needs_update"] is False
+        assert data["target_count"] == 2
+        assert data["completed_count"] == 2

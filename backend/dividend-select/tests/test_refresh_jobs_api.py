@@ -41,6 +41,21 @@ def test_routes_accept_query_and_reuse_without_blocking(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
+def test_latest_job_kind_accepts_custom_ingest(tmp_path, monkeypatch):
+    """前端 useRefreshJobs 会轮询 kind=custom_ingest（自选股采集）：
+    latest 接口的 kind pattern 必须放行，无历史任务时返回 null（200）而非 422/404。"""
+    async def scenario():
+        manager = RefreshJobManager(tmp_path / 'jobs')
+        monkeypatch.setattr(routes, 'refresh_jobs', manager, raising=False)
+        app = FastAPI()
+        app.include_router(routes.router, prefix='/api/dividend')
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://test') as client:
+            response = await client.get('/api/dividend/refresh/jobs?kind=custom_ingest')
+            assert response.status_code == 200
+            assert response.json() is None
+    asyncio.run(scenario())
+
+
 def test_atomic_csv_failure_preserves_old_file(tmp_path, monkeypatch):
     from src.utils.atomic_file import atomic_csv
     path = tmp_path / 'data.csv'

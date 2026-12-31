@@ -98,6 +98,7 @@ export function FavoritesTrackingTab({
   priceMap,
   priceUpdatedAt,
   onOpenAlertSettings,
+  onOpenAddCustom,
   sourceQuery,
 }: {
   watchlist: UseWatchlistResult;
@@ -107,6 +108,8 @@ export function FavoritesTrackingTab({
   priceMap: Map<string, PriceItem>;
   priceUpdatedAt: string | null;
   onOpenAlertSettings: (code: string) => void;
+  /** 打开「添加池外自选股」弹框（page 级状态） */
+  onOpenAddCustom: () => void;
   /** 主页面当前 query（回跳阅读页时还原视图） */
   sourceQuery: string;
 }) {
@@ -274,6 +277,14 @@ export function FavoritesTrackingTab({
           {rows.length} 只收藏
           {pendingApplyCount > 0 && <span className="text-accent-deep font-medium"> · {pendingApplyCount} 份待确认</span>}
         </p>
+        <button
+          type="button"
+          onClick={onOpenAddCustom}
+          className="rounded border border-rule-strong px-2.5 py-1 text-xs text-ink hover:border-accent hover:text-accent transition-colors"
+          title="池外自选股：搜索不到的红利池外主板股，可添加后自动采集基础数据"
+        >
+          + 添加自选股
+        </button>
         <TaskQueuePanel sections={taskQueueSections} />
         <ValuationReaderEntry sourceQuery={sourceQuery} variant="toolbar" />
         <input

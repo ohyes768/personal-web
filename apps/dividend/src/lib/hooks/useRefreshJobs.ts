@@ -13,7 +13,7 @@ export function useRefreshJobs(onComplete: (kind: RefreshKind) => void) {
   const complete = useRef(onComplete);
   complete.current = onComplete;
   const delivered = useRef(new Set<string>());
-  const generations = useRef<Record<RefreshKind, number>>({ m120: 0, financial: 0, quality: 0, valuation: 0 });
+  const generations = useRef<Record<RefreshKind, number>>({ m120: 0, financial: 0, quality: 0, valuation: 0, custom_ingest: 0 });
 
   const track = useCallback((job: RefreshJob) => {
     current.current[job.kind] = job;
@@ -35,7 +35,7 @@ export function useRefreshJobs(onComplete: (kind: RefreshKind) => void) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      await Promise.all((['m120', 'financial'] as const).map(async kind => {
+      await Promise.all((['m120', 'financial', 'custom_ingest'] as const).map(async kind => {
         const generation = generations.current[kind];
         try {
           const active = current.current[kind];

@@ -32,6 +32,8 @@ export interface DividendStock {
   name: string;
   exchange: string;
   source_index?: string | null;
+  /** 是否为池外自选股（对照 custom_stocks.json，含与红利池重叠的股） */
+  is_custom?: boolean;
   sw_level1?: string | null;
   sw_level2?: string | null;
   sw_level3?: string | null;
@@ -153,6 +155,8 @@ export interface DividendQueryParams {
    * 已收集但低于阈值的股票同样能命中；codes 仍与之取交集。
    */
   search?: string | null;
+  /** 来源筛选: all(默认)/index(红利池)/custom(自选池)；custom 绕过股息率下限阈值 */
+  source?: 'all' | 'index' | 'custom';
 }
 
 // ========== 组件 Props 类型 ==========
@@ -613,7 +617,7 @@ export interface SchedulerTriggerResponse {
   job_id: string;
   triggered_at: string;
 }
-export type RefreshKind = 'm120' | 'financial' | 'quality' | 'valuation';
+export type RefreshKind = 'm120' | 'financial' | 'quality' | 'valuation' | 'custom_ingest';
 export interface RefreshJob {
   job_id: string;
   kind: RefreshKind;
@@ -629,4 +633,69 @@ export interface RefreshJob {
   finished_at: string | null;
   message: string;
   reused?: boolean;
+  /** custom_ingest 分步进度：steps[code][step] = pending/running/succeeded/failed */
+  steps?: Record<string, Partial<Record<CustomIngestStepKey, CustomIngestStepState>>>;
+}
+
+// ========== 池外自选股（沪深主板）类型 ==========
+
+/** 自选股采集步骤键（与后端 STEP_KEYS 对齐） */
+export type CustomIngestStepKey = 'dividend' | 'm120' | 'realtime' | 'financial' | 'board';
+export type CustomIngestStepState = 'pending' | 'running' | 'succeeded' | 'failed';
+
+/** 全主板检索联想条目（GET /market/search） */
+export interface MarketSearchItem {
+  code: string;
+  name: string;
+  exchange: string;
+  industry?: string | null;
+  pe?: number | null;
+  pb?: number | null;
+  supported: boolean;
+  unsupported_reason?: string | null;
+  in_pool: boolean;
+  is_custom: boolean;
+  is_favorite: boolean;
+}
+
+export interface MarketSearchResponse {
+  query: string;
+  total: number;
+  items: MarketSearchItem[];
+}
+
+/** 单只自选股在当月池内的数据就绪标记 */
+export interface CustomStockReady {
+  dividend: boolean;
+  m120: boolean;
+  realtime: boolean;
+  financial: boolean;
+  board: boolean;
+}
+
+export interface CustomStockItem {
+  code: string;
+  name: string;
+  exchange: string;
+  added_at?: string | null;
+  ready: CustomStockReady;
+}
+
+export interface CustomStocksListResponse {
+  total: number;
+  items: CustomStockItem[];
+}
+
+export interface CustomStocksAddResponse {
+  accepted_codes: string[];
+  skipped_existing: string[];
+  rejected: { code: string; status: 'rejected'; reason?: string | null }[];
+  favorite_added: string[];
+  job: RefreshJob | null;
+}
+
+export interface CustomStockDeleteResponse {
+  removed: boolean;
+  csv_row_removed: boolean;
+  favorite_removed: boolean;
 }

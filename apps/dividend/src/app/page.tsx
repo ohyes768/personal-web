@@ -21,15 +21,20 @@ import { FavoritesTrackingTab } from '@/components/FavoritesTrackingTab';
 import { SchedulerSettingsModal } from '@/components/SchedulerSettingsModal';
 import { DataUpdateDrawer } from '@/components/DataUpdateDrawer';
 import { AgentBatchDoc } from '@/components/AgentBatchDoc';
-import { ToastHost } from '@/lib/toast';
+import { CustomIngestProgress } from '@/components/CustomIngestProgress';
+import { AddCustomStockModal } from '@/components/AddCustomStockModal';
+import { CustomStocksDrawerSection } from '@/components/CustomStocksDrawerSection';
+import { ToastHost, showToast } from '@/lib/toast';
 import { useDividendData, useTechnicalData, useDetailModal, useCompare, useDataUpdate } from '@/lib/hooks';
 import { useWatchlist } from '@/lib/hooks/useWatchlist';
 import { useStockSearch } from '@/lib/hooks/useStockSearch';
 import { useAlertsStatus } from '@/lib/hooks/useAlertsStatus';
 import { useRealtimePrices } from '@/lib/hooks/useRealtimePrices';
+import { useCustomStocks } from '@/lib/hooks/useCustomStocks';
+import { useMarketSearch } from '@/lib/hooks/useMarketSearch';
 import { dividendApi } from '@/lib/api';
 import { normalizeSearchKeyword } from '@/lib/stock-search';
-import type { DividendStock, DividendStockWithTechnical, AlertConfigRequest, AlertStatusItem, IndexRefreshItem, HoldingsStatus, PriceItem, TechnicalIndicators } from '@/lib/types';
+import type { DividendStock, DividendStockWithTechnical, AlertConfigRequest, AlertStatusItem, IndexRefreshItem, HoldingsStatus, PriceItem, TechnicalIndicators, MarketSearchItem } from '@/lib/types';
 
 const MAX_COMPARE_SELECT = 5;
 type TabKey = 'all' | 'alerts' | 'screening';
@@ -400,14 +405,27 @@ function DividendPageContent() {
     router.replace(qs ? `?${qs}` : '?', { scroll: false });
   }, [router, searchParams, favOnly]);
 
-  // 股息率数据：仅"全部"Tab 加载主列表；档位监控/选股关注不拉全量 stocks
-  const { data, total, loading, error, refetch } = useDividendData(activeTab === 'all');
+  // 来源筛选（?source=index|custom；不带=全部）：红利池/池外自选池分开看。
+  // 自选池在后端绕过股息率阈值（低息/零息自选股不被隐藏）。
+  const sourceParam = searchParams.get('source');
+  const sourceFilter: 'index' | 'custom' | '' = sourceParam === 'custom' ? 'custom' : sourceParam === 'index' ? 'index' : '';
+  const handleSourceChange = useCallback((source: 'index' | 'custom' | '') => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (source) params.set('source', source);
+    else params.delete('source');
+    const qs = params.toString();
+    router.replace(qs ? `?${qs}` : '?', { scroll: false });
+  }, [router, searchParams]);
 
-  // 已生效的筛选条件（副标题与重试按钮读它，不读输入框里的未应用值）
-  const [appliedFilter, setAppliedFilter] = useState<{ exchange: string; min_yield: number }>({ exchange: '', min_yield: 3.5 });
+  // 股息率数据：仅"全部"Tab 加载主列表；档位监控/选股关注不拉全量 stocks
+  const { data, total, loading, error, refetch } = useDividendData(activeTab === 'all', sourceFilter || undefined);
+
+  // 已生效的筛选条件（副标题与重试按钮读它，不读输入框里的未应用值）；
+  // source 初始值取 URL 直进值，避免挂载拉取后 350ms 再重发一遍相同请求
+  const [appliedFilter, setAppliedFilter] = useState<{ exchange: string; min_yield: number; source: 'index' | 'custom' | '' }>({ exchange: '', min_yield: 3.5, source: sourceFilter });
   const prevTabRef = useRef<TabKey | null>(null);
   // 筛选即改即生效：交易所即选即生效、股息率输入停 350ms 后自动应用（替代手动点「查询」）；
-  // 切回「全部」tab 时按已生效条件重拉（useDividendData 回 tab 只会拉默认 3.5）
+  // 来源切换同样进这条链路；切回「全部」tab 时按已生效条件重拉（useDividendData 回 tab 只会拉默认 3.5）
   useEffect(() => {
     if (activeTab !== 'all' || favOnly) {
       prevTabRef.current = activeTab;
@@ -417,17 +435,17 @@ function DividendPageContent() {
     prevTabRef.current = 'all';
     const timer = setTimeout(() => {
       const min_yield = minYieldInput === '' ? 3.5 : (parseFloat(minYieldInput) || 0);
-      const changed = min_yield !== appliedFilter.min_yield || exchangeFilter !== appliedFilter.exchange;
-      // 切回 tab 时 useDividendData 会按默认 3.5 拉一次；若已生效条件就是默认值，
-      // 不再重发第二遍相同请求
+      const changed = min_yield !== appliedFilter.min_yield || exchangeFilter !== appliedFilter.exchange || sourceFilter !== appliedFilter.source;
+      // 切回 tab 时 useDividendData 会按默认 3.5 + 当前 source 拉一次；若已生效条件就是默认值，
+      // 不再重发第二遍相同请求（source 不进 isDefault：mount 拉取已带当前 source，再判断会双请求）
       const isDefault = min_yield === 3.5 && exchangeFilter === '';
       if (!changed && (!wasAway || isDefault)) return;
-      setAppliedFilter({ exchange: exchangeFilter, min_yield });
+      setAppliedFilter({ exchange: exchangeFilter, min_yield, source: sourceFilter });
       refetch({ min_yield, exchange: exchangeFilter || undefined });
       setRefreshKey(k => k + 1);
     }, 350);
     return () => clearTimeout(timer);
-  }, [minYieldInput, exchangeFilter, activeTab, favOnly, appliedFilter, refetch]);
+  }, [minYieldInput, exchangeFilter, sourceFilter, activeTab, favOnly, appliedFilter, refetch]);
 
   // 全量股票数（来自 /api/dividend/stats，未应用 min_yield 筛选）。
   // mount 时拉一次、与 activeTab 无关：头部副标题与「全部」徽标在任意 tab 都显示稳定值，
@@ -590,6 +608,13 @@ function DividendPageContent() {
 
   // 数据更新功能
   const { refreshJobs, state: updateState, m120NeedsUpdate, m120MissingCodes, dividendNeedsUpdate, financialNeedsUpdate, financialMissingCodes, boardMissingCodes, auxStatuses, checkAuxStatus, updateDividend, updateM120, updateRealtimeInfo, updateFinancial, updateSwIndustry, updateShareholder, updateBoard, indexResults, indexRefreshing, refreshIndexHoldings, holdingsStatus } = useDataUpdate();
+
+  // 池外自选股：清单 + 采集任务（ingestJob 从 useRefreshJobs 注入，终态自动刷新清单）
+  // accept 引用终身稳定（useRefreshJobs 内 useCallback 产出），用于把新提交的采集任务立即纳入轮询
+  const customStocks = useCustomStocks(true, refreshJobs.jobs.custom_ingest);
+  const { accept: acceptCustomJob } = refreshJobs;
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const customStockCodes = useMemo(() => new Set(customStocks.items.map(i => i.code)), [customStocks.items]);
   // 刷新任务终态只处理一次：非"全部"Tab 时跳过主列表 refetch，切回时由 enabled 重新拉
   const lastRevisionRef = useRef(0);
   // minYieldInput 是输入框受控值，逐字符变化；刻意不进下方 effect 依赖（否则每次按键
@@ -740,6 +765,22 @@ function DividendPageContent() {
     && searchResults.length === 0
     && !(favOnly && watchlist.total === 0);
 
+  // 搜索空状态下的全主板市场联想：命中后可顺手加入池外自选股（加入才会触发采集）
+  const marketSearch = useMarketSearch(activeTab === 'all' && showSearchEmptyState, searchKeyword, 8);
+  const handleAddFromMarketSearch = useCallback(async (item: MarketSearchItem) => {
+    try {
+      const { rejects, job } = await customStocks.add([item.code], true);
+      if (job) acceptCustomJob(job);
+      if (rejects.length === 0) {
+        showToast(`已受理自选股 ${item.code}${item.name ? `（${item.name}）` : ''}，正在后台采集基础数据`, 'success');
+      } else {
+        showToast(`${item.code}：${rejects[0].reason}`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '添加失败，请稍后重试');
+    }
+  }, [customStocks, acceptCustomJob]);
+
   // 收藏跟踪 Tab：展示全部收藏（不限于已配置档位），现价链只依赖收藏代码。
   // 资料未回或缺失时用收藏 item 的名称占位，条目不消失（收藏独立于股息率筛选）。
   const favoriteCodes = useMemo(() => [...watchlist.codes], [watchlist.codes]);
@@ -785,9 +826,11 @@ function DividendPageContent() {
               {/* 只看收藏态副标题读收藏事实（与表格同源 watchlist），不再宣读被绕过的股息率阈值 */}
               {activeTab === 'all' && favOnly
                 ? `只看收藏：${watchlist.total} 只`
-                : activeTab === 'all' && totalCollected !== null
-                  ? `共收集 ${totalCollected} 只股票，其中 ${total} 只 3年股息率 ≥ ${appliedFilter.min_yield}%${appliedFilter.exchange ? `（${appliedFilter.exchange}）` : ''}`
-                  : activeTab === 'all'
+                : activeTab === 'all' && appliedFilter.source === 'custom'
+                  ? `自选池 ${total} 只股票（不限股息率）${appliedFilter.exchange ? `（${appliedFilter.exchange}）` : ''}`
+                  : activeTab === 'all' && totalCollected !== null
+                    ? `共收集 ${totalCollected} 只股票，其中 ${total} 只 3年股息率 ≥ ${appliedFilter.min_yield}%${appliedFilter.exchange ? `（${appliedFilter.exchange}）` : ''}`
+                    : activeTab === 'all'
                     ? `共 ${total} 只股票 | 3年股息率 ≥ ${appliedFilter.min_yield}%`
                     : activeTab === 'alerts'
                       ? `已收藏 ${watchlist.total} 只${alertsConfiguredCount !== null ? `，其中 ${alertsConfiguredCount} 只配置了估值档位监控` : '，可配置估值档位跟踪监控'}`
@@ -1022,6 +1065,17 @@ function DividendPageContent() {
             />
             </div>
 
+            <CustomStocksDrawerSection
+              items={customStocks.items}
+              loading={customStocks.loading}
+              error={customStocks.error}
+              onRetryOne={(code) => {
+                void customStocks.refreshIngest([code]).then(job => { if (job) acceptCustomJob(job); });
+              }}
+              onRemove={(code) => { void customStocks.remove(code); }}
+              onOpenAdd={() => setAddModalOpen(true)}
+            />
+
             <AgentBatchDoc />
             </div>
             </DataUpdateDrawer>
@@ -1102,6 +1156,27 @@ function DividendPageContent() {
       {updateState.message && (
         <div className="mb-4 bg-info-tint border border-info px-4 py-3 rounded">
           <span className="text-info text-sm">{updateState.message}</span>
+        </div>
+      )}
+
+      {/* 池外自选股：采集进度 + 动作行内提示 */}
+      <CustomIngestProgress
+        job={refreshJobs.jobs.custom_ingest}
+        onRetry={(codes) => {
+          void customStocks.refreshIngest(codes).then(job => { if (job) acceptCustomJob(job); });
+        }}
+      />
+      {customStocks.notice && (
+        <div className="mb-4 bg-info-tint border border-info px-4 py-3 rounded flex items-center justify-between gap-3">
+          <span className="text-info text-sm">{customStocks.notice}</span>
+          <button
+            type="button"
+            onClick={customStocks.clearNotice}
+            className="shrink-0 text-info text-sm hover:text-accent-deep"
+            aria-label="关闭提示"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -1213,6 +1288,17 @@ function DividendPageContent() {
             </button>
             {!favOnly && (
               <>
+                <label htmlFor="filter-source" className="text-sm text-ink-muted ml-1">来源</label>
+                <select
+                  id="filter-source"
+                  value={sourceFilter}
+                  onChange={(e) => handleSourceChange(e.target.value === '' ? '' : (e.target.value as 'index' | 'custom'))}
+                  className="bg-paper text-ink border border-rule-strong rounded px-3 py-1.5 text-sm focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors"
+                >
+                  <option value="">全部</option>
+                  <option value="index">红利池</option>
+                  <option value="custom">自选池</option>
+                </select>
                 <label htmlFor="filter-exchange" className="text-sm text-ink-muted ml-1">交易所</label>
                 <select
                   id="filter-exchange"
@@ -1241,6 +1327,13 @@ function DividendPageContent() {
                 )}
               </>
             )}
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="ml-auto px-3 py-1.5 text-sm rounded-md border border-rule-strong text-ink hover:border-accent hover:text-accent transition-colors h-[34px]"
+            >
+              + 添加自选股
+            </button>
           </div>
         </div>
       )}
@@ -1281,6 +1374,42 @@ function DividendPageContent() {
           >
             清除搜索 →
           </button>
+          {/* 全主板联想：已收集池没有的股票在这里出现，加入自选池后才会触发采集 */}
+          {(marketSearch.loading || marketSearch.error || marketSearch.results.length > 0) && (
+            <div className="mt-6 pt-6 border-t border-rule max-w-xl mx-auto text-left">
+              <p className="text-sm text-ink-muted mb-2">
+                全主板联想——下面的股票未收集，可加入池外自选股（加入后自动补齐基础数据）
+              </p>
+              {marketSearch.loading && <p className="text-xs text-ink-muted py-2">正在检索全主板…</p>}
+              {marketSearch.error && <p className="text-xs text-bad py-2">联想失败：{marketSearch.error}</p>}
+              <ul className="divide-y divide-rule/40 rounded-md border border-rule">
+                {marketSearch.results.map(item => (
+                  <li key={item.code} className="flex items-center gap-2 px-3 py-2 text-sm">
+                    <span className="font-mono text-xs text-ink-muted w-14 shrink-0">{item.code}</span>
+                    <span className={`flex-1 truncate min-w-0 ${item.supported ? 'text-ink' : 'text-ink-muted'}`}>
+                      {item.name || '—'}
+                      {item.exchange && <span className="ml-1 text-xs text-ink-soft">{item.exchange}</span>}
+                      {item.industry && <span className="ml-1 text-xs text-ink-soft">{item.industry}</span>}
+                    </span>
+                    {item.pe != null && <span className="text-xs text-ink-soft tabular-nums shrink-0">PE {item.pe}</span>}
+                    {item.is_custom && <span className="text-xs text-ink-soft shrink-0">已在自选</span>}
+                    {!item.is_custom && item.in_pool && <span className="text-xs text-ink-soft shrink-0">已在池内</span>}
+                    {!item.supported && (
+                      <span className="text-xs text-ink-soft shrink-0" title={item.unsupported_reason ?? ''}>暂不支持</span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!item.supported || item.is_custom || item.in_pool}
+                      onClick={() => void handleAddFromMarketSearch(item)}
+                      className="shrink-0 px-2 py-1 text-xs rounded border border-rule text-ink-muted hover:border-accent hover:text-accent disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                    >
+                      + 加入自选
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -1298,6 +1427,7 @@ function DividendPageContent() {
           priceMap={alertPriceMap}
           priceUpdatedAt={alertPriceUpdatedAt}
           onOpenAlertSettings={handleOpenAlertSettings}
+          onOpenAddCustom={() => setAddModalOpen(true)}
           sourceQuery={searchParams.toString()}
         />
       ) : (
@@ -1351,6 +1481,18 @@ function DividendPageContent() {
       <SchedulerSettingsModal
         isOpen={schedulerOpen}
         onClose={() => setSchedulerOpen(false)}
+      />
+
+      {/* 添加池外自选股弹框：提交走 customStocks.add，返回的采集任务立即纳入轮询 */}
+      <AddCustomStockModal
+        isOpen={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onAdd={async (codes, alsoFavorite) => {
+          const { rejects, job } = await customStocks.add(codes, alsoFavorite);
+          if (job) acceptCustomJob(job);
+          return rejects;
+        }}
+        existingCodes={customStockCodes}
       />
 
       {/* 对比浮动栏 */}

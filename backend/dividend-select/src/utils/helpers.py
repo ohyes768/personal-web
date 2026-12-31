@@ -2,12 +2,15 @@
 工具函数
 """
 import logging
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from shutil import move
 
 import pandas as pd
+
+from src.utils.atomic_file import atomic_csv
 
 # 项目根目录
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -183,6 +186,16 @@ def is_main_board(code) -> bool:
     return False
 
 
+def unsupported_reason(code) -> str:
+    """非沪深主板代码的不支持原因文案（market search 与自选股校验共用）"""
+    prefix = str(code).zfill(6)[:3]
+    if prefix in ("300", "301"):
+        return "创业板暂不支持，仅支持沪深主板 A 股"
+    if prefix == "688":
+        return "科创板暂不支持，仅支持沪深主板 A 股"
+    return "仅支持沪深主板 A 股（600/601/603/605/000/001/002/003）"
+
+
 def get_exchange(code) -> str:
     """根据股票代码判断交易所"""
     # 转换为字符串并补齐6位
@@ -305,18 +318,131 @@ def append_csv_row(row_data: dict, filename: str, date_str: Optional[str] = None
             filepath = DATA_DIR / filename_with_suffix
         filepath.parent.mkdir(parents=True, exist_ok=True)
 
-        # 文件存在则追加，不存在则创建
-        if filepath.exists():
-            df_existing = pd.read_csv(filepath, encoding="utf-8-sig", dtype=CODE_DTYPE)
-            df_new = pd.DataFrame([row_data])
-            df_combined = pd.concat([df_existing, df_new], ignore_index=True)
-        else:
-            df_combined = pd.DataFrame([row_data])
+        # 与 upsert_csv_row / delete_csv_rows 共享 per-CSV 锁，
+        # 避免月度 refresh 追加与自选股增量 upsert 并发写互相覆盖
+        with get_csv_write_lock(filename):
+            # 文件存在则追加，不存在则创建
+            if filepath.exists():
+                df_existing = pd.read_csv(filepath, encoding="utf-8-sig", dtype=CODE_DTYPE)
+                df_new = pd.DataFrame([row_data])
+                df_combined = pd.concat([df_existing, df_new], ignore_index=True)
+            else:
+                df_combined = pd.DataFrame([row_data])
 
-        df_combined.to_csv(filepath, index=False, encoding="utf-8-sig")
+            atomic_csv(df_combined, filepath)
         return True
     except Exception:
         return False
+
+
+# per-filename 写锁注册表：append/upsert/delete 跨线程互斥，保护"读-改-整文件替换"序列
+_csv_write_locks: dict[str, threading.Lock] = {}
+_csv_write_locks_guard = threading.Lock()
+
+
+def get_csv_write_lock(filename: str) -> threading.Lock:
+    """按文件名获取共享写锁（同一线程可重入锁未必要，互斥即可）。"""
+    with _csv_write_locks_guard:
+        if filename not in _csv_write_locks:
+            _csv_write_locks[filename] = threading.Lock()
+        return _csv_write_locks[filename]
+
+
+def upsert_csv_row(
+    row_data: dict,
+    filename: str,
+    date_str: Optional[str] = None,
+    key_column: str = "股票代码",
+) -> bool:
+    """
+    按 key_column 原子 upsert 单行到CSV（存在则整行替换，不存在则追加）
+
+    Args:
+        row_data: 行数据字典
+        filename: 文件名
+        date_str: 日期字符串（YYYY-MM格式），None则使用当前目录
+        key_column: 去重键列名（默认"股票代码"，6位补零比较）
+
+    Returns:
+        是否成功
+    """
+    try:
+        filename_with_suffix = get_filename_with_date_suffix(filename, date_str)
+
+        if date_str:
+            filepath = DATA_DIR / date_str / filename_with_suffix
+        else:
+            filepath = DATA_DIR / filename_with_suffix
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+
+        key = str(row_data.get(key_column, "")).strip().zfill(6)
+        if not key:
+            return False
+
+        with get_csv_write_lock(filename):
+            if filepath.exists():
+                df_existing = pd.read_csv(filepath, encoding="utf-8-sig", dtype=CODE_DTYPE)
+                if key_column not in df_existing.columns:
+                    return False
+                mask = df_existing[key_column].astype(str).str.zfill(6) == key
+                if mask.any():
+                    # 整行替换：删旧行，新行追加到末尾
+                    df_combined = pd.concat(
+                        [df_existing[~mask], pd.DataFrame([row_data])],
+                        ignore_index=True,
+                    )
+                else:
+                    df_combined = pd.concat([df_existing, pd.DataFrame([row_data])], ignore_index=True)
+            else:
+                df_combined = pd.DataFrame([row_data])
+
+            atomic_csv(df_combined, filepath)
+        return True
+    except Exception:
+        return False
+
+
+def delete_csv_rows(
+    codes: list[str],
+    filename: str,
+    date_str: Optional[str] = None,
+    key_column: str = "股票代码",
+) -> int:
+    """
+    按 key_column 从CSV删除匹配 codes 的行
+
+    Args:
+        codes: 待删除的代码列表（6位补零比较）
+        filename: 文件名
+        date_str: 日期字符串（YYYY-MM格式），None则使用当前目录
+        key_column: 匹配键列名
+
+    Returns:
+        删除的行数；文件不存在或列缺失返回 0
+    """
+    try:
+        filename_with_suffix = get_filename_with_date_suffix(filename, date_str)
+
+        if date_str:
+            filepath = DATA_DIR / date_str / filename_with_suffix
+        else:
+            filepath = DATA_DIR / filename_with_suffix
+        if not filepath.exists():
+            return 0
+
+        wanted = {str(c).strip().zfill(6) for c in codes}
+
+        with get_csv_write_lock(filename):
+            df_existing = pd.read_csv(filepath, encoding="utf-8-sig", dtype=CODE_DTYPE)
+            if key_column not in df_existing.columns:
+                return 0
+            mask = df_existing[key_column].astype(str).str.zfill(6).isin(wanted)
+            if not mask.any():
+                return 0
+            atomic_csv(df_existing[~mask], filepath)
+        return int(mask.sum())
+    except Exception:
+        return 0
 
 
 def load_existing_codes(filename: str, date_str: Optional[str] = None) -> set[str]:

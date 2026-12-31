@@ -24,20 +24,24 @@ import type {
  * enabled=false 时不发请求（按 Tab 按需加载）；enabled 由 false 变 true 时
  * 自动拉取（Tab 切回"全部"时恢复）。响应带序号：慢的旧响应不会覆盖新筛选结果。
  */
-export function useDividendData(enabled: boolean = true) {
+export function useDividendData(enabled: boolean = true, source?: DividendQueryParams['source']) {
   const [data, setData] = useState<DividendStock[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
 
   const fetchData = useCallback(async (params?: DividendQueryParams) => {
+    // source（来源筛选：全部/红利池/自选池）统一由本 Hook 注入，调用点无需各自透传；
+    // 经 ref 读取，恒为调用方当前的 UI 选择
     const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await dividendApi.getStocks(params);
+      const response = await dividendApi.getStocks({ ...params, source: sourceRef.current });
       if (seq !== requestSeqRef.current) return; // 旧响应，丢弃
       setData(response.items);
       setTotal(response.total);

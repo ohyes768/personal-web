@@ -33,6 +33,10 @@ import type {
   SchedulerJob,
   SchedulerJobRun,
   SchedulerTriggerResponse,
+  MarketSearchResponse,
+  CustomStocksListResponse,
+  CustomStocksAddResponse,
+  CustomStockDeleteResponse,
 } from './types';
 
 export const dividendApi = {
@@ -294,6 +298,35 @@ export const dividendUpdateApi = {
     directClient.post<{ success: boolean; message: string; mode?: string }>(
       `/api/dividend/board/refresh${force ? '?force=true' : ''}`,
       codes ? { codes } : undefined
+    ),
+};
+
+/**
+ * 池外自选股（沪深主板）API
+ */
+export const customStocksApi = {
+  /** 全 A 股本地快照联想检索（纯读，供添加入口） */
+  marketSearch: (q: string, limit = 15) =>
+    directClient.get<MarketSearchResponse>('/api/dividend/market/search', { q, limit }),
+
+  /** 池外自选股清单 + 当月各数据文件就绪标记 */
+  list: () => directClient.get<CustomStocksListResponse>('/api/dividend/custom-stocks'),
+
+  /** 添加自选股（校验主板 → 落盘 → 提交 custom_ingest 后台采集） */
+  add: (codes: string[], alsoFavorite = true) =>
+    directClient.post<CustomStocksAddResponse>('/api/dividend/custom-stocks', {
+      codes,
+      also_favorite: alsoFavorite,
+    }),
+
+  /** 自选股补采/重采（codes 不传则补采全部自选股与最近失败项） */
+  refresh: (codes?: string[]) =>
+    directClient.post<CustomStocksAddResponse>('/api/dividend/custom-stocks/refresh', codes ? { codes } : {}),
+
+  /** 删除自选股（纯池外股同步删当月 CSV 行；历史 AI 报告保留） */
+  remove: (code: string, removeFavorite = true) =>
+    directClient.delete<CustomStockDeleteResponse>(
+      `/api/dividend/custom-stocks/${encodeURIComponent(code)}?remove_favorite=${removeFavorite}`,
     ),
 };
 

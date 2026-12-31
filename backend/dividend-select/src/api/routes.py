@@ -5,6 +5,7 @@ import asyncio
 import os
 import math
 import secrets
+import time
 from datetime import datetime
 from typing import Annotated, Optional
 
@@ -60,9 +61,22 @@ from src.api.models import (
     QualityQueueMoveRequest,
     IndexRefreshItem,
     IndexRefreshRequest,
+    MarketSearchItem,
+    MarketSearchResponse,
+    CustomStocksAddRequest,
+    CustomStocksAddResponse,
+    CustomStocksAddResultItem,
+    CustomStockReady,
+    CustomStockItem,
+    CustomStocksListResponse,
+    CustomStocksRefreshRequest,
+    CustomStockDeleteResponse,
 )
 from src.services.data_reader import DataReader
+from src.services.custom_ingest_service import CustomIngestService
+from src.services.custom_stocks_service import CustomStocksService
 from src.services.favorites_service import FavoritesService
+from src.services.market_search_service import get_market_search_service
 from src.services.filter_service import FilterService, normalize_search_keyword
 from src.services.screening_service import evaluate_stock, build_checks, DIVIDEND_YEARS
 from src.services.m120_service import M120Service
@@ -73,7 +87,15 @@ from src.services.stock_info_service import get_stock_info_service
 from src.services.shareholder_financial_reader import ShareholderReader, FinancialReader
 from src.services import weekly_comparison
 from src.data.financial_fetcher import FinancialFetcher
-from src.utils.helpers import save_csv_data, DATA_DIR, CODE_DTYPE
+from src.utils.helpers import (
+    save_csv_data,
+    DATA_DIR,
+    CODE_DTYPE,
+    delete_csv_rows,
+    get_current_date_dir,
+    get_exchange,
+    load_existing_codes,
+)
 from src.utils.timezone import fromtimestamp_shanghai_iso
 from src.api.helpers.aux_data import (
     REFRESH_INTERVAL_DAYS,
@@ -260,9 +282,13 @@ def set_services(
 
 def _row_to_stock_model(row: pd.Series, info: Optional[dict] = None,
                          shareholder_data: Optional[dict] = None,
-                         financial_data: Optional[dict] = None) -> DividendStock:
+                         financial_data: Optional[dict] = None,
+                         custom_codes: Optional[set[str]] = None) -> DividendStock:
     """
     将 DataFrame 行转换为股票数据模型
+
+    Args:
+        custom_codes: 池外自选股代码集合（含与红利池重叠的股），命中则 is_custom=True
     """
     def _to_float(val) -> Optional[float]:
         """转换为 float，处理空值"""
@@ -314,6 +340,7 @@ def _row_to_stock_model(row: pd.Series, info: Optional[dict] = None,
         name=str(row["股票名称"]),
         exchange=str(row.get("交易所", "")),
         source_index=str(row.get("来源指数", "")) if pd.notna(row.get("来源指数")) else None,
+        is_custom=bool(custom_codes) and str(row["股票代码"]).zfill(6) in custom_codes,
         sw_level1=info.get("sw_level1") if info else None,
         sw_level2=info.get("sw_level2") if info else None,
         sw_level3=info.get("sw_level3") if info else None,
@@ -487,6 +514,14 @@ def _normalize_codes_filter(codes: Optional[str]) -> Optional[set[str]]:
     return set(normalized) or None
 
 
+def _get_custom_codes() -> set[str]:
+    """池外自选股代码集合；服务异常时降级为空集，不阻断列表/详情组装。"""
+    try:
+        return set(CustomStocksService.get_instance().codes())
+    except Exception:
+        return set()
+
+
 def _build_single_stock_model(code: str) -> Optional[DividendStock]:
     """单股模型（含股东户数与财务指标），供单股筛选复核接口使用。"""
     if data_reader is None:
@@ -506,7 +541,8 @@ def _build_single_stock_model(code: str) -> Optional[DividendStock]:
         else {}
     )
     key = str(row["股票代码"]).zfill(6)
-    return _row_to_stock_model(row, info, shareholder_map.get(key), financial_map.get(key))
+    return _row_to_stock_model(row, info, shareholder_map.get(key), financial_map.get(key),
+                               custom_codes=_get_custom_codes())
 
 
 def _build_stock_list(
@@ -519,6 +555,7 @@ def _build_stock_list(
     sort_order: str,
     wanted_codes: Optional[set[str]],
     search: Optional[str] = None,
+    source: Optional[str] = None,
 ) -> StockListResponse:
     """股票列表的同步构建：读取、筛选、排序、组装模型（供线程池执行）。"""
     # 读取数据
@@ -531,6 +568,12 @@ def _build_stock_list(
             items=[],
             last_updated=None
         )
+
+    # 池外自选股代码集合（供 is_custom 徽章；服务异常时降级为空集不阻断列表）
+    try:
+        custom_codes: set[str] = set(CustomStocksService.get_instance().codes())
+    except Exception:
+        custom_codes = set()
 
     # codes 精确过滤：与后续筛选参数取交集（min_yield=0 时不做股息率过滤）
     if wanted_codes:
@@ -545,8 +588,15 @@ def _build_stock_list(
         df = filter_service.sort_by_search_relevance(df, keyword)
     else:
         # 筛选
+        # 来源筛选（红利池/自选池）：纯池外自选股的来源指数记「自选」
+        if source == "custom":
+            df = df[df["来源指数"].fillna("").astype(str) == "自选"]
+        elif source == "index":
+            df = df[df["来源指数"].fillna("").astype(str) != "自选"]
+
         # 如果设置了min_yield，则使用3年连续分红筛选（3年平均>=min_yield 且 每年都有分红）
-        if min_yield is not None and min_yield > 0:
+        # 自选池视图绕过该阈值：低息/零息自选股不被隐藏
+        if min_yield is not None and min_yield > 0 and source != "custom":
             df = filter_service.filter_by_3y_dividend(df, min_avg_yield=min_yield)
         if max_yield is not None:
             df = filter_service.filter_by_yield_range(df, None, max_yield)
@@ -580,7 +630,8 @@ def _build_stock_list(
         row,
         info_map.get(str(row["股票代码"]).zfill(6)),
         shareholder_map.get(str(row["股票代码"]).zfill(6)),
-        financial_map.get(str(row["股票代码"]).zfill(6))
+        financial_map.get(str(row["股票代码"]).zfill(6)),
+        custom_codes=custom_codes,
     ) for _, row in df.iterrows()]
 
     # 获取数据文件最后修改时间
@@ -607,10 +658,14 @@ async def get_stocks(
     sort_order: str = Query("desc", description="排序方向(asc/desc)"),
     codes: Annotated[Optional[str], Query(description="逗号分隔的六位股票代码精确过滤，与筛选参数取交集；不传保持原行为")] = None,
     search: Annotated[Optional[str], Query(description="股票名称或代码包含匹配（忽略首尾空格）；命中时覆盖完整收集池并忽略股息率/交易所等筛选")] = None,
+    source: Annotated[Optional[str], Query(description="来源筛选: all(默认)/index(红利池)/custom(自选池)；custom 绕过股息率下限阈值")] = None,
 ):
     """获取股票列表（支持筛选、排序，无分页）"""
     if data_reader is None or filter_service is None or sort_service is None:
         raise HTTPException(status_code=500, detail="服务未初始化")
+
+    if source not in (None, "all", "index", "custom"):
+        raise HTTPException(422, f"无效的来源筛选: {source}（可选 all/index/custom）")
 
     wanted_codes = _normalize_codes_filter(codes)
 
@@ -618,7 +673,7 @@ async def get_stocks(
     return await asyncio.to_thread(
         _build_stock_list,
         min_yield, max_yield, exchange, industry, index,
-        sort_by, sort_order, wanted_codes, search,
+        sort_by, sort_order, wanted_codes, search, source,
     )
 
 
@@ -726,7 +781,7 @@ async def get_stock_detail(code: str):
         info = None
         if stock_info_service is not None:
             info = stock_info_service.get_stock_info(code)
-        stock = _row_to_stock_model(row, info)
+        stock = _row_to_stock_model(row, info, custom_codes=_get_custom_codes())
     quarterly = _extract_quarterly_data(row)
 
     return StockDetailResponse(
@@ -1015,7 +1070,7 @@ def _build_m120_status(min_yield: float) -> dict:
 
 
 @router.get("/refresh/jobs")
-def latest_refresh_job(kind: str = Query(..., pattern="^(m120|financial|quality|valuation)$")):
+def latest_refresh_job(kind: str = Query(..., pattern="^(m120|financial|quality|valuation|custom_ingest)$")):
     return require_refresh_jobs().latest(kind)
 
 
@@ -1965,9 +2020,15 @@ async def get_dividend_status():
             "holdings_status": holdings_status,
         }
 
-    # prefilter 存在 → 正常比对 completed vs target
+    # prefilter 存在 → 正常比对 completed vs target（集合口径）
+    # max(0, ...) 兜底：prefilter 后 target 可能 < completed（CSV 残留 1 只历史数据）
+    # 口径修正：target = prefilter ∪ 自选股；completed 只统计目标内代码，
+    # 避免加入自选股后 completed_count > target_count 或掩盖红利池缺失
     try:
-        target_count = len(pd.read_csv(prefilter_file))
+        prefilter_df = pd.read_csv(prefilter_file)
+        prefilter_codes = {
+            str(c).zfill(6) for c in prefilter_df.get("股票代码", pd.Series(dtype=str)).dropna()
+        }
     except Exception:
         # prefilter 读盘坏按「待更新」处理（保守，避免静默报 0）
         return {
@@ -1982,11 +2043,27 @@ async def get_dividend_status():
             "holdings_status": holdings_status,
         }
 
-    # max(0, ...) 兜底：prefilter 后 target 可能 < completed（CSV 残留 1 只历史数据）
-    pending_count = max(0, target_count - completed_count)
-    # needs_update 仅看对比 1（completed vs target）；持仓覆盖度由 /dividend/index-holdings/refresh 负责
+    target_codes = prefilter_codes | {
+        str(c).zfill(6) for c in _get_custom_codes()
+    }
+    target_count = len(target_codes)
+
+    completed_csv_codes: set[str] = set()
+    if file_exists:
+        try:
+            comp_df = pd.read_csv(dividend_file, dtype=CODE_DTYPE)
+            completed_csv_codes = {
+                str(c).zfill(6) for c in comp_df.get("股票代码", pd.Series(dtype=str)).dropna()
+            }
+        except Exception:
+            completed_csv_codes = set()
+
+    missing_codes = target_codes - completed_csv_codes
+    pending_count = len(missing_codes)
+    completed_count = len(completed_csv_codes & target_codes)
+    # needs_update 仅看目标内缺失；持仓覆盖度由 /dividend/index-holdings/refresh 负责
     # 历史：旧 commit 423d2fe 临时把 holdings_complete 加进 needs_update 绑错按钮；本任务取消该绑定
-    needs_update = completed_count < target_count
+    needs_update = bool(missing_codes)
 
     return {
         "needs_update": needs_update,
@@ -2073,6 +2150,7 @@ async def refresh_dividend_data(request: RefreshRequest):
         from src.core import DividendCalculator
         from src.data import IndexHoldingsFetcher
         from src.data.fhps_fetcher import FHPSFetcher
+        from src.data.models import StockBasicInfo
         from src.utils import (
             append_csv_row,
             load_existing_codes,
@@ -2133,6 +2211,30 @@ async def refresh_dividend_data(request: RefreshRequest):
         # 委托给 _persist_prefilter_stock_list，与 main.py CLI 路径共享同一写盘逻辑
         _persist_prefilter_stock_list(stock_list, date_str)
 
+        # 并入池外自选股（豁免三层硬过滤；与红利池重叠的不重复加）
+        # 放在 prefilter 写盘之后：prefilter 只描述红利池，status 接口自己并自选股算 target
+        try:
+            custom_svc = CustomStocksService.get_instance()
+            existing_pool = {str(s.code).zfill(6) for s in stock_list}
+            custom_basics = []
+            for c in custom_svc.codes():
+                c = str(c).zfill(6)
+                if c in existing_pool:
+                    continue
+                meta = custom_svc.item(c) or {}
+                custom_basics.append(StockBasicInfo(
+                    code=c,
+                    name=str(meta.get("name") or ""),
+                    exchange=get_exchange(c),
+                    source_index="自选",
+                    dividend_count=0,
+                ))
+            if custom_basics:
+                logger.info(f"并入 {len(custom_basics)} 只池外自选股（豁免硬过滤）")
+                stock_list = stock_list + custom_basics
+        except Exception as e:
+            logger.warning(f"自选股并入失败，本次 refresh 仅处理红利池: {e}")
+
         # Step 2: 检查已处理的股票，实现断点续传
         existing_codes = load_existing_codes(output_file, date_str)
         initial_count = len(stock_list)
@@ -2187,7 +2289,15 @@ async def refresh_dividend_data(request: RefreshRequest):
                 failed_count += 1
 
         calculator = DividendCalculator(fhps_fetcher=fhps_fetcher)
-        _, failed_codes = calculator.calculate_all(stock_list, on_complete=on_stock_complete)
+        # 红利池走 strict（缺年分红跳过），自选股走宽松（零分红照常落盘）
+        index_stocks = [s for s in stock_list if str(getattr(s, "source_index", "") or "") != "自选"]
+        custom_only = [s for s in stock_list if str(getattr(s, "source_index", "") or "") == "自选"]
+        _, failed_codes = calculator.calculate_all(index_stocks, on_complete=on_stock_complete)
+        if custom_only:
+            _, custom_failed = calculator.calculate_all(
+                custom_only, on_complete=on_stock_complete, strict_dividend_years=False
+            )
+            failed_codes = list(failed_codes) + list(custom_failed)
 
         end_time = datetime.now()
         skipped_count = initial_count - len(stock_list)
@@ -3454,6 +3564,366 @@ def _render_carousel_html(top_curr, top_3y, top_curr_bars, total_stocks, today_s
 <script>{CAROUSEL_JS}</script>
 </body>
 </html>"""
+
+
+# ========== 池外自选股（沪深主板）==========
+
+
+def _custom_stocks_ready_sync(codes: list[str]) -> dict[str, dict]:
+    """检测自选股在当月各数据文件的就绪情况（供列表与删除前提示复用）。"""
+    from src.services.m120_service import M120Service
+
+    ready: dict[str, dict] = {c: {} for c in codes}
+    wanted = set(codes)
+
+    # 股息率（月度目录，带日期后缀）
+    dividend_codes = load_existing_codes("近3年股息率汇总.csv")
+    for c in codes:
+        ready[c]["dividend"] = c in dividend_codes
+
+    # M120（周度后缀）与实时价（月内复用）——直接读当前路径文件
+    try:
+        m120 = M120Service()
+        if m120.M120_CSV_FILE.exists():
+            m120_df = pd.read_csv(m120.M120_CSV_FILE, encoding="utf-8-sig", dtype=CODE_DTYPE)
+            got = set(m120_df["股票代码"].astype(str).str.zfill(6)) if "股票代码" in m120_df.columns else set()
+            for c in codes:
+                ready[c]["m120"] = c in got
+        if m120.REALTIME_PRICE_CSV_FILE.exists():
+            rt_df = pd.read_csv(m120.REALTIME_PRICE_CSV_FILE, encoding="utf-8-sig", dtype=CODE_DTYPE)
+            got = set(rt_df["股票代码"].astype(str).str.zfill(6)) if "股票代码" in rt_df.columns else set()
+            for c in codes:
+                ready[c]["realtime"] = c in got
+    except Exception as e:
+        logger.warning(f"[custom-stocks] M120/实时价就绪检测失败: {e}")
+
+    # 财务指标（季度 aux 文件）
+    fi_path = find_latest_aux_file("财务指标汇总")
+    if fi_path is not None and fi_path.exists():
+        try:
+            fi_df = pd.read_csv(fi_path, encoding="utf-8-sig", dtype=CODE_DTYPE)
+            got = set(fi_df["股票代码"].astype(str).str.zfill(6)) if "股票代码" in fi_df.columns else set()
+            for c in codes:
+                ready[c]["financial"] = c in got
+        except Exception as e:
+            logger.warning(f"[custom-stocks] 财务指标就绪检测失败: {e}")
+
+    # 板块映射（季度 aux 文件）
+    board_path = find_latest_aux_file("个股板块映射")
+    if board_path is not None and board_path.exists():
+        try:
+            b_df = pd.read_csv(board_path, encoding="utf-8-sig", dtype=CODE_DTYPE)
+            got = set(b_df["股票代码"].astype(str).str.zfill(6)) if "股票代码" in b_df.columns else set()
+            for c in codes:
+                ready[c]["board"] = c in got
+        except Exception as e:
+            logger.warning(f"[custom-stocks] 板块映射就绪检测失败: {e}")
+
+    return ready
+
+
+@router.get("/market/search", response_model=MarketSearchResponse)
+async def market_search(
+    q: Annotated[str, Query(min_length=1, max_length=20, description="代码前缀或名称关键词")],
+    limit: int = Query(15, ge=1, le=50),
+):
+    """全 A 股本地快照联想检索（纯读，供池外自选股添加入口）"""
+    if data_reader is None:
+        raise HTTPException(status_code=500, detail="服务未初始化")
+    return await asyncio.to_thread(_market_search_sync, q, limit)
+
+
+def _market_search_sync(q: str, limit: int) -> MarketSearchResponse:
+    try:
+        raw_items = get_market_search_service().search(q, limit)
+    except Exception as e:
+        logger.error(f"[market/search] 检索失败: {e}")
+        raw_items = []
+
+    pool_codes: set[str] = set()
+    try:
+        df = data_reader.read_csv()
+        if not df.empty:
+            pool_codes = set(df["股票代码"].astype(str).str.zfill(6))
+    except Exception:
+        pass
+    custom_codes = _get_custom_codes()
+    favorite_codes = set(
+        favorites_service.get_all().get("codes", [])
+        if favorites_service is not None
+        else FavoritesService.get_instance().get_all().get("codes", [])
+    )
+
+    items = []
+    for it in raw_items:
+        code = str(it["code"]).zfill(6)
+        items.append(MarketSearchItem(
+            code=code,
+            name=it.get("name") or "",
+            exchange=it.get("exchange") or "",
+            industry=it.get("industry"),
+            pe=it.get("pe"),
+            pb=it.get("pb"),
+            supported=bool(it.get("supported")),
+            unsupported_reason=it.get("unsupported_reason"),
+            in_pool=code in pool_codes,
+            is_custom=code in custom_codes,
+            is_favorite=code in favorite_codes,
+        ))
+    return MarketSearchResponse(query=q, total=len(items), items=items)
+
+
+@router.get("/custom-stocks", response_model=CustomStocksListResponse)
+async def list_custom_stocks():
+    """池外自选股清单 + 当月各数据文件就绪标记"""
+    return await asyncio.to_thread(_list_custom_stocks_sync)
+
+
+def _list_custom_stocks_sync() -> CustomStocksListResponse:
+    svc = CustomStocksService.get_instance()
+    data = svc.get_all()
+    items_meta = {it["code"]: it for it in data.get("items", [])}
+    codes = list(data.get("codes", []))
+
+    ready_map = _custom_stocks_ready_sync(codes) if codes else {}
+    items = []
+    for c in codes:
+        meta = items_meta.get(c, {})
+        ready = ready_map.get(c, {})
+        items.append(CustomStockItem(
+            code=c,
+            name=str(meta.get("name") or ""),
+            exchange=str(meta.get("exchange") or ""),
+            added_at=meta.get("added_at"),
+            ready=CustomStockReady(
+                dividend=bool(ready.get("dividend")),
+                m120=bool(ready.get("m120")),
+                realtime=bool(ready.get("realtime")),
+                financial=bool(ready.get("financial")),
+                board=bool(ready.get("board")),
+            ),
+        ))
+    return CustomStocksListResponse(total=len(items), items=items)
+
+
+@router.post("/custom-stocks", response_model=CustomStocksAddResponse, status_code=202)
+async def add_custom_stocks(body: CustomStocksAddRequest):
+    """
+    添加池外自选股（沪深主板）
+
+    校验通过即先落盘 custom_stocks.json（可选同步 favorites.json），
+    再提交 custom_ingest 后台任务执行四步增量采集。
+    """
+    manager = require_refresh_jobs()
+    return await asyncio.to_thread(_add_custom_stocks_sync, body, manager)
+
+
+def _add_custom_stocks_sync(body: CustomStocksAddRequest, manager) -> CustomStocksAddResponse:
+    svc = CustomStocksService.get_instance()
+
+    # 1. 校验 + 落盘自选名单（原子写，先持久再采集）
+    entries = [{"code": c} for c in body.codes]
+    results, _data = svc.add_batch(entries)
+    added = [r["code"] for r in results if r["status"] == "added"]
+    skipped = [r["code"] for r in results if r["status"] == "already_exists"]
+    rejected = [CustomStocksAddResultItem(
+        code=r["code"], status="rejected", reason=r.get("error")
+    ) for r in results if r["status"] == "failed"]
+
+    # 2. 回填名称/交易所（供列表展示与采集器落 CSV 名称）
+    if added:
+        _backfill_custom_stock_meta(added)
+
+    # 3. 可选同步收藏
+    favorite_added: list[str] = []
+    if added and body.also_favorite:
+        fav = favorites_service if favorites_service is not None else FavoritesService.get_instance()
+        for code in added:
+            if not fav.has(code):
+                fav.add(code)
+                favorite_added.append(code)
+
+    # 4. 提交采集任务（无 active 则新开；有则并入，动态消费）
+    job = None
+    if added:
+        job = _submit_custom_ingest(manager, added)
+
+    return CustomStocksAddResponse(
+        accepted_codes=added,
+        skipped_existing=skipped,
+        rejected=rejected,
+        favorite_added=favorite_added,
+        job=job,
+    )
+
+
+def _backfill_custom_stock_meta(codes: list[str]) -> None:
+    """用 PE 快照/单股兜底补全自选股条目的名称与交易所（入口可能只带了代码）。"""
+    svc = CustomStocksService.get_instance()
+    missing = [c for c in codes if not (svc.item(c) or {}).get("name")]
+    if not missing:
+        return
+    service = get_market_search_service()
+    for code in missing:
+        name = ""
+        try:
+            catalog = service._catalog.get(service._catalog_signature)
+            hit = (
+                catalog[catalog["股票代码"] == code]
+                if catalog is not None and not catalog.empty
+                else pd.DataFrame()
+            )
+            if not hit.empty:
+                name = str(hit.iloc[0].get("股票名称") or "")
+            else:
+                fallback = service._fetch_single_stock(code)
+                if fallback:
+                    name = fallback.get("name") or ""
+        except Exception as e:
+            logger.warning(f"[custom-stocks] {code} 元数据回填失败: {e}")
+        svc.update_meta(code, name=name, exchange=get_exchange(code))
+
+
+def _submit_custom_ingest(manager, codes: list[str]) -> dict:
+    """提交（或并入）custom_ingest 任务；work 动态消费 job codes，支持受理后追加。"""
+    from src.services.custom_ingest_service import CustomIngestService
+
+    ingest = CustomIngestService()
+    manager_obj = manager
+
+    def work(progress):
+        # 动态读取 job codes：受理后追加的股票（append_codes）也会被消费；
+        # 已处理集合本地记账，避免重复采集
+        job_id_holder = {"id": None}
+        processed: set[str] = set()
+        while True:
+            active = manager_obj.active("custom_ingest")
+            if not active:
+                return
+            if job_id_holder["id"] is None:
+                job_id_holder["id"] = active["job_id"]
+            job_id = job_id_holder["id"]
+            pending = [c for c in active["codes"] if c not in processed]
+            if not pending:
+                # 队列暂空；若本 job 已非活跃（终态）则退出
+                if active["status"] not in ("queued", "running"):
+                    return
+                time.sleep(0.5)
+                continue
+            code = pending[0]
+            processed.add(code)
+            ingest.run_batch(
+                [code],
+                job_id,
+                note_step=lambda c, s, state: manager_obj.note_step(job_id, c, s, state),
+                progress=progress,
+                on_data_changed=lambda: data_reader.clear_cache() if data_reader else None,
+            )
+
+    existing = manager.active("custom_ingest")
+    if existing:
+        return manager.append_codes(existing["job_id"], codes) or existing
+    return manager.submit("custom_ingest", codes, work)
+
+
+@router.post("/custom-stocks/refresh", response_model=CustomStocksAddResponse, status_code=202)
+async def refresh_custom_stocks(body: Optional[CustomStocksRefreshRequest] = None):
+    """
+    自选股补采/重采：codes 不传则补采全部自选股与最近一次任务的失败项
+    """
+    manager = require_refresh_jobs()
+    return await asyncio.to_thread(_refresh_custom_stocks_sync, body, manager)
+
+
+def _refresh_custom_stocks_sync(body, manager) -> CustomStocksAddResponse:
+    svc = CustomStocksService.get_instance()
+    codes = list(svc.codes())
+    latest = manager.latest("custom_ingest") if manager is not None else None
+    if latest is not None and latest.get("failed_codes"):
+        for c in latest["failed_codes"]:
+            if c not in codes and svc.has(c):
+                codes.append(c)
+    if body and body.codes:
+        wanted = {str(c).strip().zfill(6) for c in body.codes if str(c).strip()}
+        codes = [c for c in codes if c in wanted]
+
+    if not codes:
+        return CustomStocksAddResponse(
+            accepted_codes=[], skipped_existing=[], rejected=[],
+            favorite_added=[], job=None,
+        )
+
+    # 校验仍为合法主板码（历史文件可能被手改）
+    results, _ = svc.add_batch([{"code": c} for c in codes])
+    valid = [r["code"] for r in results if r["status"] in ("added", "already_exists")]
+    rejected = [CustomStocksAddResultItem(
+        code=r["code"], status="rejected", reason=r.get("error")
+    ) for r in results if r["status"] == "failed"]
+
+    job = _submit_custom_ingest(manager, valid) if valid else None
+    return CustomStocksAddResponse(
+        accepted_codes=valid,
+        skipped_existing=[],
+        rejected=rejected,
+        favorite_added=[],
+        job=job,
+    )
+
+
+@router.delete("/custom-stocks/{code}", response_model=CustomStockDeleteResponse)
+async def delete_custom_stock(
+    code: str,
+    remove_favorite: bool = Query(True, description="纯池外股是否同步移出收藏跟踪"),
+):
+    """
+    删除池外自选股
+
+    - 从 custom_stocks.json 移除；
+    - 若不在当期红利指数池中（纯池外），同步删除当月股息率汇总 CSV 行并清缓存；
+    - remove_favorite=true 且为纯池外股时同步移出收藏跟踪；
+    - 历史 AI 质量评分与估值报告一律保留。
+    """
+    normalized = str(code).strip().zfill(6)
+    return await asyncio.to_thread(_delete_custom_stock_sync, normalized, remove_favorite)
+
+
+def _delete_custom_stock_sync(code: str, remove_favorite: bool) -> CustomStockDeleteResponse:
+    svc = CustomStocksService.get_instance()
+    existed = False
+    try:
+        existed = svc.has(code)
+    except ValueError:
+        return CustomStockDeleteResponse(removed=False, csv_row_removed=False, favorite_removed=False)
+    if not existed:
+        return CustomStockDeleteResponse(removed=False, csv_row_removed=False, favorite_removed=False)
+
+    svc.remove(code)
+
+    # 纯池外判定：不在当期红利指数持仓汇总中
+    date_str = get_current_date_dir()
+    holdings = load_existing_codes("红利指数持仓汇总.csv", date_str)
+    is_pure_custom = code not in holdings
+
+    csv_row_removed = False
+    if is_pure_custom:
+        csv_row_removed = delete_csv_rows([code], "近3年股息率汇总.csv", date_str) > 0
+        if csv_row_removed and data_reader is not None:
+            data_reader.clear_cache()
+
+    favorite_removed = False
+    if remove_favorite and is_pure_custom:
+        fav = favorites_service if favorites_service is not None else FavoritesService.get_instance()
+        if fav.has(code):
+            fav.remove(code)
+            favorite_removed = True
+
+    logger.info(
+        f"[custom-stocks] 删除 {code}: pure_custom={is_pure_custom}, "
+        f"csv_row_removed={csv_row_removed}, favorite_removed={favorite_removed}"
+    )
+    return CustomStockDeleteResponse(
+        removed=True, csv_row_removed=csv_row_removed, favorite_removed=favorite_removed,
+    )
 
 
 # ========== 收藏相关路由 ==========

@@ -214,15 +214,27 @@ class SchedulerManager:
     # === helpers ===
 
     def get_holdings_codes(self) -> list[str]:
-        """从 data_reader 读 CSV 第一列作为持仓 codes。"""
+        """从 data_reader 读 CSV 第一列作为持仓 codes，并入池外自选股。
+
+        并集的原因：跨月交界处新月份 CSV 尚未生成（月度 refresh 未跑），
+        每日实时价 / 每周 M120 仍需覆盖自选股名单。
+        """
         dr = self._services.get("data_reader")
-        if dr is None:
-            return []
-        df = dr.read_csv()
-        if df is None or df.empty:
-            return []
-        code_col = df.columns[0]
-        return df[code_col].astype(str).str.zfill(6).tolist()
+        codes: list[str] = []
+        if dr is not None:
+            df = dr.read_csv()
+            if df is not None and not df.empty:
+                code_col = df.columns[0]
+                codes = df[code_col].astype(str).str.zfill(6).tolist()
+        try:
+            from src.services.custom_stocks_service import CustomStocksService
+            for c in CustomStocksService.get_instance().codes():
+                c = str(c).zfill(6)
+                if c not in codes:
+                    codes.append(c)
+        except Exception as e:
+            logger.warning(f"定时任务持仓并入自选股失败: {e}")
+        return codes
 
     async def _run_job_wrapper(self, job_id: str) -> None:
         """APScheduler 调用入口：查 target → 调 jobs.{target} → 写历史。"""

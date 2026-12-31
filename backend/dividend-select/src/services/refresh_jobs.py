@@ -50,7 +50,7 @@ class RefreshJobManager:
         self._last_save[job['job_id']] = time.monotonic()
 
     def _prune(self):
-        for kind in ('m120', 'financial', 'quality', 'valuation'):
+        for kind in ('m120', 'financial', 'quality', 'valuation', 'custom_ingest'):
             jobs = sorted((j for j in self._jobs.values() if j['kind'] == kind), key=lambda j: j['created_at'], reverse=True)
             for job in jobs[20:]:
                 if job['status'] not in ACTIVE:
@@ -212,6 +212,23 @@ class RefreshJobManager:
                 except OSError as exc:
                     job.update(status='failed', error=f'任务记录保存失败: {exc}', retry_codes=job['codes'][:])
                     logger.exception('无法保存刷新终态')
+
+    def note_step(self, job_id: str, code: str, step: str, state: str) -> None:
+        """记录 custom_ingest 类任务的分步进度（job['steps'][code][step] = state）。
+
+        state ∈ pending/running/succeeded/failed；无此 job 时静默忽略（任务可能已被裁剪）。
+        """
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                return
+            steps = job.setdefault('steps', {})
+            steps.setdefault(code, {})[step] = state
+            job['updated_at'] = now()
+            try:
+                self._save(job)
+            except OSError:
+                logger.exception('分步进度保存失败 %s %s %s', job_id, code, step)
 
     def admission_open(self):
         with self._lock:
